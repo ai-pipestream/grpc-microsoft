@@ -58,6 +58,7 @@ build. Do not change how tests are run.
 | `AdminGrantScenarios` | `:grpc-microsoft-admin:liveAdminTest` (grant changes only with `MICROSOFT_ADMIN_LIVE_CHANGE=1`) | `MicrosoftAdminReplayTest` | `grpc-microsoft-admin/.../recordings/admin/` |
 | read coverage | `liveCoverageTest` | none | report only |
 | smoke | `liveSmokeTest` | none | none |
+| stale sharing link groups (`StaleLinkGroups`) | `liveLinkGroupCleanup` (`MICROSOFT_LIVE_LINK_GROUPS=list`, or `delete`) | `StaleLinkGroupsTest` (the rule only) | report only |
 
 Recording and scrubbing rules:
 `grpc-microsoft-service/src/test/resources/recordings/README.md`.
@@ -78,7 +79,8 @@ protomolt's ACL mapping tests use those files:
 Live runs go through `.github/workflows/ci.yml` `workflow_dispatch` inputs
 (`run_live_write`, `run_live_coverage`, `run_live_admin`,
 `import_recordings_run_id`, `import_admin_recordings_run_id`,
-`run_live_changes`). Some inputs change tenant grants.
+`run_live_changes`, `run_live_link_groups`). Some inputs change tenant
+grants, and `live_link_groups_delete` deletes site groups.
 Reviewers do not dispatch them.
 
 ## Microsoft specifics to keep in mind
