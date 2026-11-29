@@ -31,7 +31,7 @@ on:
         type: boolean
         default: false
       live_coverage_admin:
-        description: Run the read-only coverage with the admin app's certificate instead of the test app
+        description: Run the read-only coverage with the admin app's certificate instead of the test app (it holds no SharePoint Online role, so SharePoint REST rows are refused)
         type: boolean
         default: false
       run_live_admin:

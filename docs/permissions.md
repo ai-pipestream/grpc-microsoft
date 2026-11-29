@@ -96,7 +96,9 @@ So the smallest working sets are:
 | `ListSiteAppGrants`, `EnsureSiteAppGrant`, `RevokeSiteAppGrant` | Graph `Sites.FullControl.All` | Proven: a grant was created, changed and revoked (runs 45037974601, 45043224505) |
 
 The admin app has no Entra permission and cannot list users or groups
-(proven). It runs as its own process and only when grants change.
+(proven). It needs no SharePoint Online role: the test admin app's was
+removed on 2026-11-29 and it changed a grant after that (run 46316051787).
+It runs as its own process and only when grants change.
 
 ## Open
 
@@ -107,6 +109,3 @@ The admin app has no Entra permission and cannot list users or groups
 - `Group.ReadWrite.All` is tenant-wide: it lets the app change every group.
   Leave it out unless the Entra group writes are used.
 - `GetGroup` with `GroupMember.Read.All` alone.
-- The test admin app also holds SharePoint Online `Sites.FullControl.All`,
-  used once to read role assignments as the admin. The admin service does not
-  call SharePoint REST, so it should be removable (assumed).
