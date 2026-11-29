@@ -13,7 +13,9 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.protobuf.Timestamp;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
@@ -172,11 +174,28 @@ final class PermissionWriter {
         body.set("recipients", recipients(request.getRecipientsList(), "recipients"));
         body.set("roles", roles(request.getRolesList()));
         // Graph answers 501 to the action on the item's own route.
-        String shareId = graph.get(link(request.getItem(), request.getPermissionId())).path("shareId").asText("");
-        if (shareId.isEmpty()) {
+        String shareId = shareId(graph.get(link(request.getItem(), request.getPermissionId())));
+        return graph.post("/shares/" + GraphPaths.segment(shareId, "share id") + "/permission/grant", body);
+    }
+
+    /**
+     * The id the shares API knows a link by.
+     *
+     * @param permission the link's permission as Graph answers it
+     * @return Graph's own share id, or the link's address encoded as a share id
+     */
+    static String shareId(JsonNode permission) {
+        String shareId = permission.path("shareId").asText("");
+        if (!shareId.isEmpty()) {
+            return shareId;
+        }
+        // Graph leaves shareId out for an app whose site grant is write.
+        String address = permission.path("link").path("webUrl").asText("");
+        if (address.isEmpty()) {
             throw new IllegalArgumentException("permission_id does not name a sharing link");
         }
-        return graph.post("/shares/" + GraphPaths.segment(shareId, "share id") + "/permission/grant", body);
+        return "u!" + Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(address.getBytes(StandardCharsets.UTF_8));
     }
 
     /**

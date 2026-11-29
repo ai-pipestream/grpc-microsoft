@@ -259,6 +259,26 @@ class PermissionWriteRpcTest {
     }
 
     @Test
+    void aLinkWithoutAShareIdIsReachedByItsAddress() {
+        fake.stub(ITEM + "/permissions/p3", """
+                {"id":"p3","roles":["read"],
+                 "link":{"type":"view","scope":"users","webUrl":"https://contoso.example/:t:/s/x?a=b"}}""");
+        String share = "/shares/u!aHR0cHM6Ly9jb250b3NvLmV4YW1wbGUvOnQ6L3MveD9hPWI/permission/grant";
+        fake.stub("POST", share, FakeGraphServer.json(200, """
+                {"value":[{"id":"p3","roles":["read"],"link":{"type":"view","scope":"users"},
+                  "grantedToIdentitiesV2":[{"user":{"id":"%s"}}]}]}""".formatted(USER), Map.of()));
+
+        List<Permission> granted = stub.grantLinkAccess(GrantLinkAccessRequest.newBuilder().setItem(ITEM_REF)
+                .setPermissionId("p3").addRecipients(SharingRecipient.newBuilder().setObjectId(USER))
+                .addRoles("read").build()).getPermissionsList();
+
+        assertThat(granted).singleElement()
+                .satisfies(permission -> assertThat(permission.getId()).isEqualTo("p3"));
+        assertThat(fake.only(share).body())
+                .isEqualTo("{\"recipients\":[{\"objectId\":\"" + USER + "\"}],\"roles\":[\"read\"]}");
+    }
+
+    @Test
     void aRefusalKeepsItsStatus() {
         fake.stub("POST", ITEM + "/createLink", FakeGraphServer.error(403, "accessDenied", Map.of()));
         fake.stub("DELETE", ITEM + "/permissions/p1", FakeGraphServer.error(404, "itemNotFound", Map.of()));
