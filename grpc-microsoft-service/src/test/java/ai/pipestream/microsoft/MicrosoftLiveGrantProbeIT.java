@@ -26,6 +26,7 @@ import ai.pipestream.microsoft.v1.ListTemplate;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
 import ai.pipestream.microsoft.v1.MutateRequest;
 import ai.pipestream.microsoft.v1.MutateResponse;
+import ai.pipestream.microsoft.v1.Permission;
 import ai.pipestream.microsoft.v1.PermissionTarget;
 import ai.pipestream.microsoft.v1.UpdateDriveItemRequest;
 import ai.pipestream.microsoft.v1.UpdateListItemFieldsRequest;
@@ -241,10 +242,20 @@ class MicrosoftLiveGrantProbeIT {
             System.out.println(TAG + "| GrantLinkAccess, RevokeLinkAccess | NOT TRIED, no directory user");
         } else {
             SharingRecipient user = SharingRecipient.newBuilder().setObjectId(userId[0]).build();
-            row("CreateSharingLink [view, users]", () -> link[0] = stub.createSharingLink(
-                    CreateSharingLinkRequest.newBuilder().setTarget(file).setType("view").setScope("users")
-                            .build()).getPermission().getId());
+            Permission[] created = new Permission[1];
+            row("CreateSharingLink [view, users]", () -> {
+                created[0] = stub.createSharingLink(CreateSharingLinkRequest.newBuilder().setTarget(file)
+                        .setType("view").setScope("users").build()).getPermission();
+                return link[0] = created[0].getId();
+            });
             if (link[0] != null) {
+                System.out.println(TAG + "the link as created: " + linkFacts(created[0]));
+                row("GetPermission [the link for named people]", () -> {
+                    Permission read = stub.getPermission(GetPermissionRequest.newBuilder().setTarget(file)
+                            .setPermissionId(link[0]).build()).getPermission();
+                    System.out.println(TAG + "the link as read: " + linkFacts(read));
+                    return null;
+                });
                 row("GrantLinkAccess [a directory user]", () -> stub.grantLinkAccess(
                         GrantLinkAccessRequest.newBuilder().setItem(ref).setPermissionId(link[0])
                                 .addRecipients(user).addRoles("read").build()));
@@ -286,6 +297,13 @@ class MicrosoftLiveGrantProbeIT {
             }
         }
         System.out.println(TAG + "| " + label + " | " + outcome);
+    }
+
+    /** Which of the parts GrantLinkAccess needs Graph returned for a link. */
+    private static String linkFacts(Permission permission) {
+        return "link " + (permission.hasLink() ? "yes" : "no")
+                + ", address " + (permission.getLink().getWebUrl().isEmpty() ? "no" : "yes")
+                + ", share id " + (permission.getShareId().isEmpty() ? "no" : "yes");
     }
 
     /** What may be printed of a status description: Graph's status and code, or a text with no id or address in it. */
