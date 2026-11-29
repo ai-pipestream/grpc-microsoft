@@ -60,6 +60,7 @@ build. Do not change how tests are run.
 | `AdminGrantScenarios` | `:grpc-microsoft-admin:liveAdminTest` (grant changes only with `MICROSOFT_ADMIN_LIVE_CHANGE=1`) | `MicrosoftAdminReplayTest` | `grpc-microsoft-admin/.../recordings/admin/` |
 | read coverage | `liveCoverageTest` | none | report only |
 | smoke | `liveSmokeTest` | none | none |
+| stale sharing link groups (`StaleLinkGroups`) | `liveLinkGroupCleanup` (`MICROSOFT_LIVE_LINK_GROUPS=list`, or `delete`) | `StaleLinkGroupsTest` (the rule only) | report only |
 
 Recording and scrubbing rules:
 `grpc-microsoft-service/src/test/resources/recordings/README.md`.
@@ -80,8 +81,9 @@ protomolt's ACL mapping tests use those files:
 Live runs go through `.github/workflows/ci.yml` `workflow_dispatch` inputs
 (`run_live_write`, `run_live_coverage`, `run_live_admin`,
 `import_recordings_run_id`, `import_admin_recordings_run_id`,
-`run_live_changes`, `run_live_fixture`, `run_live_grant_probe`). Some inputs
-change tenant grants.
+`run_live_changes`, `run_live_fixture`, `run_live_grant_probe`,
+`run_live_link_groups`). Some inputs change tenant grants, and
+`live_link_groups_delete` deletes site groups.
 `run_live_fixture` leaves `pipestream-coverage-sample.txt` and one item in
 the list `pipestream-coverage` on the test site; the read-only coverage run
 reads them, so do not delete them. `run_live_grant_probe` tries the writes
@@ -108,9 +110,10 @@ Reviewers do not dispatch them.
   the new group, also after one read has already found it; Graph answers 501
   to `grant` on an item's permission route and takes it on `/shares`; a
   sharing link's hidden group carries the link's Graph permission id; a
-  directory group invited to a file gets Limited Access on the site; deleting
-  a shared file without removing its link first leaves the link's group on
-  the site.
+  directory group invited to a file gets Limited Access on the site; removing
+  a link's permission removes its group at once, and deleting a shared file
+  without removing its link first leaves the link's group on the site, so
+  live steps remove their links before the file.
 - Updates and deletes send `expected_etag` as If-Match; 412 maps to
   `ABORTED`. 429 and 503 map to `RESOURCE_EXHAUSTED` / `UNAVAILABLE` with
   `RetryInfo`.

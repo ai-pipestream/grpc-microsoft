@@ -46,6 +46,7 @@ tasks.named<Test>("test") {
     exclude("**/MicrosoftLiveChangeIT.class")
     exclude("**/MicrosoftLiveFixtureIT.class")
     exclude("**/MicrosoftLiveGrantProbeIT.class")
+    exclude("**/MicrosoftLiveLinkGroupCleanupIT.class")
     // -PreplayRecordsDir=<dir> makes the write replay save the records it read there.
     providers.gradleProperty("replayRecordsDir").orNull?.let {
         systemProperty("replay.records.dir", file(it).path)
@@ -115,6 +116,21 @@ tasks.register<Test>("liveChangesTest") {
         includeTestsMatching("ai.pipestream.microsoft.MicrosoftLiveChangeIT")
     }
     systemProperty("liveChanges.report", layout.buildDirectory.file("live-changes.md").get().asFile.path)
+    outputs.upToDateWhen { false }
+    testLogging {
+        showStandardStreams = true
+    }
+}
+
+tasks.register<Test>("liveLinkGroupCleanup") {
+    description = "Lists the sharing link groups of the test site that have no member and hold no permission level, and deletes them with MICROSOFT_LIVE_LINK_GROUPS=delete (list changes nothing); writes build/live-link-groups.md; needs MICROSOFT_TENANT_ID + MICROSOFT_CLIENT_ID + MICROSOFT_CLIENT_SECRET + MICROSOFT_CLIENT_CERT_PEM + MICROSOFT_SITE_ID, skips otherwise"
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    filter {
+        includeTestsMatching("ai.pipestream.microsoft.MicrosoftLiveLinkGroupCleanupIT")
+    }
+    systemProperty("liveLinkGroups.report", layout.buildDirectory.file("live-link-groups.md").get().asFile.path)
     outputs.upToDateWhen { false }
     testLogging {
         showStandardStreams = true

@@ -71,6 +71,14 @@ on:
         description: Commit the admin-recordings artifact of this run id to the branch as replay data
         type: string
         default: ""
+      run_live_link_groups:
+        description: List the test site's sharing link groups that have no member and hold no permission level (changes nothing)
+        type: boolean
+        default: false
+      live_link_groups_delete:
+        description: With run_live_link_groups, also delete the groups it lists
+        type: boolean
+        default: false
 
 # The shared core (ai-pipestream/grpc-integration) is checked out next to
 # this repo and included as a Gradle composite build (-PintegrationDir), so
@@ -577,6 +585,63 @@ jobs:
           name: recordings
           path: grpc-microsoft/grpc-microsoft-service/src/test/resources/recordings/microsoft/
           if-no-files-found: ignore
+
+  # Sharing link groups left on the test site by files that were deleted with
+  # their link. Lists them; deletes them only with live_link_groups_delete.
+  live-microsoft-link-groups:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_live_link_groups
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: grpc-microsoft
+      - id: core
+        name: Pick the grpc-integration ref (same branch if it exists, else main)
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          if git ls-remote --exit-code --heads https://github.com/ai-pipestream/grpc-integration "$BRANCH" >/dev/null; then
+            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=$INTEGRATION_REF" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        with:
+          repository: ai-pipestream/grpc-integration
+          ref: ${{ steps.core.outputs.ref }}
+          path: grpc-integration
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Sharing link groups of the test site
+        working-directory: grpc-microsoft
+        env:
+          MICROSOFT_TENANT_ID: ${{ secrets.MICROSOFT_TENANT_ID }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+          MICROSOFT_CLIENT_SECRET: ${{ secrets.MICROSOFT_CLIENT_SECRET }}
+          MICROSOFT_CLIENT_CERT_PEM: ${{ secrets.MICROSOFT_CLIENT_CERT_PEM }}
+          MICROSOFT_SITE_ID: ${{ env.LIVE_SITE_ID }}
+          MICROSOFT_LIVE_LINK_GROUPS: ${{ inputs.live_link_groups_delete && 'delete' || 'list' }}
+        run: |
+          for name in MICROSOFT_TENANT_ID MICROSOFT_CLIENT_ID MICROSOFT_CLIENT_SECRET MICROSOFT_CLIENT_CERT_PEM; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set; the link group run needs it"
+              exit 1
+            fi
+          done
+          ./gradlew --no-daemon -PintegrationDir=../grpc-integration :grpc-microsoft-service:liveLinkGroupCleanup --rerun-tasks
+          if [ ! -f grpc-microsoft-service/build/live-link-groups.md ]; then
+            echo "::error::the link group run wrote no report: it was skipped"
+            exit 1
+          fi
+      - name: Publish the report
+        if: always()
+        working-directory: grpc-microsoft
+        run: |
+          if [ -f grpc-microsoft-service/build/live-link-groups.md ]; then
+            cat grpc-microsoft-service/build/live-link-groups.md >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   # Every MicrosoftChangeService rpc against the test site. Graph must reach the
   # notification receiver, so a temporary Cloudflare quick tunnel (no account,
