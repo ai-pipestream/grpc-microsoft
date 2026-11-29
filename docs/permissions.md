@@ -37,6 +37,9 @@ admin consent. No signed-in user.
 - Not needed: Graph `Sites.Read.All`, `Sites.ReadWrite.All`, `Files.Read.All`.
   They were removed from the test app on 2026-11-22 and every site-scoped rpc
   still passes (run 45031978792).
+- The test connector app's "configured permissions" list in the Entra portal
+  names the same application permissions as are granted (corrected
+  2026-11-29), so "Grant admin consent" there adds nothing.
 - Consenting to application permissions needs a Global Administrator or a
   Privileged Role Administrator (assumed).
 
@@ -107,8 +110,3 @@ The admin app has no Entra permission and cannot list users or groups
 - The test admin app also holds SharePoint Online `Sites.FullControl.All`,
   used once to read role assignments as the admin. The admin service does not
   call SharePoint REST, so it should be removable (assumed).
-- The test connector app's "configured permissions" list in the Entra portal
-  does not match what is granted: it still names `Sites.Read.All`,
-  `Sites.ReadWrite.All` and `Files.Read.All`, which are not granted. Do not
-  press "Grant admin consent" there until the list is corrected; it would
-  grant those three.

@@ -282,9 +282,24 @@ class MicrosoftLiveGrantProbeIT {
             outcome = e.getStatus().getCode().name();
             if (e.getStatus().getCode() != Status.Code.PERMISSION_DENIED) {
                 unexpected.add(label + " " + outcome + " " + e.getStatus().getDescription());
+                outcome += " " + reason(e.getStatus().getDescription());
             }
         }
         System.out.println(TAG + "| " + label + " | " + outcome);
+    }
+
+    /** What may be printed of a status description: Graph's status and code, or a text with no id or address in it. */
+    static String reason(String description) {
+        if (description == null || description.isEmpty()) {
+            return "(no detail)";
+        }
+        int colon = description.indexOf(':');
+        if (description.startsWith("Graph ") && colon > 0) {
+            return "(" + description.substring(0, colon) + ")";
+        }
+        boolean plain = description.length() <= 120 && description.chars()
+                .allMatch(c -> Character.isLetter(c) || c == ' ' || c == '_' || c == ',' || c == '.');
+        return plain ? "(" + description + ")" : "(detail withheld)";
     }
 
     /** Sends the ops in one Mutate call and prints one row for each. */
