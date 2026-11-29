@@ -1208,7 +1208,7 @@ message DeletePermissionResponse {}
 message GrantLinkAccessRequest {
   // The drive item the link is on.
   DriveItemRef item = 1;
-  // Id of the permission that holds the link.
+  // Id of the permission that holds the link. Not read when `share_id` is set.
   string permission_id = 2;
   // Who may use the link. At least one.
   repeated SharingRecipient recipients = 3;
@@ -1216,6 +1216,10 @@ message GrantLinkAccessRequest {
   repeated string roles = 4;
   // Catalog connection to use. Empty = the process-default (env) connection.
   string connection_id = 5;
+  // The link's `share_id` from the answer that created it. Empty = the
+  // permission is read to find it. Graph leaves it out of that read for an app
+  // whose site grant is `write`; the call then answers FAILED_PRECONDITION.
+  string share_id = 6;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }

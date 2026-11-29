@@ -259,22 +259,27 @@ class PermissionWriteRpcTest {
     }
 
     @Test
-    void aLinkWithoutAShareIdIsReachedByItsAddress() {
+    void aLinkReadWithoutItsShareIdNeedsTheCallersShareId() {
         fake.stub(ITEM + "/permissions/p3", """
-                {"id":"p3","roles":["read"],
-                 "link":{"type":"view","scope":"users","webUrl":"https://contoso.example/:t:/s/x?a=b"}}""");
-        String share = "/shares/u!aHR0cHM6Ly9jb250b3NvLmV4YW1wbGUvOnQ6L3MveD9hPWI/permission/grant";
-        fake.stub("POST", share, FakeGraphServer.json(200, """
+                {"id":"p3","roles":["read"],"link":{"type":"view","scope":"users"}}""");
+        fake.stub("POST", "/shares/u!xyz/permission/grant", FakeGraphServer.json(200, """
                 {"value":[{"id":"p3","roles":["read"],"link":{"type":"view","scope":"users"},
                   "grantedToIdentitiesV2":[{"user":{"id":"%s"}}]}]}""".formatted(USER), Map.of()));
-
-        List<Permission> granted = stub.grantLinkAccess(GrantLinkAccessRequest.newBuilder().setItem(ITEM_REF)
+        GrantLinkAccessRequest request = GrantLinkAccessRequest.newBuilder().setItem(ITEM_REF)
                 .setPermissionId("p3").addRecipients(SharingRecipient.newBuilder().setObjectId(USER))
-                .addRoles("read").build()).getPermissionsList();
+                .addRoles("read").build();
+
+        assertThatThrownBy(() -> stub.grantLinkAccess(request))
+                .isInstanceOfSatisfying(StatusRuntimeException.class, e -> {
+                    assertThat(e.getStatus().getCode()).isEqualTo(Status.Code.FAILED_PRECONDITION);
+                    assertThat(e.getStatus().getDescription()).contains("share_id");
+                });
+        List<Permission> granted = stub.grantLinkAccess(request.toBuilder().setShareId("u!xyz").build())
+                .getPermissionsList();
 
         assertThat(granted).singleElement()
                 .satisfies(permission -> assertThat(permission.getId()).isEqualTo("p3"));
-        assertThat(fake.only(share).body())
+        assertThat(fake.only("/shares/u!xyz/permission/grant").body())
                 .isEqualTo("{\"recipients\":[{\"objectId\":\"" + USER + "\"}],\"roles\":[\"read\"]}");
     }
 

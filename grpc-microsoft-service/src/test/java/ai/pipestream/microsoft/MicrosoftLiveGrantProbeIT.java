@@ -256,8 +256,9 @@ class MicrosoftLiveGrantProbeIT {
                     System.out.println(TAG + "the link as read: " + linkFacts(read));
                     return null;
                 });
-                row("GrantLinkAccess [a directory user]", () -> stub.grantLinkAccess(
+                row("GrantLinkAccess [a directory user, share id from the create]", () -> stub.grantLinkAccess(
                         GrantLinkAccessRequest.newBuilder().setItem(ref).setPermissionId(link[0])
+                                .setShareId(created[0].getShareId())
                                 .addRecipients(user).addRoles("read").build()));
                 row("RevokeLinkAccess [the directory user]", () -> stub.revokeLinkAccess(
                         RevokeLinkAccessRequest.newBuilder().setItem(ref).setPermissionId(link[0])
