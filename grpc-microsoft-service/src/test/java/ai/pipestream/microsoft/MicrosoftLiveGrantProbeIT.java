@@ -34,6 +34,15 @@ import ai.pipestream.microsoft.v1.UploadItemHeader;
 import ai.pipestream.microsoft.v1.UploadItemRequest;
 import ai.pipestream.microsoft.v1.UploadItemResponse;
 import ai.pipestream.microsoft.v1.WriteErrorCode;
+import ai.pipestream.microsoft.v1.GrantLinkAccessRequest;
+import ai.pipestream.microsoft.v1.InviteRecipientsRequest;
+import ai.pipestream.microsoft.v1.ListGroupsRequest;
+import ai.pipestream.microsoft.v1.ListGroupsResponse;
+import ai.pipestream.microsoft.v1.ListUsersRequest;
+import ai.pipestream.microsoft.v1.ListUsersResponse;
+import ai.pipestream.microsoft.v1.RevokeLinkAccessRequest;
+import ai.pipestream.microsoft.v1.SharingRecipient;
+import ai.pipestream.microsoft.v1.UpdatePermissionRequest;
 import com.google.protobuf.ByteString;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
@@ -47,6 +56,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -203,12 +213,64 @@ class MicrosoftLiveGrantProbeIT {
             return;
         }
         DriveItemRef ref = DriveItemRef.newBuilder().setDriveId(driveId).setItemId(fileId).build();
+        sharingWithPeople(file, ref);
         row("UpdateDriveItem [name]", () -> stub.updateDriveItem(UpdateDriveItemRequest.newBuilder()
                 .setItem(ref).setName(FILE_PREFIX + "renamed-" + name).build()));
         mutate(List.of(MutateRequest.newBuilder().setOpId("update drive item").setUpdateDriveItem(
                 UpdateDriveItemRequest.newBuilder().setItem(ref).setName(FILE_PREFIX + "batch-" + name)).build()));
         row("DeleteDriveItem", () -> stub.deleteDriveItem(
                 DeleteDriveItemRequest.newBuilder().setItem(ref).build()));
+    }
+
+    /** Names a directory user on a link and invites a directory group to the probe's own file, then removes both. */
+    private void sharingWithPeople(PermissionTarget file, DriveItemRef ref) throws Exception {
+        String[] userId = new String[1];
+        String[] groupId = new String[1];
+        row("ListUsers", () -> {
+            Iterator<ListUsersResponse> users = stub.listUsers(ListUsersRequest.getDefaultInstance());
+            userId[0] = users.hasNext() ? users.next().getUser().getId() : null;
+            return null;
+        });
+        row("ListGroups", () -> {
+            Iterator<ListGroupsResponse> groups = stub.listGroups(ListGroupsRequest.getDefaultInstance());
+            groupId[0] = groups.hasNext() ? groups.next().getGroup().getId() : null;
+            return null;
+        });
+        String[] link = new String[1];
+        if (userId[0] == null) {
+            System.out.println(TAG + "| GrantLinkAccess, RevokeLinkAccess | NOT TRIED, no directory user");
+        } else {
+            SharingRecipient user = SharingRecipient.newBuilder().setObjectId(userId[0]).build();
+            row("CreateSharingLink [view, users]", () -> link[0] = stub.createSharingLink(
+                    CreateSharingLinkRequest.newBuilder().setTarget(file).setType("view").setScope("users")
+                            .build()).getPermission().getId());
+            if (link[0] != null) {
+                row("GrantLinkAccess [a directory user]", () -> stub.grantLinkAccess(
+                        GrantLinkAccessRequest.newBuilder().setItem(ref).setPermissionId(link[0])
+                                .addRecipients(user).addRoles("read").build()));
+                row("RevokeLinkAccess [the directory user]", () -> stub.revokeLinkAccess(
+                        RevokeLinkAccessRequest.newBuilder().setItem(ref).setPermissionId(link[0])
+                                .addGrantees(user).build()));
+                row("DeletePermission [the link for named people]", () -> stub.deletePermission(
+                        DeletePermissionRequest.newBuilder().setTarget(file).setPermissionId(link[0]).build()));
+            }
+        }
+        if (groupId[0] == null) {
+            System.out.println(TAG + "| InviteRecipients, UpdatePermission | NOT TRIED, no directory group");
+            return;
+        }
+        String[] invited = new String[1];
+        row("InviteRecipients [a directory group, no mail]", () -> invited[0] = stub.inviteRecipients(
+                InviteRecipientsRequest.newBuilder().setItem(ref)
+                        .addRecipients(SharingRecipient.newBuilder().setObjectId(groupId[0])).addRoles("read")
+                        .setRequireSignIn(true).build()).getPermissions(0).getId());
+        if (invited[0] != null) {
+            row("UpdatePermission [read to write]", () -> invited[0] = stub.updatePermission(
+                    UpdatePermissionRequest.newBuilder().setTarget(file).setPermissionId(invited[0])
+                            .addRoles("write").build()).getPermission().getId());
+            row("DeletePermission [the invited group]", () -> stub.deletePermission(
+                    DeletePermissionRequest.newBuilder().setTarget(file).setPermissionId(invited[0]).build()));
+        }
     }
 
     /** Prints one row for a call; anything but OK and PERMISSION_DENIED fails the run at its end. */
