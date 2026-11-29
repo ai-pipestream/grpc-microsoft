@@ -8,14 +8,15 @@ is not named here.
 - **Proven**: passed, or was refused, in a live run against the test tenant.
 - **Assumed**: from Microsoft's documentation or by inference; never tried.
 
-Last checked against the test tenant: 2026-11-27. That day the test app's
+Last checked against the test tenant: 2026-11-29. On 2026-11-27 the test app's
 site grant was set to `read`, `write` and `manage` in turn for one read-only
 coverage run each, and to `manage` for one write run (`ci` workflow:
 `run_live_admin`, `live_admin_set_role`, `run_live_coverage` or
 `run_live_write`, `live_admin_restore_role`), then put back to
 `fullcontrol`. The test site keeps one sample file and one list item for
 these runs (`run_live_fixture`). Writes that need no new list were then
-tried next to that fixture with `read` and `write` (`run_live_grant_probe`).
+tried next to that fixture with `read` and `write` (`run_live_grant_probe`),
+and on 2026-11-29 the sharing rpcs that name people with `write`.
 
 ## Identities
 
@@ -62,7 +63,7 @@ the rpc calls SharePoint REST and also needs SharePoint Online
 | `WatchChanges` with `site_changes` (REST) | `read` | Assumed below `fullcontrol`: it reads the change log that `ListSiteChanges` reads. Proven with `fullcontrol` |
 | `SetSiteRoleInheritance`, `CreateSiteGroup`, `DeleteSiteGroup`, `AddSiteGroupMember`, `RemoveSiteGroupMember`, `AddSiteRoleAssignment`, `RemoveSiteRoleAssignment` (REST) | `fullcontrol` | Proven: `SetSiteRoleInheritance` and `CreateSiteGroup` are refused with `manage` (run 46051076476), so the steps that build on them did not run there. The whole row passes with `fullcontrol` |
 | `CreateSharingLink`, `GetPermission`, `DeletePermission` | `write` | Proven: a view link for the organization is created, read and removed with `write` (run 46065040742); the create is refused with `read` (run 46064204864). `GetPermission` with `read` not tried. A link of scope anonymous is refused by the test site (`sharingDisabled`), so that case is not proven |
-| `InviteRecipients`, `UpdatePermission`, `GrantLinkAccess`, `RevokeLinkAccess` | `write` | Assumed for `write`: they change the same permissions as the row above. Proven with `fullcontrol` (write run 46054394305) |
+| `InviteRecipients`, `UpdatePermission`, `GrantLinkAccess`, `RevokeLinkAccess` | `write` | Proven: a directory group is invited without mail, its role changed and removed, and a directory user is put on a link and taken off, all with `write` (run 46319099057). With `write` Graph returns a link's share id when the link is created but not when it is read, so `GrantLinkAccess` needs `share_id` from the create answer there; without it the rpc answers `FAILED_PRECONDITION`. With `read` not tried |
 | `CreateSubscription`, `GetSubscription`, `ListSubscriptions`, `UpdateSubscription`, `ReauthorizeSubscription`, `DeleteSubscription` on a drive | `read` | Assumed below `fullcontrol`. Proven with `fullcontrol`, security notifications included. Microsoft documents `Files.ReadWrite.All`; the site grant was enough. A subscription on a list was not tried |
 | `WatchChanges` | What its `Sync` passes need (rows above) | Proven with `fullcontrol` |
 | `WatchNotifications`, `ListSubscriptionRenewals` | Nothing in Microsoft 365: they read the server's own state | By construction |
@@ -103,9 +104,9 @@ It runs as its own process and only when grants change.
 ## Open
 
 - `WatchChanges` and subscriptions below `fullcontrol`.
-- `InviteRecipients`, `UpdatePermission`, `GrantLinkAccess` and
-  `RevokeLinkAccess` below `fullcontrol`, `GetPermission` with `read`, and a
-  link of scope anonymous.
+- `GetPermission` with `read`, and a link of scope anonymous.
+- Whether `manage` returns a link's share id on a read; `fullcontrol` does,
+  `write` does not.
 - `Group.ReadWrite.All` is tenant-wide: it lets the app change every group.
   Leave it out unless the Entra group writes are used.
 - `GetGroup` with `GroupMember.Read.All` alone.
