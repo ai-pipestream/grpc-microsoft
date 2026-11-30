@@ -44,6 +44,13 @@ public final class MicrosoftServer {
      * not start when the value is not such a number.
      */
     public static final String ENV_UPLOAD_MAX_SPOOL_BYTES = "MICROSOFT_UPLOAD_MAX_SPOOL_BYTES";
+    /**
+     * Environment variable for the most {@code UploadItem} calls in progress
+     * at a time: a whole number, 0 = no limit. Default
+     * {@link MicrosoftGrpcService#DEFAULT_MAX_CONCURRENT_UPLOADS}. The server
+     * does not start when the value is not such a number.
+     */
+    public static final String ENV_MAX_CONCURRENT_UPLOADS = "MICROSOFT_MAX_CONCURRENT_UPLOADS";
     /** Default gRPC listen port when {@link #ENV_GRPC_PORT} is unset. */
     public static final int DEFAULT_GRPC_PORT = 9096;
 
@@ -60,6 +67,7 @@ public final class MicrosoftServer {
      */
     public static void main(String[] args) throws Exception {
         long uploadMaxSpoolBytes = uploadMaxSpoolBytes(System.getenv(ENV_UPLOAD_MAX_SPOOL_BYTES));
+        int maxConcurrentUploads = maxConcurrentUploads(System.getenv(ENV_MAX_CONCURRENT_UPLOADS));
         MicrosoftConnectorConfig config = MicrosoftConnectorConfig.fromEnvironment();
         MicrosoftLimits limits = MicrosoftLimits.fromEnvironment(System.getenv());
         java.net.http.HttpClient http = MicrosoftSessions.newHttpClient();
@@ -129,6 +137,7 @@ public final class MicrosoftServer {
                 intSetting(ENV_DOWNLOAD_MAX_CHUNK_BYTES, System.getenv(ENV_DOWNLOAD_MAX_CHUNK_BYTES),
                         MicrosoftGrpcService.DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES), http);
         service.uploadMaxSpoolBytes(uploadMaxSpoolBytes);
+        service.maxConcurrentUploads(maxConcurrentUploads);
         NotificationBus bus = new NotificationBus();
         String clientState = java.util.Objects.toString(
                 System.getenv(NotificationReceiver.ENV_CLIENT_STATE), "");
@@ -248,6 +257,24 @@ public final class MicrosoftServer {
                     + " must not be negative, but is " + bytes);
         }
         return bytes;
+    }
+
+    /**
+     * The value of {@link #ENV_MAX_CONCURRENT_UPLOADS}.
+     *
+     * @param value the variable's value; {@code null} or blank when unset
+     * @return the limit; {@link MicrosoftGrpcService#DEFAULT_MAX_CONCURRENT_UPLOADS} when unset
+     * @throws IllegalArgumentException naming the variable when the value is
+     *         not a whole number or is negative
+     */
+    static int maxConcurrentUploads(String value) {
+        int uploads = intSetting(ENV_MAX_CONCURRENT_UPLOADS, value,
+                MicrosoftGrpcService.DEFAULT_MAX_CONCURRENT_UPLOADS);
+        if (uploads < 0) {
+            throw new IllegalArgumentException(ENV_MAX_CONCURRENT_UPLOADS
+                    + " must not be negative, but is " + uploads);
+        }
+        return uploads;
     }
 
     /**

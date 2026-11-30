@@ -99,6 +99,7 @@ class MicrosoftWriteRpcTest {
     private final ExecutorService executor = Executors.newCachedThreadPool();
     private MicrosoftServiceGrpc.MicrosoftServiceBlockingStub stub;
     private MicrosoftServiceGrpc.MicrosoftServiceStub async;
+    private MicrosoftGrpcService service;
 
     @BeforeEach
     void start() throws Exception {
@@ -112,7 +113,7 @@ class MicrosoftWriteRpcTest {
                 ai.pipestream.microsoft.v1.AuthMode.AUTH_MODE_UNSPECIFIED,
                 MicrosoftLimits.DEFAULTS.withMaxThrottleWait(java.time.Duration.ofSeconds(1))));
         String name = InProcessServerBuilder.generateName();
-        MicrosoftGrpcService service = new MicrosoftGrpcService(config, files, 0);
+        service = new MicrosoftGrpcService(config, files, 0);
         service.sharePointTokens((session, resource) -> () -> "sharepoint-token");
         server = InProcessServerBuilder.forName(name).executor(executor)
                 .addService(service).build().start();
@@ -431,6 +432,79 @@ class MicrosoftWriteRpcTest {
         assertThat(responses.awaitError()).isEqualTo(Status.Code.ABORTED);
         assertThat(fake.requestsTo("/upload/s1"))
                 .extracting(FakeGraphServer.RecordedRequest::method).containsExactly("PUT", "DELETE");
+    }
+
+    /** Waits until the server holds {@code expected} upload slots. */
+    private void awaitUploadsInProgress(int expected) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (service.uploadsInProgress() != expected && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertThat(service.uploadsInProgress()).isEqualTo(expected);
+    }
+
+    private Collector<UploadItemResponse> smallUpload(String name, byte[] content) {
+        fake.stub("PUT", "/drives/d1/root:/" + name + ":/content",
+                FakeGraphServer.Stub.json(MicrosoftFixtures.fileJson("f-" + name, name, "d1")));
+        return upload(UploadItemHeader.newBuilder().setDriveId("d1").setName(name)
+                .setSize(content.length), content, content.length, "");
+    }
+
+    @Test
+    void anUploadOverTheLimitIsRefusedAtItsHeaderAndASlotIsFreedHoweverACallEnds()
+            throws Exception {
+        service.maxConcurrentUploads(1);
+        ByteArrayOutputStream[] stored = new ByteArrayOutputStream[1];
+        sessionAt("/drives/d1/root:/big.bin:/createUploadSession",
+                MicrosoftFixtures.fileJson("big", "big.bin", "d1"), stored);
+
+        // A large upload holds the slot once its session is open.
+        Collector<UploadItemResponse> first = new Collector<>();
+        StreamObserver<UploadItemRequest> holding = async.uploadItem(first);
+        holding.onNext(header(UploadItemHeader.newBuilder().setDriveId("d1").setName("big.bin")
+                .setSize(GraphFiles.SIMPLE_UPLOAD_LIMIT + 10)));
+        assertThat(first.next().hasProgress()).isTrue();
+        assertThat(service.uploadsInProgress()).isEqualTo(1);
+
+        Collector<UploadItemResponse> refused = smallUpload("a.txt", bytes(10));
+        assertThat(refused.awaitError()).isEqualTo(Status.Code.RESOURCE_EXHAUSTED);
+        assertThat(fake.requestsTo("/drives/d1/root:/a.txt:/content")).isEmpty();
+
+        // A broken stream gives the slot back.
+        holding.onError(Status.CANCELLED.asRuntimeException());
+        first.awaitError();
+        awaitUploadsInProgress(0);
+
+        // So do a stored upload, a refused one and one with no end frame.
+        assertThat(smallUpload("b.txt", bytes(10)).await()).last()
+                .satisfies(response -> assertThat(response.getItem().getId()).isEqualTo("f-b.txt"));
+        awaitUploadsInProgress(0);
+        assertThat(upload(UploadItemHeader.newBuilder().setDriveId("d1").setName("c.txt").setSize(5),
+                bytes(6), 6, "").awaitError()).isEqualTo(Status.Code.INVALID_ARGUMENT);
+        awaitUploadsInProgress(0);
+        Collector<UploadItemResponse> noEnd = new Collector<>();
+        StreamObserver<UploadItemRequest> requests = async.uploadItem(noEnd);
+        requests.onNext(header(UploadItemHeader.newBuilder().setDriveId("d1").setName("d.txt")));
+        requests.onCompleted();
+        assertThat(noEnd.awaitError()).isEqualTo(Status.Code.INVALID_ARGUMENT);
+        awaitUploadsInProgress(0);
+        assertThat(smallUpload("e.txt", bytes(10)).await()).last()
+                .satisfies(response -> assertThat(response.getItem().getId()).isEqualTo("f-e.txt"));
+    }
+
+    @Test
+    void withNoUploadLimitManyUploadsRunAtOnce() throws Exception {
+        service.maxConcurrentUploads(0);
+        List<Collector<UploadItemResponse>> open = new java.util.ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            Collector<UploadItemResponse> responses = new Collector<>();
+            async.uploadItem(responses).onNext(header(UploadItemHeader.newBuilder()
+                    .setDriveId("d1").setName("n" + i + ".txt").setSize(1)));
+            open.add(responses);
+        }
+        assertThat(smallUpload("last.txt", bytes(10)).await()).last()
+                .satisfies(response -> assertThat(response.getItem().getId()).isEqualTo("f-last.txt"));
+        assertThat(service.uploadsInProgress()).isZero();
     }
 
     @Test

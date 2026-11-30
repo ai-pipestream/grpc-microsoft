@@ -47,6 +47,10 @@ final class UploadHandler implements StreamObserver<UploadItemRequest> {
     private final StreamObserver<UploadItemResponse> responses;
     private final UploadSpool spools;
     private final long maxSpoolBytes;
+    /** The server's upload slots; {@code null} = no limit. */
+    private final java.util.concurrent.Semaphore slots;
+    private final int maxUploads;
+    private boolean holdsSlot;
 
     private MicrosoftSessions.Session session;
     private UploadItemHeader header;
@@ -74,15 +78,21 @@ final class UploadHandler implements StreamObserver<UploadItemRequest> {
      * @param spools where content of undeclared size is kept until the end frame
      * @param maxSpoolBytes the most bytes of undeclared size this upload may
      *        spool; 0 = no limit
+     * @param slots one permit per upload in progress on the server, taken at
+     *        the header and given back when the call ends; {@code null} = no limit
+     * @param maxUploads the number of permits {@code slots} was made with, for the refusal
      */
     UploadHandler(MicrosoftSessions sessions, MicrosoftMapper mapper, WritePlans plans,
-            StreamObserver<UploadItemResponse> responses, UploadSpool spools, long maxSpoolBytes) {
+            StreamObserver<UploadItemResponse> responses, UploadSpool spools, long maxSpoolBytes,
+            java.util.concurrent.Semaphore slots, int maxUploads) {
         this.sessions = sessions;
         this.mapper = mapper;
         this.plans = plans;
         this.responses = responses;
         this.spools = spools;
         this.maxSpoolBytes = maxSpoolBytes;
+        this.slots = slots;
+        this.maxUploads = maxUploads;
     }
 
     @Override
@@ -106,6 +116,7 @@ final class UploadHandler implements StreamObserver<UploadItemRequest> {
     public void onError(Throwable t) {
         closed = true;
         discardSpool();
+        releaseSlot();
     }
 
     @Override
@@ -122,7 +133,30 @@ final class UploadHandler implements StreamObserver<UploadItemRequest> {
         if (upload != null && !upload.finished && ENDS_SESSION.contains(error.getStatus().getCode())) {
             cancel(upload.uploadUrl, error.getStatus().getCode());
         }
+        releaseSlot();
         responses.onError(error);
+    }
+
+    /** Takes one of the server's upload slots, or refuses the upload when none is free. */
+    private void takeSlot() {
+        if (slots == null) {
+            return;
+        }
+        if (!slots.tryAcquire()) {
+            throw Status.RESOURCE_EXHAUSTED
+                    .withDescription("the server has " + maxUploads + " uploads in progress, the most "
+                            + MicrosoftServer.ENV_MAX_CONCURRENT_UPLOADS + " allows; try again later")
+                    .asRuntimeException();
+        }
+        holdsSlot = true;
+    }
+
+    /** Gives back the upload slot this call holds, if it holds one. */
+    private void releaseSlot() {
+        if (holdsSlot) {
+            holdsSlot = false;
+            slots.release();
+        }
     }
 
     /**
@@ -158,6 +192,7 @@ final class UploadHandler implements StreamObserver<UploadItemRequest> {
         if (header != null) {
             throw new IllegalArgumentException("the upload has two headers");
         }
+        takeSlot();
         if (first.getResumeOffset() < 0 || first.getFragmentBytes() < 0
                 || (first.hasSize() && first.getSize() < 0)) {
             throw new IllegalArgumentException(
@@ -303,6 +338,7 @@ final class UploadHandler implements StreamObserver<UploadItemRequest> {
             item = setFields(item);
         }
         closed = true;
+        releaseSlot();
         responses.onNext(UploadItemResponse.newBuilder().setItem(item).build());
         responses.onCompleted();
     }

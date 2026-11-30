@@ -203,6 +203,12 @@ public final class MicrosoftGrpcService
      */
     public static final long DEFAULT_UPLOAD_MAX_SPOOL_BYTES = 0L;
 
+    /**
+     * Default for the most {@code UploadItem} calls in progress at a time: 16.
+     * Override per process with {@link MicrosoftServer#ENV_MAX_CONCURRENT_UPLOADS}.
+     */
+    public static final int DEFAULT_MAX_CONCURRENT_UPLOADS = 16;
+
     /** Time between progress checks of {@code CopyDriveItem} when the request names none. */
     public static final Duration DEFAULT_COPY_POLL_INTERVAL = Duration.ofSeconds(1);
 
@@ -221,6 +227,10 @@ public final class MicrosoftGrpcService
     private volatile long mutateLingerMillis = MutateHandler.DEFAULT_LINGER_MILLIS;
     private volatile long uploadMaxSpoolBytes = DEFAULT_UPLOAD_MAX_SPOOL_BYTES;
     private volatile UploadSpool uploadSpool = new UploadSpool();
+    /** One permit per {@code UploadItem} call in progress; {@code null} = no limit. */
+    private volatile java.util.concurrent.Semaphore uploadSlots =
+            new java.util.concurrent.Semaphore(DEFAULT_MAX_CONCURRENT_UPLOADS);
+    private volatile int maxConcurrentUploads = DEFAULT_MAX_CONCURRENT_UPLOADS;
     private volatile SharePointRest sharePoint = new SharePointRest(SharePointRest::certificateTokens);
 
     /**
@@ -367,6 +377,32 @@ public final class MicrosoftGrpcService
             throw new IllegalArgumentException("uploadMaxSpoolBytes must not be negative");
         }
         this.uploadMaxSpoolBytes = bytes;
+    }
+
+    /**
+     * Sets the most {@code UploadItem} calls in progress at a time; a call
+     * over it is refused with RESOURCE_EXHAUSTED at its header. Calls already
+     * in progress keep their slots under the old limit.
+     *
+     * @param uploads the limit; 0 = no limit
+     * @throws IllegalArgumentException if {@code uploads} is negative
+     */
+    public void maxConcurrentUploads(int uploads) {
+        if (uploads < 0) {
+            throw new IllegalArgumentException("maxConcurrentUploads must not be negative");
+        }
+        this.uploadSlots = uploads == 0 ? null : new java.util.concurrent.Semaphore(uploads);
+        this.maxConcurrentUploads = uploads;
+    }
+
+    /**
+     * The {@code UploadItem} calls holding a slot now.
+     *
+     * @return the calls in progress; 0 when there is no limit
+     */
+    int uploadsInProgress() {
+        java.util.concurrent.Semaphore slots = uploadSlots;
+        return slots == null ? 0 : maxConcurrentUploads - slots.availablePermits();
     }
 
     /**
@@ -1538,7 +1574,8 @@ public final class MicrosoftGrpcService
     @Override
     public StreamObserver<UploadItemRequest> uploadItem(
             StreamObserver<UploadItemResponse> observer) {
-        return new UploadHandler(sessions, mapper, plans, observer, uploadSpool, uploadMaxSpoolBytes);
+        return new UploadHandler(sessions, mapper, plans, observer, uploadSpool, uploadMaxSpoolBytes,
+                uploadSlots, maxConcurrentUploads);
     }
 
     @Override

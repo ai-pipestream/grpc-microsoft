@@ -72,6 +72,7 @@ MICROSOFT_SITE_ID=...               # optional; empty = signed-in user's drive
 MICROSOFT_DRIVE_IDS=...             # optional comma-separated allowlist
 MICROSOFT_GRPC_PORT=9096
 MICROSOFT_UPLOAD_MAX_SPOOL_BYTES=0  # optional; most bytes one UploadItem without a size may spool, 0 = no limit
+MICROSOFT_MAX_CONCURRENT_UPLOADS=16 # optional; most UploadItem calls in progress at once, 0 = no limit
 MICROSOFT_MAX_IN_FLIGHT=8           # optional; most requests in flight per connection
 MICROSOFT_MAX_THROTTLE_WAIT_SECONDS=300  # optional; longest wait of one request on 429 / 503
 ```
@@ -127,6 +128,12 @@ does not start on any other value). An upload that passes it, or whose
 chunk the spool volume has no space for, is refused with
 `RESOURCE_EXHAUSTED` while it is being received. Uploads that declare
 `size` are not spooled and not limited by it.
+
+Each `UploadItem` in progress holds its content (a small file) or one
+fragment (a large file) in memory. `MICROSOFT_MAX_CONCURRENT_UPLOADS`
+(default 16, 0 = no limit) is the most calls the server runs at once; a call
+over it is refused with `RESOURCE_EXHAUSTED` at its header, before any
+content is held. A slot is given back however the call ends.
 
 `Sync` with `include_security` also reads SharePoint's own security: each
 site's groups with their members (`site_group`), the role assignments of the
