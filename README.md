@@ -72,6 +72,7 @@ MICROSOFT_SITE_ID=...               # optional; empty = signed-in user's drive
 MICROSOFT_DRIVE_IDS=...             # optional comma-separated allowlist
 MICROSOFT_GRPC_PORT=9096
 MICROSOFT_UPLOAD_MAX_SPOOL_BYTES=0  # optional; most bytes one UploadItem without a size may spool, 0 = no limit
+MICROSOFT_MAX_IN_FLIGHT=8           # optional; most requests in flight per connection
 ```
 
 ```
@@ -80,6 +81,17 @@ MICROSOFT_UPLOAD_MAX_SPOOL_BYTES=0  # optional; most bytes one UploadItem withou
 
 RPCs: `GetMe`, `ListSites`, `ListDrives`, `ListChildren` (stream), `GetItem`,
 `DownloadItem`, `Sync` (stream). Handlers run on virtual threads.
+
+Each connection (the environment's, and every catalog `connection_id`)
+has at most `MICROSOFT_MAX_IN_FLIGHT` requests in flight at a time (default
+8). Graph requests, SharePoint REST requests, upload chunks and download
+redirects of the connection count together, and callers take their turn in
+arrival order. A request holds its slot until the response headers have
+arrived, not while a download is read. The server does not start when the
+variable is set to anything but a whole number of at least 1. Every `Sync`
+pass logs one line at INFO with the requests the connection sent while it
+ran, the most that were in flight at once, the 429 and 503 answers and the
+time callers waited.
 
 Write RPCs (need a `Sites.Selected` site grant of `write` or higher, see
 [Permissions](#permissions)): `UploadItem` (bidi stream; upload sessions
@@ -315,6 +327,7 @@ those grants and is the only process that signs in with an identity holding
 | `MICROSOFT_ADMIN_CLIENT_CERT_PEM` | yes, unless the secret is set |
 | `MICROSOFT_ADMIN_CLIENT_SECRET` | yes, unless the certificate is set |
 | `MICROSOFT_ADMIN_GRPC_PORT` | no (default 9097) |
+| `MICROSOFT_MAX_IN_FLIGHT` | no (most Graph requests in flight at a time, default 8) |
 
 ```
 ./gradlew :grpc-microsoft-admin:run
