@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000008')/items(334)/roleassignments?$expand=Member,RoleDefinitionBindings",
+    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000008')/items(354)/roleassignments?$expand=Member,RoleDefinitionBindings",
     "authorized" : true,
     "headers" : { }
   },
@@ -16,15 +16,15 @@
           "Member" : {
             "Id" : 3,
             "IsHiddenInUI" : false,
-            "LoginName" : "Principal 4",
-            "Title" : "Principal 4",
+            "LoginName" : "Principal 3",
+            "Title" : "Principal 3",
             "PrincipalType" : 8,
             "AllowMembersEditMembership" : false,
             "AllowRequestToJoinLeave" : false,
             "AutoAcceptRequestToJoinLeave" : false,
             "Description" : null,
             "OnlyAllowMembersViewMembership" : false,
-            "OwnerTitle" : "Principal 4",
+            "OwnerTitle" : "Principal 3",
             "RequestToJoinLeaveEmailSetting" : ""
           },
           "RoleDefinitionBindings" : [ {
@@ -44,15 +44,15 @@
           "Member" : {
             "Id" : 4,
             "IsHiddenInUI" : false,
-            "LoginName" : "Principal 5",
-            "Title" : "Principal 5",
+            "LoginName" : "Principal 4",
+            "Title" : "Principal 4",
             "PrincipalType" : 8,
             "AllowMembersEditMembership" : false,
             "AllowRequestToJoinLeave" : false,
             "AutoAcceptRequestToJoinLeave" : false,
             "Description" : null,
             "OnlyAllowMembersViewMembership" : false,
-            "OwnerTitle" : "Principal 4",
+            "OwnerTitle" : "Principal 3",
             "RequestToJoinLeaveEmailSetting" : ""
           },
           "RoleDefinitionBindings" : [ {
@@ -72,15 +72,15 @@
           "Member" : {
             "Id" : 5,
             "IsHiddenInUI" : false,
-            "LoginName" : "Principal 3",
-            "Title" : "Principal 3",
+            "LoginName" : "Principal 2",
+            "Title" : "Principal 2",
             "PrincipalType" : 8,
             "AllowMembersEditMembership" : true,
             "AllowRequestToJoinLeave" : false,
             "AutoAcceptRequestToJoinLeave" : false,
             "Description" : null,
             "OnlyAllowMembersViewMembership" : false,
-            "OwnerTitle" : "Principal 4",
+            "OwnerTitle" : "Principal 3",
             "RequestToJoinLeaveEmailSetting" : ""
           },
           "RoleDefinitionBindings" : [ {
@@ -129,7 +129,7 @@
             "Id" : 41,
             "IsHiddenInUI" : false,
             "LoginName" : "c:0o.c|federateddirectoryclaimprovider|00000000-0000-4000-8000-000000000054",
-            "Title" : "Principal 7",
+            "Title" : "Principal 6",
             "PrincipalType" : 4,
             "Email" : "email-4@example.invalid",
             "Expiration" : "",
@@ -154,15 +154,15 @@
           "PrincipalId" : 41
         }, {
           "Member" : {
-            "Id" : 43,
+            "Id" : 65,
             "IsHiddenInUI" : false,
-            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000104.OrganizationView.permission-0005",
-            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000104.OrganizationView.permission-0005",
+            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000078.OrganizationView.permission-0005",
+            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000078.OrganizationView.permission-0005",
             "PrincipalType" : 8,
             "AllowMembersEditMembership" : false,
             "AllowRequestToJoinLeave" : false,
             "AutoAcceptRequestToJoinLeave" : false,
-            "Description" : "Principal 2",
+            "Description" : "Principal 7",
             "OnlyAllowMembersViewMembership" : true,
             "OwnerTitle" : "Principal 1",
             "RequestToJoinLeaveEmailSetting" : null
@@ -179,18 +179,18 @@
             "Order" : 128,
             "RoleTypeKind" : 2
           } ],
-          "PrincipalId" : 43
+          "PrincipalId" : 65
         }, {
           "Member" : {
-            "Id" : 44,
+            "Id" : 66,
             "IsHiddenInUI" : false,
-            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000104.Flexible.permission-0006",
-            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000104.Flexible.permission-0006",
+            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000078.Flexible.permission-0006",
+            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000078.Flexible.permission-0006",
             "PrincipalType" : 8,
             "AllowMembersEditMembership" : false,
             "AllowRequestToJoinLeave" : false,
             "AutoAcceptRequestToJoinLeave" : false,
-            "Description" : "Principal 2",
+            "Description" : "Principal 7",
             "OnlyAllowMembersViewMembership" : true,
             "OwnerTitle" : "Principal 1",
             "RequestToJoinLeaveEmailSetting" : null
@@ -207,7 +207,7 @@
             "Order" : 128,
             "RoleTypeKind" : 2
           } ],
-          "PrincipalId" : 44
+          "PrincipalId" : 66
         } ]
       }
     }

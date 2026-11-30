@@ -15,11 +15,11 @@
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#directoryObjects",
         "value" : [ {
           "@odata.type" : "#microsoft.graph.directoryRole",
-          "id" : "00000000-0000-4000-8000-000000000066",
+          "id" : "00000000-0000-4000-8000-000000000068",
           "deletedDateTime" : null,
           "description" : null,
           "displayName" : null,
-          "roleTemplateId" : "00000000-0000-4000-8000-000000000067"
+          "roleTemplateId" : "00000000-0000-4000-8000-000000000069"
         }, {
           "@odata.type" : "#microsoft.graph.group",
           "id" : "00000000-0000-4000-8000-000000000058",
@@ -157,7 +157,7 @@
           "onPremisesSyncEnabled" : null,
           "preferredDataLocation" : null,
           "preferredLanguage" : null,
-          "proxyAddresses" : [ "SMTP:email-6@example.invalid", "SPO:SPO_00000000-0000-4000-8000-000000000068@SPO_00000000-0000-4000-8000-000000000010" ],
+          "proxyAddresses" : [ "SMTP:email-6@example.invalid", "SPO:SPO_00000000-0000-4000-8000-000000000070@SPO_00000000-0000-4000-8000-000000000010" ],
           "renewedDateTime" : "2026-07-15T19:04:23Z",
           "resourceBehaviorOptions" : [ "Directory value 24", "Directory value 25", "Directory value 26" ],
           "resourceProvisioningOptions" : [ "Directory value 22" ],
@@ -194,7 +194,7 @@
           "onPremisesSyncEnabled" : null,
           "preferredDataLocation" : null,
           "preferredLanguage" : null,
-          "proxyAddresses" : [ "SMTP:email-9@example.invalid", "SPO:SPO_00000000-0000-4000-8000-000000000069@SPO_00000000-0000-4000-8000-000000000010" ],
+          "proxyAddresses" : [ "SMTP:email-9@example.invalid", "SPO:SPO_00000000-0000-4000-8000-000000000071@SPO_00000000-0000-4000-8000-000000000010" ],
           "renewedDateTime" : "2026-07-15T19:06:24Z",
           "resourceBehaviorOptions" : [ "Directory value 28" ],
           "resourceProvisioningOptions" : [ ],

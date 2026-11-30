@@ -8,7 +8,7 @@
     },
     "body" : {
       "json" : {
-        "Title" : "pipestream-live-write-20261127-193500-2046648e-group",
+        "Title" : "pipestream-live-write-20261130-021945-a0304e36-group",
         "Description" : "Created by a live test run; safe to delete."
       }
     }
@@ -21,10 +21,10 @@
     },
     "body" : {
       "json" : {
-        "Id" : 45,
+        "Id" : 67,
         "IsHiddenInUI" : false,
-        "LoginName" : "pipestream-live-write-20261127-193500-2046648e-group",
-        "Title" : "pipestream-live-write-20261127-193500-2046648e-group",
+        "LoginName" : "pipestream-live-write-20261130-021945-a0304e36-group",
+        "Title" : "pipestream-live-write-20261130-021945-a0304e36-group",
         "PrincipalType" : 8,
         "AllowMembersEditMembership" : false,
         "AllowRequestToJoinLeave" : false,

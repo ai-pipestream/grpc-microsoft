@@ -8,17 +8,17 @@
   "response" : {
     "status" : 200,
     "headers" : {
-      "etag" : "\"00000000-0000-4000-8000-000000000306,2\"",
+      "etag" : "\"00000000-0000-4000-8000-000000000280,2\"",
       "content-type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8"
     },
     "body" : {
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0011')/listItem(fields())/$entity",
-        "@odata.etag" : "\"00000000-0000-4000-8000-000000000306,2\"",
-        "createdDateTime" : "2026-11-27T19:36:19Z",
-        "eTag" : "\"00000000-0000-4000-8000-000000000306,2\"",
-        "id" : "336",
-        "lastModifiedDateTime" : "2026-11-27T19:36:20Z",
+        "@odata.etag" : "\"00000000-0000-4000-8000-000000000280,2\"",
+        "createdDateTime" : "2026-11-30T02:21:37Z",
+        "eTag" : "\"00000000-0000-4000-8000-000000000280,2\"",
+        "id" : "356",
+        "lastModifiedDateTime" : "2026-11-30T02:21:37Z",
         "webUrl" : "https://redacted.example/url/231",
         "createdBy" : {
           "user" : {
@@ -44,12 +44,12 @@
         },
         "fields@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0011')/listItem/fields/$entity",
         "fields" : {
-          "@odata.etag" : "\"00000000-0000-4000-8000-000000000306,2\"",
-          "id" : "336",
+          "@odata.etag" : "\"00000000-0000-4000-8000-000000000280,2\"",
+          "id" : "356",
           "ContentType" : "Folder",
-          "Created" : "2026-11-27T19:36:19Z",
+          "Created" : "2026-11-30T02:21:37Z",
           "AuthorLookupId" : "1073741822",
-          "Modified" : "2026-11-27T19:36:20Z",
+          "Modified" : "2026-11-30T02:21:37Z",
           "EditorLookupId" : "1073741822",
           "FileLeafRef" : "batch-b",
           "_CheckinComment" : "",
@@ -68,8 +68,8 @@
           "AppEditorLookupId" : "4",
           "Edit" : "0",
           "_UIVersionString" : "1.0",
-          "ParentVersionStringLookupId" : "336",
-          "ParentLeafNameLookupId" : "336"
+          "ParentVersionStringLookupId" : "356",
+          "ParentLeafNameLookupId" : "356"
         }
       }
     }
