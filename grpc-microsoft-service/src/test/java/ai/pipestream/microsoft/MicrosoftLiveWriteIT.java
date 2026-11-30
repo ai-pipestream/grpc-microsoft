@@ -2,6 +2,7 @@ package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.AuthMode;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.grpc.ManagedChannel;
@@ -21,6 +22,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
@@ -62,6 +64,14 @@ class MicrosoftLiveWriteIT {
     static final String ENV_LIVE_WRITE = "MICROSOFT_LIVE_WRITE";
 
     private static final String TAG = "[MicrosoftLiveWriteIT] ";
+
+    /** How long after its run started a test folder is taken to be left behind. */
+    static final Duration STALE_AFTER = Duration.ofMinutes(15);
+
+    private static final String SUFFIX_TIME_PATTERN = "yyyyMMdd-HHmmss";
+
+    private static final DateTimeFormatter SUFFIX_TIME = DateTimeFormatter
+            .ofPattern(SUFFIX_TIME_PATTERN).withZone(ZoneOffset.UTC);
 
     /** The rpcs this test must exercise. */
     private static final Set<String> WRITE_RPCS = Set.of("UploadItem", "CreateFolder",
@@ -142,14 +152,17 @@ class MicrosoftLiveWriteIT {
             throw new IllegalStateException("the site or its default document library was not found");
         }
 
+        System.out.println(TAG + "test folders of earlier runs removed: "
+                + removeStaleFolders(direct, driveId, Instant.now()));
+
         Map<String, byte[]> blobs = new ConcurrentHashMap<>();
         RecordingScrubber scrubber = new RecordingScrubber(graphBaseUrl);
         scrubber.joinProof(System.getenv("JOIN_PROOF_EMAIL"));
         RecordingTransport recorder = RecordingTransport.overHttp(scrubber, blobs, graphBaseUrl);
         GraphClient client = new GraphClient(graphBaseUrl, bearer, AuthMode.AUTH_MODE_APPLICATION,
                 recorder);
-        String suffix = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC)
-                .format(Instant.now()) + "-" + HexFormat.of().toHexDigits(new SecureRandom().nextInt());
+        String suffix = SUFFIX_TIME.format(Instant.now()) + "-"
+                + HexFormat.of().toHexDigits(new SecureRandom().nextInt());
         MicrosoftGrpcService service = new MicrosoftGrpcService(config, new GraphFiles(client),
                 MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES);
         service.mutateLingerMillis(WriteScenarios.MUTATE_LINGER_MILLIS);
@@ -222,6 +235,49 @@ class MicrosoftLiveWriteIT {
         rows.stream().filter(row -> row.outcome().equals("FAIL"))
                 .forEach(row -> failures.add(scrub(row.label() + ": " + row.detail())));
         return failures;
+    }
+
+    /**
+     * Deletes the test folders in the library's root that an earlier run did
+     * not remove; answers how many went. A refusal is printed and does not
+     * fail the run.
+     */
+    private int removeStaleFolders(GraphClient direct, String driveId, Instant now) {
+        int removed = 0;
+        try {
+            JsonNode children = direct.get("/drives/" + driveId
+                    + "/root/children?$select=id,name,folder&$top=200");
+            for (JsonNode child : children.path("value")) {
+                if (child.has("folder") && stale(child.path("name").asText(""), now)) {
+                    direct.delete("/drives/" + driveId + "/items/" + child.path("id").asText());
+                    removed++;
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            System.out.println(TAG + scrub("earlier test folders not removed: " + e.getMessage()));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return removed;
+    }
+
+    /**
+     * Whether {@code name} is the test folder of a run that started more than
+     * {@link #STALE_AFTER} before {@code now}.
+     */
+    static boolean stale(String name, Instant now) {
+        int from = WriteScenarios.NAME_PREFIX.length();
+        int to = from + SUFFIX_TIME_PATTERN.length();
+        if (!name.startsWith(WriteScenarios.NAME_PREFIX) || name.length() <= to
+                || name.charAt(to) != '-') {
+            return false;
+        }
+        try {
+            Instant started = Instant.from(SUFFIX_TIME.parse(name.substring(from, to)));
+            return started.plus(STALE_AFTER).isBefore(now);
+        } catch (DateTimeParseException e) {
+            return false;
+        }
     }
 
     /** The application roles of an access token and the last characters of its app id. */

@@ -7,7 +7,7 @@
       "content-type" : "application/octet-stream"
     },
     "body" : {
-      "sha256" : "cf110de1944dc891515e74a58061dab99cec854c695d609cbaa7593386a487a6",
+      "sha256" : "19ca2712e5febdee7ff95108ed35ac8b59f75cfe49e7962e9d9ae78ea6894f90",
       "length" : 54
     }
   },
@@ -19,14 +19,14 @@
     "body" : {
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items/$entity",
-        "@microsoft.graph.downloadUrl" : "https://redacted.example/url/42",
-        "createdDateTime" : "2026-11-27T19:35:44Z",
-        "eTag" : "\"{00000000-0000-4000-8000-000000000104},1\"",
-        "id" : "item-0008",
-        "lastModifiedDateTime" : "2026-11-27T19:35:44Z",
+        "@microsoft.graph.downloadUrl" : "https://redacted.example/url/47",
+        "createdDateTime" : "2026-11-30T05:53:14Z",
+        "eTag" : "\"{00000000-0000-4000-8000-000000000090},1\"",
+        "id" : "item-0009",
+        "lastModifiedDateTime" : "2026-11-30T05:53:14Z",
         "name" : "shared.txt",
-        "webUrl" : "https://redacted.example/url/43",
-        "cTag" : "\"c:{00000000-0000-4000-8000-000000000104},1\"",
+        "webUrl" : "https://redacted.example/url/48",
+        "cTag" : "\"c:{00000000-0000-4000-8000-000000000090},1\"",
         "isAuthoritative" : false,
         "size" : 54,
         "createdBy" : {
@@ -51,19 +51,19 @@
           "driveType" : "documentLibrary",
           "driveId" : "b!drive-0001",
           "id" : "item-0001",
-          "name" : "pipestream-live-write-20261127-193500-2046648e",
-          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261127-193500-2046648e",
+          "name" : "pipestream-live-write-20261130-055214-2f941e80",
+          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261130-055214-2f941e80",
           "siteId" : "00000000-0000-4000-8000-000000000001"
         },
         "file" : {
           "mimeType" : "text/plain",
           "hashes" : {
-            "quickXorHash" : "m453tlPFo+5iT0nPehRW1vXM5fY="
+            "quickXorHash" : "m4537vLEodYgK0mfe5RX0M2M5f4="
           }
         },
         "fileSystemInfo" : {
-          "createdDateTime" : "2026-11-27T19:35:44Z",
-          "lastModifiedDateTime" : "2026-11-27T19:35:44Z"
+          "createdDateTime" : "2026-11-30T05:53:14Z",
+          "lastModifiedDateTime" : "2026-11-30T05:53:14Z"
         },
         "shared" : {
           "scope" : "users"

@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "POST",
-    "url" : "https://graph.microsoft.com/v1.0/drives/b!drive-0001/items/item-0008/invite",
+    "url" : "https://graph.microsoft.com/v1.0/drives/b!drive-0001/items/item-0009/invite",
     "authorized" : true,
     "headers" : {
       "content-type" : "application/json"
@@ -9,7 +9,7 @@
     "body" : {
       "json" : {
         "recipients" : [ {
-          "objectId" : "00000000-0000-4000-8000-000000000054"
+          "objectId" : "00000000-0000-4000-8000-000000000056"
         } ],
         "roles" : [ "read" ],
         "requireSignIn" : true,

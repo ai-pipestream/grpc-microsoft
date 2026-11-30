@@ -1,14 +1,14 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://redacted.example/url/32",
+    "url" : "https://redacted.example/url/37",
     "authorized" : false,
     "headers" : { }
   },
   "response" : {
     "status" : 200,
     "headers" : {
-      "etag" : "\"{00000000-0000-4000-8000-000000000019},3\"",
+      "etag" : "\"{00000000-0000-4000-8000-000000000021},3\"",
       "content-type" : "text/plain"
     },
     "body" : {

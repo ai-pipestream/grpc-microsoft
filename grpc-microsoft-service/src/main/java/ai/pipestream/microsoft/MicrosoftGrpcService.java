@@ -196,6 +196,13 @@ public final class MicrosoftGrpcService
             - com.google.protobuf.CodedOutputStream.computeUInt32SizeNoTag(
                     GRPC_DEFAULT_MAX_MESSAGE_BYTES);
 
+    /**
+     * Default for the most bytes one {@code UploadItem} call that declares no
+     * {@code size} may spool: 0, meaning no limit. Override per process with
+     * {@link MicrosoftServer#ENV_UPLOAD_MAX_SPOOL_BYTES}.
+     */
+    public static final long DEFAULT_UPLOAD_MAX_SPOOL_BYTES = 0L;
+
     /** Time between progress checks of {@code CopyDriveItem} when the request names none. */
     public static final Duration DEFAULT_COPY_POLL_INTERVAL = Duration.ofSeconds(1);
 
@@ -212,6 +219,8 @@ public final class MicrosoftGrpcService
     private final int downloadMaxChunkBytes;
     private final WritePlans plans;
     private volatile long mutateLingerMillis = MutateHandler.DEFAULT_LINGER_MILLIS;
+    private volatile long uploadMaxSpoolBytes = DEFAULT_UPLOAD_MAX_SPOOL_BYTES;
+    private volatile UploadSpool uploadSpool = new UploadSpool();
     private volatile SharePointRest sharePoint = new SharePointRest(SharePointRest::certificateTokens);
 
     /**
@@ -343,6 +352,31 @@ public final class MicrosoftGrpcService
      */
     void mutateLingerMillis(long millis) {
         this.mutateLingerMillis = millis;
+    }
+
+    /**
+     * Sets the most bytes one {@code UploadItem} call that declares no
+     * {@code size} may spool before it is refused with RESOURCE_EXHAUSTED.
+     * Uploads that declare their size are not spooled.
+     *
+     * @param bytes the limit in bytes; 0 = no limit
+     * @throws IllegalArgumentException if {@code bytes} is negative
+     */
+    public void uploadMaxSpoolBytes(long bytes) {
+        if (bytes < 0) {
+            throw new IllegalArgumentException("uploadMaxSpoolBytes must not be negative");
+        }
+        this.uploadMaxSpoolBytes = bytes;
+    }
+
+    /**
+     * Sets where {@code UploadItem} keeps content of undeclared size until
+     * the end frame.
+     *
+     * @param spool the spool files
+     */
+    void uploadSpool(UploadSpool spool) {
+        this.uploadSpool = Objects.requireNonNull(spool, "spool");
     }
 
     // ------------------------------------------------------------ identity
@@ -1504,7 +1538,7 @@ public final class MicrosoftGrpcService
     @Override
     public StreamObserver<UploadItemRequest> uploadItem(
             StreamObserver<UploadItemResponse> observer) {
-        return new UploadHandler(sessions, mapper, plans, observer);
+        return new UploadHandler(sessions, mapper, plans, observer, uploadSpool, uploadMaxSpoolBytes);
     }
 
     @Override

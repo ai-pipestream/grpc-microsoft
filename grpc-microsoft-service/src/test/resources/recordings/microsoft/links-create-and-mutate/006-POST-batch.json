@@ -11,7 +11,7 @@
         "requests" : [ {
           "id" : "0",
           "method" : "POST",
-          "url" : "/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000022/items",
+          "url" : "/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000024/items",
           "body" : {
             "fields" : {
               "Title" : "batch link"
@@ -23,7 +23,7 @@
         }, {
           "id" : "1",
           "method" : "GET",
-          "url" : "/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000022/items/1?$select=id,eTag"
+          "url" : "/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000024/items/1?$select=id,eTag"
         } ]
       }
     }
@@ -40,36 +40,36 @@
           "status" : 200,
           "headers" : {
             "Cache-Control" : "no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000309",
+            "SPLogId" : "00000000-0000-4000-8000-000000000295",
             "OData-Version" : "4.0",
             "Content-Type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8",
-            "ETag" : "\"00000000-0000-4000-8000-000000000052,15\""
+            "ETag" : "\"00000000-0000-4000-8000-000000000054,15\""
           },
           "body" : {
-            "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000022')/items(id,eTag)/$entity",
-            "@odata.etag" : "\"00000000-0000-4000-8000-000000000052,15\"",
-            "eTag" : "\"00000000-0000-4000-8000-000000000052,15\"",
+            "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000024')/items(id,eTag)/$entity",
+            "@odata.etag" : "\"00000000-0000-4000-8000-000000000054,15\"",
+            "eTag" : "\"00000000-0000-4000-8000-000000000054,15\"",
             "id" : "1"
           }
         }, {
           "id" : "0",
           "status" : 201,
           "headers" : {
-            "Location" : "https://redacted.example/url/234",
+            "Location" : "https://redacted.example/url/239",
             "Cache-Control" : "no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000310",
+            "SPLogId" : "00000000-0000-4000-8000-000000000296",
             "OData-Version" : "4.0",
             "Content-Type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8",
-            "ETag" : "\"00000000-0000-4000-8000-000000000311,1\""
+            "ETag" : "\"00000000-0000-4000-8000-000000000297,1\""
           },
           "body" : {
-            "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000022')/items/$entity",
-            "@odata.etag" : "\"00000000-0000-4000-8000-000000000311,1\"",
-            "createdDateTime" : "2026-11-27T19:36:21Z",
-            "eTag" : "\"00000000-0000-4000-8000-000000000311,1\"",
+            "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000024')/items/$entity",
+            "@odata.etag" : "\"00000000-0000-4000-8000-000000000297,1\"",
+            "createdDateTime" : "2026-11-30T05:53:56Z",
+            "eTag" : "\"00000000-0000-4000-8000-000000000297,1\"",
             "id" : "5",
-            "lastModifiedDateTime" : "2026-11-27T19:36:21Z",
-            "webUrl" : "https://redacted.example/url/235",
+            "lastModifiedDateTime" : "2026-11-30T05:53:56Z",
+            "webUrl" : "https://redacted.example/url/240",
             "createdBy" : {
               "user" : {
                 "displayName" : "Identity 2"
@@ -85,23 +85,23 @@
               }
             },
             "parentReference" : {
-              "id" : "00000000-0000-4000-8000-000000000053",
+              "id" : "00000000-0000-4000-8000-000000000055",
               "siteId" : "tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002"
             },
             "contentType" : {
-              "id" : "0x0100742DF8C37404CE41AFD49A7A3BEEEBCC",
+              "id" : "0x0100A56F0B8236F4894694E44D27C6DEA4B4",
               "name" : "Item"
             },
-            "fields@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000022')/items('5')/fields/$entity",
+            "fields@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000024')/items('5')/fields/$entity",
             "fields" : {
-              "@odata.etag" : "\"00000000-0000-4000-8000-000000000311,1\"",
+              "@odata.etag" : "\"00000000-0000-4000-8000-000000000297,1\"",
               "Title" : "batch link",
               "PsLookups" : [ ],
               "PsTerms" : [ ],
               "id" : "5",
               "ContentType" : "Item",
-              "Modified" : "2026-11-27T19:36:21Z",
-              "Created" : "2026-11-27T19:36:21Z",
+              "Modified" : "2026-11-30T05:53:56Z",
+              "Created" : "2026-11-30T05:53:56Z",
               "AuthorLookupId" : "1073741822",
               "EditorLookupId" : "1073741822",
               "_UIVersionString" : "1.0",

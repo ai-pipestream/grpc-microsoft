@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://graph.microsoft.com/v1.0/drives/b!drive-0001/items/item-0008/permissions",
+    "url" : "https://graph.microsoft.com/v1.0/drives/b!drive-0001/items/item-0009/permissions",
     "authorized" : true,
     "headers" : { }
   },
@@ -12,8 +12,21 @@
     },
     "body" : {
       "json" : {
-        "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0008')/permissions",
+        "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0009')/permissions",
         "value" : [ {
+          "id" : "permission-0005",
+          "roles" : [ "read" ],
+          "shareId" : "share-0001",
+          "hasPassword" : false,
+          "grantedToIdentitiesV2" : [ ],
+          "grantedToIdentities" : [ ],
+          "link" : {
+            "scope" : "organization",
+            "type" : "view",
+            "webUrl" : "https://redacted.example/url/50",
+            "preventsDownload" : false
+          }
+        }, {
           "id" : "permission-0006",
           "roles" : [ "read" ],
           "shareId" : "share-0002",
@@ -23,7 +36,7 @@
               "@odata.type" : "#microsoft.graph.sharePointIdentity",
               "displayName" : "Identity 6",
               "email" : "email-1@example.invalid",
-              "id" : "00000000-0000-4000-8000-000000000016"
+              "id" : "00000000-0000-4000-8000-000000000018"
             },
             "siteUser" : {
               "displayName" : "Identity 6",
@@ -36,26 +49,13 @@
             "user" : {
               "displayName" : "Identity 6",
               "email" : "email-1@example.invalid",
-              "id" : "00000000-0000-4000-8000-000000000016"
+              "id" : "00000000-0000-4000-8000-000000000018"
             }
           } ],
           "link" : {
             "scope" : "users",
             "type" : "view",
-            "webUrl" : "https://redacted.example/url/47",
-            "preventsDownload" : false
-          }
-        }, {
-          "id" : "permission-0005",
-          "roles" : [ "read" ],
-          "shareId" : "share-0001",
-          "hasPassword" : false,
-          "grantedToIdentitiesV2" : [ ],
-          "grantedToIdentities" : [ ],
-          "link" : {
-            "scope" : "organization",
-            "type" : "view",
-            "webUrl" : "https://redacted.example/url/45",
+            "webUrl" : "https://redacted.example/url/52",
             "preventsDownload" : false
           }
         }, {
@@ -130,20 +130,20 @@
               "@odata.type" : "#microsoft.graph.sharePointIdentity",
               "displayName" : "Identity 7",
               "email" : "email-4@example.invalid",
-              "id" : "00000000-0000-4000-8000-000000000054"
+              "id" : "00000000-0000-4000-8000-000000000056"
             },
             "siteUser" : {
               "displayName" : "Identity 7",
               "email" : "email-4@example.invalid",
               "id" : "41",
-              "loginName" : "c:0o.c|federateddirectoryclaimprovider|00000000-0000-4000-8000-000000000054"
+              "loginName" : "c:0o.c|federateddirectoryclaimprovider|00000000-0000-4000-8000-000000000056"
             }
           },
           "grantedTo" : {
             "user" : {
               "displayName" : "Identity 7",
               "email" : "email-4@example.invalid",
-              "id" : "00000000-0000-4000-8000-000000000054"
+              "id" : "00000000-0000-4000-8000-000000000056"
             }
           }
         }, {
@@ -155,7 +155,7 @@
               "@odata.type" : "#microsoft.graph.sharePointIdentity",
               "displayName" : "Identity 6",
               "email" : "email-1@example.invalid",
-              "id" : "00000000-0000-4000-8000-000000000016"
+              "id" : "00000000-0000-4000-8000-000000000018"
             },
             "siteUser" : {
               "displayName" : "Identity 6",
@@ -168,7 +168,7 @@
             "user" : {
               "displayName" : "Identity 6",
               "email" : "email-1@example.invalid",
-              "id" : "00000000-0000-4000-8000-000000000016"
+              "id" : "00000000-0000-4000-8000-000000000018"
             }
           }
         } ]

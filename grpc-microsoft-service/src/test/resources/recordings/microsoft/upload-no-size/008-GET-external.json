@@ -1,0 +1,19 @@
+{
+  "request" : {
+    "method" : "GET",
+    "url" : "https://redacted.example/url/23",
+    "authorized" : false,
+    "headers" : { }
+  },
+  "response" : {
+    "status" : 200,
+    "headers" : {
+      "etag" : "\"{00000000-0000-4000-8000-000000000017},2\"",
+      "content-type" : "application/octet-stream"
+    },
+    "body" : {
+      "blob" : "3b6e05c821bbf963473c7ba8816f2be9823e7e0517e1d5571e60930f4b2f1340",
+      "length" : 4522305
+    }
+  }
+}
