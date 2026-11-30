@@ -16,6 +16,7 @@ import io.grpc.inprocess.InProcessServerBuilder;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -23,6 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -182,6 +184,35 @@ class RequestBudgetRpcTest {
         assertThat(other.idleSlots()).isEqualTo(MAX_IN_FLIGHT);
         release.countDown();
         assertThat(busy.get(30, TimeUnit.SECONDS).getUser().getId()).isEqualTo("user-1");
+    }
+
+    @Test
+    @Timeout(120)
+    void aSyncFinishesWhenEveryRequestIsThrottledForAFewSeconds() {
+        fake.stub("/me/drive", MicrosoftFixtures.driveJson("drive-1", "Docs"));
+        fake.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(
+                fake.baseUrl() + "/drives/drive-1/root/delta?token=t1",
+                MicrosoftFixtures.fileJson("file-1", "notes.txt", "drive-1")));
+        // Everything is refused for three seconds, and for at least five answers.
+        AtomicLong firstAtNanos = new AtomicLong();
+        AtomicInteger refused = new AtomicInteger();
+        fake.intercept(request -> {
+            long now = System.nanoTime();
+            firstAtNanos.compareAndSet(0, now);
+            if (now - firstAtNanos.get() < TimeUnit.SECONDS.toNanos(3) || refused.get() < 5) {
+                refused.incrementAndGet();
+                return FakeGraphServer.error(429, "tooManyRequests", Map.of("Retry-After", "1"));
+            }
+            return null;
+        });
+
+        List<SyncResponse> events = new ArrayList<>();
+        stub.sync(SyncRequest.getDefaultInstance()).forEachRemaining(events::add);
+
+        assertThat(refused.get()).isGreaterThanOrEqualTo(5);
+        assertThat(events).anyMatch(event -> event.getChange().getEntity().getEntityId().equals("file-1"));
+        assertThat(events.getLast().getResumeCursor()).isNotBlank();
+        assertThat(client.idleSlots()).isEqualTo(MAX_IN_FLIGHT);
     }
 
     @Test

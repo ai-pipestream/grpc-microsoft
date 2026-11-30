@@ -271,7 +271,9 @@ class GraphClientBudgetTest {
                 };
             }
         };
-        GraphClient bounded = client(scripted, 1);
+        GraphClient bounded = new GraphClient(GRAPH, () -> "graph-token",
+                AuthMode.AUTH_MODE_APPLICATION, scripted, MicrosoftLimits.DEFAULTS.withMaxInFlight(1),
+                new FakeGraphClock(java.time.Instant.EPOCH, 0));
 
         try (GraphClient.Usage usage = bounded.measure()) {
             assertThat(bounded.getBytes("/drives/d1/items/x1/content")).asString().isEqualTo("the file");
