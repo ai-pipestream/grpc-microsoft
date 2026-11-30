@@ -1,0 +1,456 @@
+{
+  "request" : {
+    "method" : "GET",
+    "url" : "https://graph.microsoft.com/v1.0/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/drives?$select=id,name,driveType,description,webUrl,eTag,createdDateTime,lastModifiedDateTime,createdBy,lastModifiedBy,owner,quota,sharePointIds,system",
+    "authorized" : true,
+    "headers" : { }
+  },
+  "response" : {
+    "status" : 200,
+    "headers" : {
+      "content-type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8"
+    },
+    "body" : {
+      "json" : {
+        "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives(id,name,driveType,description,webUrl,eTag,createdDateTime,lastModifiedDateTime,createdBy,lastModifiedBy,owner,quota,sharePointIds,system)",
+        "value" : [ {
+          "createdDateTime" : "2026-10-10T02:58:54Z",
+          "description" : "",
+          "id" : "b!drive-0002",
+          "lastModifiedDateTime" : "2026-11-08T22:18:35Z",
+          "name" : "Site Pages",
+          "webUrl" : "https://redacted.example/url/55",
+          "driveType" : "documentLibrary",
+          "createdBy" : {
+            "user" : {
+              "displayName" : "Identity 8"
+            }
+          },
+          "lastModifiedBy" : {
+            "user" : {
+              "displayName" : "Identity 8"
+            }
+          },
+          "owner" : {
+            "user" : {
+              "email" : "email-1@example.invalid",
+              "id" : "00000000-0000-4000-8000-000000000018",
+              "displayName" : "Identity 6"
+            }
+          },
+          "quota" : {
+            "deleted" : 16369346,
+            "remaining" : 27487756749764,
+            "state" : "normal",
+            "total" : 27487790694400,
+            "used" : 17575290
+          },
+          "sharePointIds" : {
+            "listId" : "00000000-0000-4000-8000-000000000095",
+            "siteId" : "00000000-0000-4000-8000-000000000001",
+            "siteUrl" : "https://redacted.example/url/3",
+            "tenantId" : "00000000-0000-4000-8000-000000000010",
+            "webId" : "00000000-0000-4000-8000-000000000002"
+          },
+          "system" : { }
+        }, {
+          "createdDateTime" : "2026-10-10T02:58:46Z",
+          "description" : "Use the style library to store style sheets, such as CSS or XSL files. The style sheets in this gallery can be used by this site or any of its subsites.",
+          "id" : "b!drive-0003",
+          "lastModifiedDateTime" : "2026-10-10T02:58:46Z",
+          "name" : "Style Library",
+          "webUrl" : "https://redacted.example/url/56",
+          "driveType" : "documentLibrary",
+          "createdBy" : {
+            "user" : {
+              "displayName" : "Identity 8"
+            }
+          },
+          "owner" : {
+            "user" : {
+              "email" : "email-1@example.invalid",
+              "id" : "00000000-0000-4000-8000-000000000018",
+              "displayName" : "Identity 6"
+            }
+          },
+          "quota" : {
+            "deleted" : 16369346,
+            "remaining" : 27487756749764,
+            "state" : "normal",
+            "total" : 27487790694400,
+            "used" : 17575290
+          },
+          "sharePointIds" : {
+            "listId" : "00000000-0000-4000-8000-000000000096",
+            "siteId" : "00000000-0000-4000-8000-000000000001",
+            "siteUrl" : "https://redacted.example/url/3",
+            "tenantId" : "00000000-0000-4000-8000-000000000010",
+            "webId" : "00000000-0000-4000-8000-000000000002"
+          },
+          "system" : { }
+        }, {
+          "createdDateTime" : "2026-10-10T02:58:46Z",
+          "description" : "Make a template available for use in list creation by adding it to this gallery. The templates in this gallery are available to this site and all sites under it. Default list templates are not shown.",
+          "id" : "b!drive-0004",
+          "lastModifiedDateTime" : "2026-10-10T02:58:46Z",
+          "name" : "List Template Gallery",
+          "webUrl" : "https://redacted.example/url/57",
+          "driveType" : "documentLibrary",
+          "createdBy" : {
+            "user" : {
+              "displayName" : "Identity 8"
+            }
+          },
+          "owner" : {
+            "user" : {
+              "email" : "email-1@example.invalid",
+              "id" : "00000000-0000-4000-8000-000000000018",
+              "displayName" : "Identity 6"
+            }
+          },
+          "quota" : {
+            "deleted" : 16369346,
+            "remaining" : 27487756749764,
+            "state" : "normal",
+            "total" : 27487790694400,
+            "used" : 17575290
+          },
+          "sharePointIds" : {
+            "listId" : "00000000-0000-4000-8000-000000000097",
+            "siteId" : "00000000-0000-4000-8000-000000000001",
+            "siteUrl" : "https://redacted.example/url/3",
+            "tenantId" : "00000000-0000-4000-8000-000000000010",
+            "webId" : "00000000-0000-4000-8000-000000000002"
+          },
+          "system" : { }
+        }, {
+          "createdDateTime" : "2026-10-10T02:58:54Z",
+          "description" : "",
+          "id" : "b!drive-0001",
+          "lastModifiedDateTime" : "2026-11-30T05:52:15Z",
+          "name" : "Documents",
+          "webUrl" : "https://redacted.example/url/54",
+          "driveType" : "documentLibrary",
+          "createdBy" : {
+            "user" : {
+              "displayName" : "Identity 8"
+            }
+          },
+          "owner" : {
+            "user" : {
+              "email" : "email-1@example.invalid",
+              "id" : "00000000-0000-4000-8000-000000000018",
+              "displayName" : "Identity 6"
+            }
+          },
+          "quota" : {
+            "deleted" : 16369346,
+            "remaining" : 27487756749764,
+            "state" : "normal",
+            "total" : 27487790694400,
+            "used" : 17575290
+          },
+          "sharePointIds" : {
+            "listId" : "00000000-0000-4000-8000-000000000008",
+            "siteId" : "00000000-0000-4000-8000-000000000001",
+            "siteUrl" : "https://redacted.example/url/3",
+            "tenantId" : "00000000-0000-4000-8000-000000000010",
+            "webId" : "00000000-0000-4000-8000-000000000002"
+          }
+        }, {
+          "createdDateTime" : "2026-10-10T02:58:45Z",
+          "description" : "Use the Solution Gallery to track user solutions.",
+          "id" : "b!drive-0005",
+          "lastModifiedDateTime" : "2026-10-10T02:58:45Z",
+          "name" : "Solution Gallery",
+          "webUrl" : "https://redacted.example/url/58",
+          "driveType" : "documentLibrary",
+          "createdBy" : {
+            "user" : {
+              "displayName" : "Identity 8"
+            }
+          },
+          "owner" : {
+            "user" : {
+              "email" : "email-1@example.invalid",
+              "id" : "00000000-0000-4000-8000-000000000018",
+              "displayName" : "Identity 6"
+            }
+          },
+          "quota" : {
+            "deleted" : 16369346,
+            "remaining" : 27487756749764,
+            "state" : "normal",
+            "total" : 27487790694400,
+            "used" : 17575290
+          },
+          "sharePointIds" : {
+            "listId" : "00000000-0000-4000-8000-000000000098",
+            "siteId" : "00000000-0000-4000-8000-000000000001",
+            "siteUrl" : "https://redacted.example/url/3",
+            "tenantId" : "00000000-0000-4000-8000-000000000010",
+            "webId" : "00000000-0000-4000-8000-000000000002"
+          },
+          "system" : { }
+        }, {
+          "createdDateTime" : "2026-10-10T02:58:45Z",
+          "description" : "Use the master page gallery to store master pages. The master pages in this gallery are available to this site and any sites underneath it.",
+          "id" : "b!drive-0006",
+          "lastModifiedDateTime" : "2026-11-08T22:18:14Z",
+          "name" : "Master Page Gallery",
+          "webUrl" : "https://redacted.example/url/59",
+          "driveType" : "documentLibrary",
+          "createdBy" : {
+            "user" : {
+              "displayName" : "Identity 8"
+            }
+          },
+          "lastModifiedBy" : {
+            "user" : {
+              "displayName" : "Identity 8"
+            }
+          },
+          "owner" : {
+            "user" : {
+              "email" : "email-1@example.invalid",
+              "id" : "00000000-0000-4000-8000-000000000018",
+              "displayName" : "Identity 6"
+            }
+          },
+          "quota" : {
+            "deleted" : 16369346,
+            "remaining" : 27487756749764,
+            "state" : "normal",
+            "total" : 27487790694400,
+            "used" : 17575290
+          },
+          "sharePointIds" : {
+            "listId" : "00000000-0000-4000-8000-000000000099",
+            "siteId" : "00000000-0000-4000-8000-000000000001",
+            "siteUrl" : "https://redacted.example/url/3",
+            "tenantId" : "00000000-0000-4000-8000-000000000010",
+            "webId" : "00000000-0000-4000-8000-000000000002"
+          },
+          "system" : { }
+        }, {
+          "createdDateTime" : "2026-11-08T22:18:09Z",
+          "description" : "List of user browser-enabled form templates on this site collection.",
+          "id" : "b!drive-0007",
+          "lastModifiedDateTime" : "2026-11-08T22:18:09Z",
+          "name" : "Converted Forms",
+          "webUrl" : "https://redacted.example/url/60",
+          "driveType" : "documentLibrary",
+          "createdBy" : {
+            "user" : {
+              "displayName" : "Identity 8"
+            }
+          },
+          "owner" : {
+            "user" : {
+              "email" : "email-1@example.invalid",
+              "id" : "00000000-0000-4000-8000-000000000018",
+              "displayName" : "Identity 6"
+            }
+          },
+          "quota" : {
+            "deleted" : 16369346,
+            "remaining" : 27487756749764,
+            "state" : "normal",
+            "total" : 27487790694400,
+            "used" : 17575290
+          },
+          "sharePointIds" : {
+            "listId" : "00000000-0000-4000-8000-000000000100",
+            "siteId" : "00000000-0000-4000-8000-000000000001",
+            "siteUrl" : "https://redacted.example/url/3",
+            "tenantId" : "00000000-0000-4000-8000-000000000010",
+            "webId" : "00000000-0000-4000-8000-000000000002"
+          },
+          "system" : { }
+        }, {
+          "createdDateTime" : "2026-10-10T02:58:47Z",
+          "description" : "",
+          "id" : "b!drive-0008",
+          "lastModifiedDateTime" : "2026-10-10T02:58:47Z",
+          "name" : "appfiles",
+          "webUrl" : "https://redacted.example/url/61",
+          "driveType" : "documentLibrary",
+          "createdBy" : {
+            "user" : {
+              "displayName" : "Identity 8"
+            }
+          },
+          "owner" : {
+            "user" : {
+              "email" : "email-1@example.invalid",
+              "id" : "00000000-0000-4000-8000-000000000018",
+              "displayName" : "Identity 6"
+            }
+          },
+          "quota" : {
+            "deleted" : 16369346,
+            "remaining" : 27487756749764,
+            "state" : "normal",
+            "total" : 27487790694400,
+            "used" : 17575290
+          },
+          "sharePointIds" : {
+            "listId" : "00000000-0000-4000-8000-000000000101",
+            "siteId" : "00000000-0000-4000-8000-000000000001",
+            "siteUrl" : "https://redacted.example/url/3",
+            "tenantId" : "00000000-0000-4000-8000-000000000010",
+            "webId" : "00000000-0000-4000-8000-000000000002"
+          },
+          "system" : { }
+        }, {
+          "createdDateTime" : "2026-10-10T02:58:46Z",
+          "description" : "Use this Web Part Gallery to store and retrieve Web Parts. The Web Parts in this gallery are available to this site and all sites under it. To preview a Web Part, click its title.",
+          "id" : "b!drive-0009",
+          "lastModifiedDateTime" : "2026-11-08T22:18:32Z",
+          "name" : "Web Part Gallery",
+          "webUrl" : "https://redacted.example/url/62",
+          "driveType" : "documentLibrary",
+          "createdBy" : {
+            "user" : {
+              "displayName" : "Identity 8"
+            }
+          },
+          "owner" : {
+            "user" : {
+              "email" : "email-1@example.invalid",
+              "id" : "00000000-0000-4000-8000-000000000018",
+              "displayName" : "Identity 6"
+            }
+          },
+          "quota" : {
+            "deleted" : 16369346,
+            "remaining" : 27487756749764,
+            "state" : "normal",
+            "total" : 27487790694400,
+            "used" : 17575290
+          },
+          "sharePointIds" : {
+            "listId" : "00000000-0000-4000-8000-000000000102",
+            "siteId" : "00000000-0000-4000-8000-000000000001",
+            "siteUrl" : "https://redacted.example/url/3",
+            "tenantId" : "00000000-0000-4000-8000-000000000010",
+            "webId" : "00000000-0000-4000-8000-000000000002"
+          },
+          "system" : { }
+        }, {
+          "createdDateTime" : "2026-10-10T02:58:46Z",
+          "description" : "Use the theme gallery to store themes. The themes in this gallery can be used by this site or any of its subsites.",
+          "id" : "b!drive-0010",
+          "lastModifiedDateTime" : "2026-11-08T22:18:06Z",
+          "name" : "Theme Gallery",
+          "webUrl" : "https://redacted.example/url/63",
+          "driveType" : "documentLibrary",
+          "createdBy" : {
+            "user" : {
+              "displayName" : "Identity 8"
+            }
+          },
+          "owner" : {
+            "user" : {
+              "email" : "email-1@example.invalid",
+              "id" : "00000000-0000-4000-8000-000000000018",
+              "displayName" : "Identity 6"
+            }
+          },
+          "quota" : {
+            "deleted" : 16369346,
+            "remaining" : 27487756749764,
+            "state" : "normal",
+            "total" : 27487790694400,
+            "used" : 17575290
+          },
+          "sharePointIds" : {
+            "listId" : "00000000-0000-4000-8000-000000000103",
+            "siteId" : "00000000-0000-4000-8000-000000000001",
+            "siteUrl" : "https://redacted.example/url/3",
+            "tenantId" : "00000000-0000-4000-8000-000000000010",
+            "webId" : "00000000-0000-4000-8000-000000000002"
+          },
+          "system" : { }
+        }, {
+          "createdDateTime" : "2026-11-08T22:18:08Z",
+          "description" : "This library contains administrator-approved form templates that were activated to this site collection.",
+          "id" : "b!drive-0011",
+          "lastModifiedDateTime" : "2026-11-08T22:18:08Z",
+          "name" : "Form Templates",
+          "webUrl" : "https://redacted.example/url/64",
+          "driveType" : "documentLibrary",
+          "createdBy" : {
+            "user" : {
+              "displayName" : "Identity 8"
+            }
+          },
+          "owner" : {
+            "user" : {
+              "email" : "email-1@example.invalid",
+              "id" : "00000000-0000-4000-8000-000000000018",
+              "displayName" : "Identity 6"
+            }
+          },
+          "quota" : {
+            "deleted" : 16369346,
+            "remaining" : 27487756749764,
+            "state" : "normal",
+            "total" : 27487790694400,
+            "used" : 17575290
+          },
+          "sharePointIds" : {
+            "listId" : "00000000-0000-4000-8000-000000000104",
+            "siteId" : "00000000-0000-4000-8000-000000000001",
+            "siteUrl" : "https://redacted.example/url/3",
+            "tenantId" : "00000000-0000-4000-8000-000000000010",
+            "webId" : "00000000-0000-4000-8000-000000000002"
+          },
+          "system" : { }
+        }, {
+          "createdDateTime" : "2026-11-08T22:18:09Z",
+          "description" : "Use this library to store files which are included on pages within this site, such as images on Wiki pages.",
+          "id" : "b!drive-0012",
+          "lastModifiedDateTime" : "2026-11-08T22:18:30Z",
+          "name" : "Site Assets",
+          "webUrl" : "https://redacted.example/url/65",
+          "driveType" : "documentLibrary",
+          "createdBy" : {
+            "user" : {
+              "email" : "email-1@example.invalid",
+              "id" : "00000000-0000-4000-8000-000000000018",
+              "displayName" : "Identity 6"
+            }
+          },
+          "lastModifiedBy" : {
+            "user" : {
+              "displayName" : "Identity 2"
+            }
+          },
+          "owner" : {
+            "user" : {
+              "email" : "email-1@example.invalid",
+              "id" : "00000000-0000-4000-8000-000000000018",
+              "displayName" : "Identity 6"
+            }
+          },
+          "quota" : {
+            "deleted" : 16369346,
+            "remaining" : 27487756749764,
+            "state" : "normal",
+            "total" : 27487790694400,
+            "used" : 17575290
+          },
+          "sharePointIds" : {
+            "listId" : "00000000-0000-4000-8000-000000000105",
+            "siteId" : "00000000-0000-4000-8000-000000000001",
+            "siteUrl" : "https://redacted.example/url/3",
+            "tenantId" : "00000000-0000-4000-8000-000000000010",
+            "webId" : "00000000-0000-4000-8000-000000000002"
+          },
+          "system" : { }
+        } ]
+      }
+    }
+  }
+}

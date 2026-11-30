@@ -1,14 +1,14 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://graph.microsoft.com/v1.0/drives/b!drive-0001/items/item-0007/content",
+    "url" : "https://graph.microsoft.com/v1.0/drives/b!drive-0001/items/item-0008/content",
     "authorized" : true,
     "headers" : { }
   },
   "response" : {
     "status" : 302,
     "headers" : {
-      "location" : "https://redacted.example/url/32",
+      "location" : "https://redacted.example/url/37",
       "content-type" : "application/octet-stream"
     }
   }

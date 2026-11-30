@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "POST",
-    "url" : "https://graph.microsoft.com/v1.0/drives/b!drive-0001/items/item-0008/createLink",
+    "url" : "https://graph.microsoft.com/v1.0/drives/b!drive-0001/items/item-0009/createLink",
     "authorized" : true,
     "headers" : {
       "content-type" : "application/json"
@@ -25,9 +25,9 @@
           "message" : "The operation failed because sharing has been disabled on this site.",
           "innerError" : {
             "code" : "sharingDisabled",
-            "date" : "2026-11-27T19:35:47",
-            "request-id" : "00000000-0000-4000-8000-000000000108",
-            "client-request-id" : "00000000-0000-4000-8000-000000000108"
+            "date" : "2026-11-30T05:53:18",
+            "request-id" : "00000000-0000-4000-8000-000000000094",
+            "client-request-id" : "00000000-0000-4000-8000-000000000094"
           }
         }
       }

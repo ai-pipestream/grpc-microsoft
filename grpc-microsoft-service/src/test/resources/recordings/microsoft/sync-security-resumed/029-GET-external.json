@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000008')/items?$select=Id,HasUniqueRoleAssignments,FileRef,FileDirRef&$top=1000",
+    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000107')/items?$select=Id,HasUniqueRoleAssignments,FileRef,FileDirRef&$top=1000",
     "authorized" : true,
     "headers" : { }
   },
@@ -12,55 +12,7 @@
     },
     "body" : {
       "json" : {
-        "value" : [ {
-          "HasUniqueRoleAssignments" : false,
-          "Id" : 328,
-          "ID" : 328,
-          "FileRef" : "/sites/WelcomeToPipestream/Shared Documents/pipestream-live-write-20261127-193500-2046648e",
-          "FileDirRef" : "/sites/WelcomeToPipestream/Shared Documents"
-        }, {
-          "HasUniqueRoleAssignments" : false,
-          "Id" : 292,
-          "ID" : 292,
-          "FileRef" : "/sites/WelcomeToPipestream/Shared Documents/pipestream-coverage-sample.txt",
-          "FileDirRef" : "/sites/WelcomeToPipestream/Shared Documents"
-        }, {
-          "HasUniqueRoleAssignments" : false,
-          "Id" : 329,
-          "ID" : 329,
-          "FileRef" : "/sites/WelcomeToPipestream/Shared Documents/pipestream-live-write-20261127-193500-2046648e/renamed.txt",
-          "FileDirRef" : "/sites/WelcomeToPipestream/Shared Documents/pipestream-live-write-20261127-193500-2046648e"
-        }, {
-          "HasUniqueRoleAssignments" : false,
-          "Id" : 330,
-          "ID" : 330,
-          "FileRef" : "/sites/WelcomeToPipestream/Shared Documents/pipestream-live-write-20261127-193500-2046648e/large.bin",
-          "FileDirRef" : "/sites/WelcomeToPipestream/Shared Documents/pipestream-live-write-20261127-193500-2046648e"
-        }, {
-          "HasUniqueRoleAssignments" : false,
-          "Id" : 331,
-          "ID" : 331,
-          "FileRef" : "/sites/WelcomeToPipestream/Shared Documents/pipestream-live-write-20261127-193500-2046648e/resumed.bin",
-          "FileDirRef" : "/sites/WelcomeToPipestream/Shared Documents/pipestream-live-write-20261127-193500-2046648e"
-        }, {
-          "HasUniqueRoleAssignments" : false,
-          "Id" : 332,
-          "ID" : 332,
-          "FileRef" : "/sites/WelcomeToPipestream/Shared Documents/pipestream-live-write-20261127-193500-2046648e/copy.txt",
-          "FileDirRef" : "/sites/WelcomeToPipestream/Shared Documents/pipestream-live-write-20261127-193500-2046648e"
-        }, {
-          "HasUniqueRoleAssignments" : false,
-          "Id" : 333,
-          "ID" : 333,
-          "FileRef" : "/sites/WelcomeToPipestream/Shared Documents/pipestream-live-write-20261127-193500-2046648e/versioned.txt",
-          "FileDirRef" : "/sites/WelcomeToPipestream/Shared Documents/pipestream-live-write-20261127-193500-2046648e"
-        }, {
-          "HasUniqueRoleAssignments" : true,
-          "Id" : 334,
-          "ID" : 334,
-          "FileRef" : "/sites/WelcomeToPipestream/Shared Documents/pipestream-live-write-20261127-193500-2046648e/shared.txt",
-          "FileDirRef" : "/sites/WelcomeToPipestream/Shared Documents/pipestream-live-write-20261127-193500-2046648e"
-        } ]
+        "value" : [ ]
       }
     }
   }

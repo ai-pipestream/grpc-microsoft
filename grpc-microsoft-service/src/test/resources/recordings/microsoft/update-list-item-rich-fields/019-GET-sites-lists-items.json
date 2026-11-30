@@ -1,25 +1,25 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://graph.microsoft.com/v1.0/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000022/items/1?$select=id,name,webUrl,description,eTag,createdDateTime,lastModifiedDateTime,createdBy,lastModifiedBy,contentType,sharepointIds,parentReference,deleted&$expand=fields",
+    "url" : "https://graph.microsoft.com/v1.0/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000024/items/1?$select=id,name,webUrl,description,eTag,createdDateTime,lastModifiedDateTime,createdBy,lastModifiedBy,contentType,sharepointIds,parentReference,deleted&$expand=fields",
     "authorized" : true,
     "headers" : { }
   },
   "response" : {
     "status" : 200,
     "headers" : {
-      "etag" : "\"00000000-0000-4000-8000-000000000052,3\"",
+      "etag" : "\"00000000-0000-4000-8000-000000000054,3\"",
       "content-type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8"
     },
     "body" : {
       "json" : {
-        "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000022')/items(id,name,webUrl,description,eTag,createdDateTime,lastModifiedDateTime,createdBy,lastModifiedBy,contentType,sharepointIds,parentReference,deleted,fields())/$entity",
-        "@odata.etag" : "\"00000000-0000-4000-8000-000000000052,3\"",
-        "createdDateTime" : "2026-11-27T19:35:18Z",
-        "eTag" : "\"00000000-0000-4000-8000-000000000052,3\"",
+        "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000024')/items(id,name,webUrl,description,eTag,createdDateTime,lastModifiedDateTime,createdBy,lastModifiedBy,contentType,sharepointIds,parentReference,deleted,fields())/$entity",
+        "@odata.etag" : "\"00000000-0000-4000-8000-000000000054,3\"",
+        "createdDateTime" : "2026-11-30T05:52:36Z",
+        "eTag" : "\"00000000-0000-4000-8000-000000000054,3\"",
         "id" : "1",
-        "lastModifiedDateTime" : "2026-11-27T19:36:08Z",
-        "webUrl" : "https://redacted.example/url/41",
+        "lastModifiedDateTime" : "2026-11-30T05:53:41Z",
+        "webUrl" : "https://redacted.example/url/46",
         "createdBy" : {
           "user" : {
             "displayName" : "Identity 2"
@@ -35,25 +35,25 @@
           }
         },
         "parentReference" : {
-          "id" : "00000000-0000-4000-8000-000000000053",
+          "id" : "00000000-0000-4000-8000-000000000055",
           "siteId" : "tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002"
         },
         "contentType" : {
-          "id" : "0x0100742DF8C37404CE41AFD49A7A3BEEEBCC",
+          "id" : "0x0100A56F0B8236F4894694E44D27C6DEA4B4",
           "name" : "Item"
         },
         "sharepointIds" : {
-          "listId" : "00000000-0000-4000-8000-000000000022",
+          "listId" : "00000000-0000-4000-8000-000000000024",
           "listItemId" : "1",
-          "listItemUniqueId" : "00000000-0000-4000-8000-000000000052",
+          "listItemUniqueId" : "00000000-0000-4000-8000-000000000054",
           "siteId" : "00000000-0000-4000-8000-000000000001",
           "siteUrl" : "https://redacted.example/url/3",
           "tenantId" : "00000000-0000-4000-8000-000000000010",
           "webId" : "00000000-0000-4000-8000-000000000002"
         },
-        "fields@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000022')/items('1')/fields/$entity",
+        "fields@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000024')/items('1')/fields/$entity",
         "fields" : {
-          "@odata.etag" : "\"00000000-0000-4000-8000-000000000052,3\"",
+          "@odata.etag" : "\"00000000-0000-4000-8000-000000000054,3\"",
           "Title" : "live write",
           "PsText" : "hello",
           "PsNumber" : 4.5,
@@ -64,8 +64,8 @@
           "PsLookups" : [ ],
           "id" : "1",
           "ContentType" : "Item",
-          "Modified" : "2026-11-27T19:36:08Z",
-          "Created" : "2026-11-27T19:35:18Z",
+          "Modified" : "2026-11-30T05:53:41Z",
+          "Created" : "2026-11-30T05:52:36Z",
           "AuthorLookupId" : "1073741822",
           "EditorLookupId" : "1073741822",
           "_UIVersionString" : "3.0",

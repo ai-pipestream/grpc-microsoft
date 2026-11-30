@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://graph.microsoft.com/v1.0/drives/b!drive-0013/items/item-0012",
+    "url" : "https://graph.microsoft.com/v1.0/drives/b!drive-0013/items/item-0013",
     "authorized" : true,
     "headers" : { }
   },
@@ -13,8 +13,8 @@
     "body" : {
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#Collection(driveItem)/$entity",
-        "@microsoft.graph.downloadUrl" : "https://redacted.example/url/241",
-        "@microsoft.graph.downloadUrlNoAuth" : "https://redacted.example/url/242",
+        "@microsoft.graph.downloadUrl" : "https://redacted.example/url/246",
+        "@microsoft.graph.downloadUrlNoAuth" : "https://redacted.example/url/247",
         "createdBy" : {
           "application" : {
             "id" : "00000000-0000-4000-8000-000000000007",
@@ -24,9 +24,9 @@
             "displayName" : "Identity 2"
           }
         },
-        "createdDateTime" : "2026-11-27T19:36:24Z",
-        "eTag" : "\"{00000000-0000-4000-8000-000000000329},3\"",
-        "id" : "item-0012",
+        "createdDateTime" : "2026-11-30T05:53:59Z",
+        "eTag" : "\"{00000000-0000-4000-8000-000000000315},3\"",
+        "id" : "item-0013",
         "lastModifiedBy" : {
           "application" : {
             "id" : "00000000-0000-4000-8000-000000000007",
@@ -36,28 +36,28 @@
             "displayName" : "Identity 2"
           }
         },
-        "lastModifiedDateTime" : "2026-11-27T19:36:24Z",
+        "lastModifiedDateTime" : "2026-11-30T05:54:00Z",
         "name" : "with-fields.txt",
         "parentReference" : {
           "driveType" : "documentLibrary",
           "driveId" : "b!drive-0013",
           "id" : "item-0002",
-          "name" : "pipestreamlivewrite202611271935002046648elib",
+          "name" : "pipestreamlivewrite202611300552142f941e80lib",
           "path" : "/drives/b!drive-0013/root:",
           "siteId" : "00000000-0000-4000-8000-000000000001"
         },
-        "webUrl" : "https://redacted.example/url/240",
-        "cTag" : "\"c:{00000000-0000-4000-8000-000000000329},1\"",
+        "webUrl" : "https://redacted.example/url/245",
+        "cTag" : "\"c:{00000000-0000-4000-8000-000000000315},1\"",
         "file" : {
           "fileExtension" : ".txt",
           "hashes" : {
-            "quickXorHash" : "fWPoZzZyeUfDu9u30ZFysaekZyY="
+            "quickXorHash" : "vWPrexZyfUfDu3dn0ZBukJWkzyY="
           },
           "mimeType" : "text/plain"
         },
         "fileSystemInfo" : {
-          "createdDateTime" : "2026-11-27T19:36:24Z",
-          "lastModifiedDateTime" : "2026-11-27T19:36:24Z"
+          "createdDateTime" : "2026-11-30T05:53:59Z",
+          "lastModifiedDateTime" : "2026-11-30T05:54:00Z"
         },
         "isAuthoritative" : false,
         "shared" : {

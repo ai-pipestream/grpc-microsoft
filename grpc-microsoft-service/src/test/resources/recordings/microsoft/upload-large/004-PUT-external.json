@@ -8,7 +8,7 @@
       "content-type" : "application/octet-stream"
     },
     "body" : {
-      "sha256" : "b3b841f3ebfe014208ffa2a43f36acb08d15967828b3de13ccd36b8aba040871",
+      "sha256" : "70f59edd1a63bbfde972520423310d52e7c9488299e5c1e1ab4246cc6f641f36",
       "length" : 1572987
     }
   },
@@ -31,7 +31,7 @@
             "displayName" : "Identity 2"
           }
         },
-        "createdDateTime" : "2026-11-27T19:35:02Z",
+        "createdDateTime" : "2026-11-30T05:52:18Z",
         "eTag" : "\"{00000000-0000-4000-8000-000000000013},2\"",
         "id" : "item-0004",
         "lastModifiedBy" : {
@@ -43,14 +43,14 @@
             "displayName" : "Identity 2"
           }
         },
-        "lastModifiedDateTime" : "2026-11-27T19:35:05Z",
+        "lastModifiedDateTime" : "2026-11-30T05:52:20Z",
         "name" : "large.bin",
         "parentReference" : {
           "driveType" : "documentLibrary",
           "driveId" : "b!drive-0001",
           "id" : "item-0001",
-          "name" : "pipestream-live-write-20261127-193500-2046648e",
-          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261127-193500-2046648e",
+          "name" : "pipestream-live-write-20261130-055214-2f941e80",
+          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261130-055214-2f941e80",
           "siteId" : "00000000-0000-4000-8000-000000000001"
         },
         "webUrl" : "https://redacted.example/url/12",
@@ -58,15 +58,15 @@
         "file" : {
           "fileExtension" : ".bin",
           "hashes" : {
-            "quickXorHash" : "86HThQwsdKHTBzSDulce2X3oQRw="
+            "quickXorHash" : "zJ4CtMjRlZDNLZLCsP8ojBv6/UI="
           },
           "irmEffectivelyEnabled" : false,
           "irmEnabled" : false,
           "mimeType" : "application/octet-stream"
         },
         "fileSystemInfo" : {
-          "createdDateTime" : "2026-11-27T19:35:02Z",
-          "lastModifiedDateTime" : "2026-11-27T19:35:05Z"
+          "createdDateTime" : "2026-11-30T05:52:18Z",
+          "lastModifiedDateTime" : "2026-11-30T05:52:20Z"
         },
         "isAuthoritative" : false,
         "shared" : {
