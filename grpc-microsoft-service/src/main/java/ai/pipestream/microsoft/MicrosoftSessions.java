@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -28,14 +29,45 @@ final class MicrosoftSessions {
     static final String DEFAULT_CONNECTION_ID = SyncTableMicrosoftChangeSink.DEFAULT_CONNECTION_ID;
 
     /**
-     * One resolved connection.
-     *
-     * @param connectionId catalog id, {@link #DEFAULT_CONNECTION_ID}, or empty for an
-     *        inline probe
-     * @param config the connection's crawl scope (site id, drive allowlist)
-     * @param files the authorized Graph files API
+     * One resolved connection. It keeps the token suppliers made for it, so a
+     * session that replaces it starts with none.
      */
-    record Session(String connectionId, MicrosoftConnectorConfig config, GraphFiles files) {
+    static final class Session {
+
+        private final String connectionId;
+        private final MicrosoftConnectorConfig config;
+        private final GraphFiles files;
+        private final Map<String, Supplier<String>> resourceTokens = new ConcurrentHashMap<>();
+
+        /**
+         * Creates a session.
+         *
+         * @param connectionId catalog id, {@link #DEFAULT_CONNECTION_ID}, or empty for an
+         *        inline probe
+         * @param config the connection's credentials and crawl scope (site id, drive
+         *        allowlist)
+         * @param files the authorized Graph files API
+         */
+        Session(String connectionId, MicrosoftConnectorConfig config, GraphFiles files) {
+            this.connectionId = connectionId;
+            this.config = config;
+            this.files = files;
+        }
+
+        /** Catalog id, {@link #DEFAULT_CONNECTION_ID}, or empty for an inline probe. */
+        String connectionId() {
+            return connectionId;
+        }
+
+        /** The connection's credentials and crawl scope. */
+        MicrosoftConnectorConfig config() {
+            return config;
+        }
+
+        /** The authorized Graph files API. */
+        GraphFiles files() {
+            return files;
+        }
 
         GraphClient graph() {
             return files.client();
@@ -48,20 +80,32 @@ final class MicrosoftSessions {
         AuthMode authMode() {
             return files.client().authMode();
         }
+
+        /**
+         * This session's token supplier for a resource other than Graph.
+         *
+         * @param resource scheme and host of the resource
+         * @param create makes the supplier on the first call for {@code resource}
+         * @return the supplier, the same one on every call
+         */
+        Supplier<String> resourceTokens(String resource, Function<String, Supplier<String>> create) {
+            return resourceTokens.computeIfAbsent(resource, create);
+        }
     }
 
     private record Cached(long updatedAtSeconds, Session session) {
     }
 
     private final MicrosoftConnectorConfig defaultConfig;
-    private final GraphFiles defaultFiles;
+    private final Session defaultSession;
     private final ConnectionServiceGrpc.ConnectionServiceBlockingStub connections;
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
 
     MicrosoftSessions(MicrosoftConnectorConfig defaultConfig, GraphFiles defaultFiles,
             ConnectionServiceGrpc.ConnectionServiceBlockingStub connections) {
         this.defaultConfig = Objects.requireNonNull(defaultConfig, "defaultConfig");
-        this.defaultFiles = Objects.requireNonNull(defaultFiles, "defaultFiles");
+        this.defaultSession = new Session(DEFAULT_CONNECTION_ID, defaultConfig,
+                Objects.requireNonNull(defaultFiles, "defaultFiles"));
         this.connections = connections;
     }
 
@@ -74,7 +118,7 @@ final class MicrosoftSessions {
     Session resolve(String connectionId) {
         if (connectionId == null || connectionId.isBlank()
                 || connectionId.equals(DEFAULT_CONNECTION_ID)) {
-            return new Session(DEFAULT_CONNECTION_ID, defaultConfig, defaultFiles);
+            return defaultSession;
         }
         if (connections == null) {
             throw Status.FAILED_PRECONDITION
@@ -99,10 +143,12 @@ final class MicrosoftSessions {
                     .asRuntimeException();
         }
         long updated = row.getUpdatedAt().getSeconds();
-        Cached cached = cache.get(connectionId);
-        if (cached != null && cached.updatedAtSeconds() == updated) {
-            return cached.session();
-        }
+        return cache.compute(connectionId, (id, cached) ->
+                cached != null && cached.updatedAtSeconds() == updated
+                        ? cached : new Cached(updated, session(row))).session();
+    }
+
+    private Session session(Connection row) {
         MicrosoftConnectorConfig config = MicrosoftConnectorConfig.builder()
                 .tenantId(row.getTenantId())
                 .clientId(row.getClientId())
@@ -113,9 +159,7 @@ final class MicrosoftSessions {
                 .graphBaseUrl(defaultConfig.graphBaseUrl())
                 .authority(defaultConfig.authority())
                 .build();
-        Session session = new Session(row.getConnectionId(), config, clientCredentials(config));
-        cache.put(connectionId, new Cached(updated, session));
-        return session;
+        return new Session(row.getConnectionId(), config, clientCredentials(config));
     }
 
     /**
