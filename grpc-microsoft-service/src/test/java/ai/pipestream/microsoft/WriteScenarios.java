@@ -362,6 +362,8 @@ final class WriteScenarios {
                         this::uploadLarge),
                 new Scenario("upload-resumed", "UploadItem", "UploadItem [resumed session]",
                         this::uploadResumed),
+                new Scenario("upload-no-size", "UploadItem", "UploadItem [no declared size]",
+                        this::uploadWithoutASize),
                 new Scenario("list-children", "ListChildren", "ListChildren [test folder]",
                         this::listChildren),
                 new Scenario("list-permissions-drive-item", "ListPermissions",
@@ -632,6 +634,21 @@ final class WriteScenarios {
         check(sha256(download(item.getId())).equals(sha256(content)), "downloaded sha256 differs");
         return "interrupted at " + committed + " of " + content.length
                 + " bytes, resumed, sha256 read back equal";
+    }
+
+    private String uploadWithoutASize() throws Exception {
+        byte[] content = content("no-size.bin", GraphFiles.SIMPLE_UPLOAD_LIMIT + UNIT + 321);
+        Collector<UploadItemResponse> responses = new Collector<>();
+        StreamObserver<UploadItemRequest> requests = async.uploadItem(responses);
+        requests.onNext(frame(header("no-size.bin", 0, 5 * UNIT)));
+        sendChunks(requests, content, 0, content.length);
+        requests.onNext(end(sha256(content)));
+        requests.onCompleted();
+        List<UploadItemResponse> all = responses.await();
+        DriveItem item = all.get(all.size() - 1).getItem();
+        check(item.getSize() == content.length, "stored as " + item.getSize() + " bytes");
+        check(sha256(download(item.getId())).equals(sha256(content)), "downloaded sha256 differs");
+        return content.length + " bytes sent with no size in the header, sha256 read back equal";
     }
 
     private String updateDriveItem() {
