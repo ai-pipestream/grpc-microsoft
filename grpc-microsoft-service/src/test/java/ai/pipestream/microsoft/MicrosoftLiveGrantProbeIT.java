@@ -256,6 +256,10 @@ class MicrosoftLiveGrantProbeIT {
                     System.out.println(TAG + "the link as read: " + linkFacts(read));
                     return null;
                 });
+                row("GrantLinkAccess [a directory user, no share id]", () -> stub.grantLinkAccess(
+                        GrantLinkAccessRequest.newBuilder().setItem(ref).setPermissionId(link[0])
+                                .addRecipients(user).addRoles("read").build()),
+                        Status.Code.FAILED_PRECONDITION);
                 row("GrantLinkAccess [a directory user, share id from the create]", () -> stub.grantLinkAccess(
                         GrantLinkAccessRequest.newBuilder().setItem(ref).setPermissionId(link[0])
                                 .setShareId(created[0].getShareId())
@@ -287,13 +291,21 @@ class MicrosoftLiveGrantProbeIT {
 
     /** Prints one row for a call; anything but OK and PERMISSION_DENIED fails the run at its end. */
     private void row(String label, Callable<?> call) throws Exception {
+        row(label, call, Status.Code.PERMISSION_DENIED);
+    }
+
+    /** Prints one row; an answer other than OK, PERMISSION_DENIED and {@code alsoAnAnswer} fails the run. */
+    private void row(String label, Callable<?> call, Status.Code alsoAnAnswer) throws Exception {
         String outcome = "OK";
         try {
             call.call();
         } catch (io.grpc.StatusRuntimeException e) {
-            outcome = e.getStatus().getCode().name();
-            if (e.getStatus().getCode() != Status.Code.PERMISSION_DENIED) {
-                unexpected.add(label + " " + outcome + " " + e.getStatus().getDescription());
+            Status.Code code = e.getStatus().getCode();
+            outcome = code.name();
+            if (code != Status.Code.PERMISSION_DENIED) {
+                if (code != alsoAnAnswer) {
+                    unexpected.add(label + " " + outcome + " " + e.getStatus().getDescription());
+                }
                 outcome += " " + reason(e.getStatus().getDescription());
             }
         }

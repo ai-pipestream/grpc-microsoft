@@ -303,6 +303,7 @@ final class WriteScenarios {
     private SiteSecurable sharedSecurable;
     private String organizationLinkId;
     private String usersLinkId;
+    private String usersShareId;
     private String anyoneLinkId;
     private String invitedPermissionId;
     /** Roles the invited group held on the shared file before the invitation. */
@@ -446,6 +447,9 @@ final class WriteScenarios {
                 new Scenario("grant-link-access", "GrantLinkAccess",
                         "GrantLinkAccess [a directory user on the link for named people]",
                         this::grantLinkAccess),
+                new Scenario("grant-link-access-share-id", "GrantLinkAccess",
+                        "GrantLinkAccess [the same user again, by the link's share id alone]",
+                        this::grantLinkAccessByShareId),
                 new Scenario("invite-recipients", "InviteRecipients",
                         "InviteRecipients [a directory group, no mail]", this::inviteRecipients),
                 new Scenario("update-permission", "UpdatePermission",
@@ -2397,6 +2401,7 @@ final class WriteScenarios {
         check(!link.getId().isEmpty() && !link.getId().equals(organizationLinkId),
                 "the link for named people is the organization link");
         usersLinkId = link.getId();
+        usersShareId = link.getShareId().isEmpty() ? null : link.getShareId();
         return "a view link for named people, " + link.getGrantedToIdentitiesCount() + " of them so far";
     }
 
@@ -2412,6 +2417,18 @@ final class WriteScenarios {
         check(names(link, userId), "the link does not name the user it was granted to");
         return granted.size() + " permission(s) answered; the link read back names the user among "
                 + link.getGrantedToIdentitiesCount() + " grantee(s)";
+    }
+
+    private String grantLinkAccessByShareId() {
+        need(usersLinkId, "the link for named people");
+        need(usersShareId, "the share id of the link for named people");
+        List<Permission> granted = stub().grantLinkAccess(GrantLinkAccessRequest.newBuilder()
+                .setItem(ref(shared.getId())).setShareId(usersShareId).addRecipients(theUser())
+                .addRoles("read").build()).getPermissionsList();
+        check(!granted.isEmpty(), "the grant answered no permission");
+        check(names(permissionOfTheSharedFile(usersLinkId), userId),
+                "the link does not name the user it was granted to");
+        return granted.size() + " permission(s) answered with no permission id in the request";
     }
 
     private String inviteRecipients() {
