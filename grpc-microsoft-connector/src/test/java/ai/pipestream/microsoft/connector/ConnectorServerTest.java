@@ -12,6 +12,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ConnectorServerTest {
 
@@ -41,5 +42,20 @@ class ConnectorServerTest {
         assertThat(ConnectorInfoServiceGrpc.newBlockingStub(channel)
                 .getBasicConnectorInfo(GetBasicConnectorInfoRequest.getDefaultInstance())
                 .getConnectorId()).isEqualTo(ConnectorId.VALUE);
+    }
+
+    @Test
+    void thePortIsTheDefaultOnlyWhenUnsetOrBlank() {
+        assertThat(ConnectorServer.port(null)).isEqualTo(ConnectorServer.DEFAULT_GRPC_PORT);
+        assertThat(ConnectorServer.port("  ")).isEqualTo(ConnectorServer.DEFAULT_GRPC_PORT);
+        assertThat(ConnectorServer.port(" 7001 ")).isEqualTo(7001);
+    }
+
+    @Test
+    void aPortThatIsNotANumberIsRefusedByName() {
+        assertThatThrownBy(() -> ConnectorServer.port("70o1"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("CONNECTOR_GRPC_PORT")
+                .hasMessageContaining("70o1");
     }
 }
