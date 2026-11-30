@@ -18,6 +18,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Supplier;
 
 /**
@@ -29,6 +33,11 @@ import java.util.function.Supplier;
  *
  * <p>A client built by a public constructor makes its own HTTP client and
  * {@link #close()} shuts that down. A client built on a transport closes nothing.</p>
+ *
+ * <p>A client and the clients made from it with {@link #sibling} keep to one
+ * {@link MicrosoftLimits request budget}: every request takes one of
+ * {@link MicrosoftLimits#maxInFlight()} slots, in arrival order, and frees it when the
+ * response's status and headers have arrived, not while a streamed body is read.
  */
 public final class GraphClient implements AutoCloseable {
 
@@ -156,6 +165,106 @@ public final class GraphClient implements AutoCloseable {
     private final AuthMode authMode;
     /** The HTTP client this instance made; {@code null} when it sends through a given transport. */
     private final HttpClient ownedHttp;
+    /** The request budget, shared with every sibling. */
+    private final Budget budget;
+
+    /** The request budget of a client and its siblings. */
+    private static final class Budget {
+        /** The limits the budget was made from. */
+        private final MicrosoftLimits limits;
+        /** One permit per request that may be in flight. */
+        private final Semaphore inFlight;
+        /** Requests being sent now. */
+        private final AtomicInteger sending = new AtomicInteger();
+        /** The open {@link Usage} measurements. */
+        private final CopyOnWriteArrayList<Usage> measurements = new CopyOnWriteArrayList<>();
+
+        private Budget(MicrosoftLimits limits) {
+            this.limits = Objects.requireNonNull(limits, "limits");
+            this.inFlight = new Semaphore(limits.maxInFlight(), true);
+        }
+
+        /** Counts one request that is about to be sent. */
+        private void sent(int inFlightNow) {
+            for (Usage usage : measurements) {
+                usage.requests.increment();
+                usage.peakInFlight.accumulateAndGet(inFlightNow, Math::max);
+            }
+        }
+
+        /** Counts one 429 or 503 answer. */
+        private void throttled() {
+            for (Usage usage : measurements) {
+                usage.throttled.increment();
+            }
+        }
+
+        /** Counts time a caller spent waiting. */
+        private void waited(long nanos) {
+            for (Usage usage : measurements) {
+                usage.waitedNanos.add(nanos);
+            }
+        }
+    }
+
+    /**
+     * What a client and its siblings did while a measurement was open: every
+     * request of every caller counts, not only the opener's.
+     */
+    public static final class Usage implements AutoCloseable {
+        private final Budget budget;
+        private final LongAdder requests = new LongAdder();
+        private final LongAdder throttled = new LongAdder();
+        private final LongAdder waitedNanos = new LongAdder();
+        private final AtomicInteger peakInFlight = new AtomicInteger();
+
+        private Usage(Budget budget) {
+            this.budget = budget;
+        }
+
+        /**
+         * The requests sent.
+         *
+         * @return the number of requests, retries included
+         */
+        public long requests() {
+            return requests.sum();
+        }
+
+        /**
+         * The requests answered with 429 or 503.
+         *
+         * @return the number of throttled answers
+         */
+        public long throttled() {
+            return throttled.sum();
+        }
+
+        /**
+         * The time callers spent waiting for an in-flight slot or for the
+         * retry of a throttled request, summed over all callers.
+         *
+         * @return the total wait
+         */
+        public Duration waited() {
+            return Duration.ofNanos(waitedNanos.sum());
+        }
+
+        /**
+         * The most requests that were in flight at once.
+         *
+         * @return the peak number of requests in flight
+         */
+        public int peakInFlight() {
+            return peakInFlight.get();
+        }
+
+        /** Stops counting; the values read stay as they are. */
+        @Override
+        public void close() {
+            budget.measurements.remove(this);
+        }
+    }
 
     /**
      * Builds a client against the public Graph v1.0 endpoint.
@@ -187,13 +296,7 @@ public final class GraphClient implements AutoCloseable {
      *        {@link #authMode()} inspect the token's claims instead
      */
     public GraphClient(String baseUrl, Supplier<String> bearer, AuthMode authMode) {
-        this(baseUrl, bearer, authMode,
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build());
-    }
-
-    private GraphClient(String baseUrl, Supplier<String> bearer, AuthMode authMode,
-            HttpClient ownedHttp) {
-        this(baseUrl, bearer, authMode, ownedHttp::send, ownedHttp);
+        this(baseUrl, bearer, authMode, MicrosoftLimits.DEFAULTS);
     }
 
     /**
@@ -207,28 +310,102 @@ public final class GraphClient implements AutoCloseable {
      */
     GraphClient(String baseUrl, Supplier<String> bearer, AuthMode authMode,
             GraphTransport transport) {
-        this(baseUrl, bearer, authMode, transport, null);
+        this(baseUrl, bearer, authMode, transport, MicrosoftLimits.DEFAULTS);
+    }
+
+    /**
+     * Builds a client against {@code baseUrl} that keeps to {@code limits}.
+     *
+     * @param baseUrl Graph root URL, no trailing slash required
+     * @param bearer supplies a current access token for each request
+     * @param authMode how the tokens are issued; {@code AUTH_MODE_UNSPECIFIED} lets
+     *        {@link #authMode()} inspect the token's claims instead
+     * @param limits the request budget of this client and its siblings
+     */
+    public GraphClient(String baseUrl, Supplier<String> bearer, AuthMode authMode,
+            MicrosoftLimits limits) {
+        this(baseUrl, bearer, authMode,
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build(), limits);
     }
 
     private GraphClient(String baseUrl, Supplier<String> bearer, AuthMode authMode,
-            GraphTransport transport, HttpClient ownedHttp) {
+            HttpClient ownedHttp, MicrosoftLimits limits) {
+        this(baseUrl, bearer, authMode, ownedHttp::send, new Budget(limits), ownedHttp);
+    }
+
+    /**
+     * Builds a client that sends its requests through {@code transport}, keeps to
+     * {@code limits} and closes nothing.
+     *
+     * @param baseUrl Graph root URL
+     * @param bearer supplies a current access token for each request
+     * @param authMode how the tokens are issued
+     * @param transport sends the HTTP requests
+     * @param limits the request budget of this client and its siblings
+     */
+    GraphClient(String baseUrl, Supplier<String> bearer, AuthMode authMode,
+            GraphTransport transport, MicrosoftLimits limits) {
+        this(baseUrl, bearer, authMode, transport, new Budget(limits), null);
+    }
+
+    private GraphClient(String baseUrl, Supplier<String> bearer, AuthMode authMode,
+            GraphTransport transport, Budget budget, HttpClient ownedHttp) {
         this.baseUrl = GraphLinks.stripTrailingSlashes(Objects.requireNonNull(baseUrl, "baseUrl"));
         this.bearer = Objects.requireNonNull(bearer, "bearer");
         this.http = Objects.requireNonNull(transport, "transport");
         this.authMode = authMode == null ? AuthMode.AUTH_MODE_UNSPECIFIED : authMode;
+        this.budget = budget;
         this.ownedHttp = ownedHttp;
     }
 
     /**
-     * A client for another API root that sends through the same transport. Closing it
-     * closes nothing.
+     * A client for another API root that sends through the same transport and
+     * draws on the same request budget. Closing it closes nothing.
      *
      * @param baseUrl the other API's root URL
      * @param bearer supplies a current access token for that API
      * @return the client
      */
     GraphClient sibling(String baseUrl, Supplier<String> bearer) {
-        return new GraphClient(baseUrl, bearer, authMode, http);
+        return new GraphClient(baseUrl, bearer, authMode, http, budget, null);
+    }
+
+    /**
+     * The request budget this client and its siblings keep to.
+     *
+     * @return the limits
+     */
+    public MicrosoftLimits limits() {
+        return budget.limits;
+    }
+
+    /**
+     * Starts measuring what this client and its siblings do.
+     *
+     * @return the measurement; close it to stop counting
+     */
+    public Usage measure() {
+        Usage usage = new Usage(budget);
+        budget.measurements.add(usage);
+        return usage;
+    }
+
+    /**
+     * The in-flight slots no request holds now.
+     *
+     * @return the free slots; {@code maxInFlight} when the client and its siblings are idle
+     */
+    int idleSlots() {
+        return budget.inFlight.availablePermits();
+    }
+
+    /**
+     * The callers waiting for an in-flight slot now.
+     *
+     * @return an estimate of the number of waiting callers
+     */
+    int waitingForSlot() {
+        return budget.inFlight.getQueueLength();
     }
 
     /**
@@ -803,24 +980,55 @@ public final class GraphClient implements AutoCloseable {
     }
 
     /**
-     * Sends with Graph's throttling contract: 429/503 retried after Retry-After. The
-     * body of a response that is retried is closed first.
+     * Sends within the request budget and with Graph's throttling contract: 429/503
+     * retried after Retry-After. The body of a response that is retried is closed first.
      */
     private <T> HttpResponse<T> send(HttpRequest req, HttpResponse.BodyHandler<T> handler)
             throws IOException, InterruptedException {
-        HttpResponse<T> response = http.send(req, handler);
+        HttpResponse<T> response = sendOnce(req, handler);
         int retries = 0;
-        while ((response.statusCode() == 429 || response.statusCode() == 503)
-                && retries < MAX_THROTTLE_RETRIES) {
+        while (throttled(response.statusCode()) && retries < MAX_THROTTLE_RETRIES) {
             long waitSeconds = retryAfter(response.headers());
             if (response.body() instanceof java.io.Closeable streamed) {
                 streamed.close();
             }
-            Thread.sleep(Duration.ofSeconds(Math.min(waitSeconds < 0 ? 2L : waitSeconds, 60)));
-            response = http.send(req, handler);
+            Duration backOff = Duration.ofSeconds(Math.min(waitSeconds < 0 ? 2L : waitSeconds, 60));
+            Thread.sleep(backOff);
+            budget.waited(backOff.toNanos());
+            response = sendOnce(req, handler);
             retries++;
         }
         return response;
+    }
+
+    /**
+     * Sends one request within the budget: takes an in-flight slot, sends, and
+     * frees the slot when {@code handler} has the response.
+     */
+    private <T> HttpResponse<T> sendOnce(HttpRequest req, HttpResponse.BodyHandler<T> handler)
+            throws IOException, InterruptedException {
+        long began = System.nanoTime();
+        budget.inFlight.acquire();
+        try {
+            budget.waited(System.nanoTime() - began);
+            int now = budget.sending.incrementAndGet();
+            try {
+                budget.sent(now);
+                HttpResponse<T> response = http.send(req, handler);
+                if (throttled(response.statusCode())) {
+                    budget.throttled();
+                }
+                return response;
+            } finally {
+                budget.sending.decrementAndGet();
+            }
+        } finally {
+            budget.inFlight.release();
+        }
+    }
+
+    private static boolean throttled(int status) {
+        return status == 429 || status == 503;
     }
 
     private static JsonNode json(HttpResponse<String> response) throws IOException {

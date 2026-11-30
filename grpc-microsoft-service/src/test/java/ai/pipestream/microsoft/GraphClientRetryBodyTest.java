@@ -28,6 +28,8 @@ class GraphClientRetryBodyTest {
         private final Deque<Answer> script = new ArrayDeque<>();
         private final List<HttpRequest> requests = new ArrayList<>();
         private final List<InputStream> bodies = new ArrayList<>();
+        /** Runs on the caller's thread while a request is in flight. */
+        private Runnable whileSending = () -> { };
 
         private record Answer(int status, Map<String, String> headers, String body) {
         }
@@ -41,6 +43,7 @@ class GraphClientRetryBodyTest {
         public <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> handler) {
             Answer answer = script.remove();
             requests.add(request);
+            whileSending.run();
             Map<String, List<String>> headers = new java.util.LinkedHashMap<>();
             answer.headers().forEach((name, value) -> headers.put(name, List.of(value)));
             HttpResponse<T> response = Recordings.respond(request, answer.status(),
@@ -126,8 +129,8 @@ class GraphClientRetryBodyTest {
     @Test
     void anInterruptedBackOffStillThrowsAndLeavesNoOpenBody() {
         Scripted transport = new Scripted().then(429, Map.of("Retry-After", "30"), "slow down");
+        transport.whileSending = () -> Thread.currentThread().interrupt();
 
-        Thread.currentThread().interrupt();
         try {
             assertThatThrownBy(() -> client(transport).openContent(CONTENT, ""))
                     .isInstanceOf(InterruptedException.class);
