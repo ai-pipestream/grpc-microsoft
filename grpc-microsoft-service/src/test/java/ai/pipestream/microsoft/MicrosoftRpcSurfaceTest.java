@@ -115,6 +115,11 @@ class MicrosoftRpcSurfaceTest {
 
     private MicrosoftServiceGrpc.MicrosoftServiceBlockingStub startService(AuthMode mode)
             throws Exception {
+        return startService(mode, MicrosoftGrpcService.DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES);
+    }
+
+    private MicrosoftServiceGrpc.MicrosoftServiceBlockingStub startService(AuthMode mode,
+            int downloadMaxChunkBytes) throws Exception {
         MicrosoftConnectorConfig config = MicrosoftConnectorConfig.builder()
                 .tenantId("tenant-1").clientId("client-1").clientSecret("env-secret")
                 .graphBaseUrl(fake.baseUrl()).authority(fake.baseUrl())
@@ -122,7 +127,8 @@ class MicrosoftRpcSurfaceTest {
         GraphFiles files = new GraphFiles(new GraphClient(fake.baseUrl(), () -> "token", mode));
         String name = InProcessServerBuilder.generateName();
         servers.add(InProcessServerBuilder.forName(name).executor(executor)
-                .addService(new MicrosoftGrpcService(config, files, 0, null, null, 4))
+                .addService(new MicrosoftGrpcService(config, files, 0, null, null, 4,
+                        downloadMaxChunkBytes))
                 .build().start());
         ManagedChannel channel = InProcessChannelBuilder.forName(name).build();
         channels.add(channel);
@@ -610,6 +616,70 @@ class MicrosoftRpcSurfaceTest {
         }
         assertThat(bytes.toString(StandardCharsets.UTF_8)).isEqualTo("3456");
         assertThat(sliced).hasSize(2);
+    }
+
+    @Test
+    void downloadContentLowersChunkBytesToTheServerMaximum() throws Exception {
+        int mib = 1024 * 1024;
+        byte[] body = new byte[3 * mib];
+        new java.util.Random(7).nextBytes(body);
+        fake.stub("/drives/d1/items/x1", MicrosoftFixtures.fileJson("x1", "a.bin", "d1"));
+        fake.stub("/drives/d1/items/x1/content",
+                FakeGraphServer.Stub.bytes(body, "application/octet-stream"));
+        MicrosoftServiceGrpc.MicrosoftServiceBlockingStub capped =
+                startService(AuthMode.AUTH_MODE_UNSPECIFIED, mib);
+
+        List<DownloadContentResponse> above = drain(capped.downloadContent(DownloadContentRequest
+                .newBuilder().setDriveId("d1").setItemId("x1").setChunkBytes(Integer.MAX_VALUE).build()));
+        assertThat(above.get(0).getItem().getId()).isEqualTo("x1");
+        assertThat(above.subList(1, above.size())).extracting(r -> r.getChunk().size())
+                .containsExactly(mib, mib, mib);
+        assertThat(chunks(above)).isEqualTo(body);
+
+        List<DownloadContentResponse> atMaximum = drain(capped.downloadContent(DownloadContentRequest
+                .newBuilder().setDriveId("d1").setItemId("x1").setChunkBytes(mib).build()));
+        assertThat(atMaximum.subList(1, atMaximum.size())).extracting(r -> r.getChunk().size())
+                .containsExactly(mib, mib, mib);
+
+        int below = 768 * 1024;
+        List<DownloadContentResponse> own = drain(capped.downloadContent(DownloadContentRequest
+                .newBuilder().setDriveId("d1").setItemId("x1").setChunkBytes(below).build()));
+        assertThat(own.subList(1, own.size())).extracting(r -> r.getChunk().size())
+                .containsExactly(below, below, below, below);
+        assertThat(chunks(own)).isEqualTo(body);
+
+        List<DownloadContentResponse> ranged = drain(capped.downloadContent(DownloadContentRequest
+                .newBuilder().setDriveId("d1").setItemId("x1").setOffset(mib).setLength(mib + 5)
+                .setChunkBytes(Integer.MAX_VALUE).build()));
+        assertThat(ranged.subList(1, ranged.size())).extracting(r -> r.getChunk().size())
+                .containsExactly(mib, 5);
+        assertThat(chunks(ranged)).isEqualTo(java.util.Arrays.copyOfRange(body, mib, 2 * mib + 5));
+    }
+
+    @Test
+    void aDefaultChunkAboveTheMaximumIsRefusedAtConstruction() {
+        MicrosoftConnectorConfig config = MicrosoftConnectorConfig.builder()
+                .tenantId("tenant-1").clientId("client-1").clientSecret("env-secret")
+                .graphBaseUrl(fake.baseUrl()).authority(fake.baseUrl()).build();
+        GraphFiles files = new GraphFiles(new GraphClient(fake.baseUrl(), () -> "token"));
+        assertThatThrownBy(() -> new MicrosoftGrpcService(config, files, 0, null, null, 9, 8))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("downloadChunkBytes 9")
+                .hasMessageContaining("downloadMaxChunkBytes 8");
+        assertThatThrownBy(() -> new MicrosoftGrpcService(config, files, 0, null, null, 1, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new MicrosoftGrpcService(config, files, 0, null, null,
+                MicrosoftGrpcService.DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES + 1))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(new MicrosoftGrpcService(config, files, 0, null, null, 8, 8)).isNotNull();
+    }
+
+    private static byte[] chunks(List<DownloadContentResponse> stream) throws java.io.IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        for (DownloadContentResponse r : stream.subList(1, stream.size())) {
+            bytes.write(r.getChunk().toByteArray());
+        }
+        return bytes.toByteArray();
     }
 
     @Test

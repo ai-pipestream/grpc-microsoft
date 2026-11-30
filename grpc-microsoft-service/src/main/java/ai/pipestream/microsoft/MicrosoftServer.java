@@ -28,6 +28,13 @@ public final class MicrosoftServer {
      * {@link MicrosoftGrpcService#DEFAULT_DOWNLOAD_CHUNK_BYTES}.
      */
     public static final String ENV_DOWNLOAD_CHUNK_BYTES = "MICROSOFT_DOWNLOAD_CHUNK_BYTES";
+    /**
+     * Environment variable for the largest {@code DownloadContent} chunk the server
+     * sends; a request's larger {@code chunk_bytes} is lowered to it. Default
+     * {@link MicrosoftGrpcService#DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES}. The server does
+     * not start when {@link #ENV_DOWNLOAD_CHUNK_BYTES} is above it.
+     */
+    public static final String ENV_DOWNLOAD_MAX_CHUNK_BYTES = "MICROSOFT_DOWNLOAD_MAX_CHUNK_BYTES";
     /** Default gRPC listen port when {@link #ENV_GRPC_PORT} is unset. */
     public static final int DEFAULT_GRPC_PORT = 9096;
 
@@ -105,7 +112,9 @@ public final class MicrosoftServer {
                 parseLong(System.getenv(ENV_ATTACHMENT_MAX_BYTES),
                         MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES),
                 downstream, connections, parseInt(System.getenv(ENV_DOWNLOAD_CHUNK_BYTES),
-                        MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES));
+                        MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES),
+                parseInt(System.getenv(ENV_DOWNLOAD_MAX_CHUNK_BYTES),
+                        MicrosoftGrpcService.DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES));
         NotificationBus bus = new NotificationBus();
         String clientState = java.util.Objects.toString(
                 System.getenv(NotificationReceiver.ENV_CLIENT_STATE), "");
