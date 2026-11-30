@@ -842,6 +842,7 @@ class MicrosoftLiveCoverageIT {
                 Math.min(RANGE_BYTES, size), false, false);
         downloadItem(driveId, itemId, size, office);
         downloadItemOverLimit(driveId, itemId, size);
+        syncWithContent(driveId, itemId, size, office);
     }
 
     /**
@@ -952,6 +953,77 @@ class MicrosoftLiveCoverageIT {
             }
         } catch (Throwable t) {
             error(rpc, label, t);
+        }
+    }
+
+    /**
+     * One bounded Sync pass over the file's drive with bodies, limited to the
+     * file's size: the file comes back inlined whole, and nothing inlined is
+     * larger than the limit.
+     */
+    private void syncWithContent(String driveId, String itemId, long size, boolean office) {
+        String rpc = "Sync";
+        String label = "Sync [one drive, bodies up to the sample file's size]";
+        if (size < 1) {
+            skip(rpc, label, "the file is empty, so there is no positive limit to ask for");
+            return;
+        }
+        Map<String, Long> states = new TreeMap<>();
+        List<String> problems = new ArrayList<>();
+        DriveItem[] sample = {null};
+        int[] messages = {0};
+        Context.CancellableContext ctx = Context.current().withCancellation();
+        try {
+            ctx.run(() -> {
+                Iterator<SyncResponse> it = stub.withDeadlineAfter(SYNC_DEADLINE_MINUTES, TimeUnit.MINUTES)
+                        .sync(SyncRequest.newBuilder().addDriveIds(driveId).setIncludeContent(true)
+                                .setMaxInlineBytes(size).build());
+                while (messages[0] < SYNC_MESSAGE_CAP && it.hasNext()) {
+                    SyncResponse response = it.next();
+                    messages[0]++;
+                    if (!response.hasChange() || !response.getChange().getEntity().hasDriveItem()) {
+                        continue;
+                    }
+                    DriveItem item = response.getChange().getEntity().getDriveItem();
+                    states.merge(item.getContentState().name(), 1L, Long::sum);
+                    if (item.getContent().size() > size) {
+                        problems.add(item.getId() + " came back with " + item.getContent().size()
+                                + " bytes inlined, above the limit");
+                    }
+                    if (item.getId().equals(itemId)) {
+                        sample[0] = item;
+                    }
+                }
+            });
+            String detail = "max_inline_bytes " + size + ", " + messages[0] + " message(s), content states "
+                    + states;
+            if (sample[0] == null) {
+                if (messages[0] < SYNC_MESSAGE_CAP) {
+                    problems.add("the sample file was not in the pass");
+                } else {
+                    detail += "; the sample file was not among the first " + SYNC_MESSAGE_CAP + " messages";
+                }
+            } else {
+                String state = sample[0].getContentState().name();
+                int inlined = sample[0].getContent().size();
+                detail += "; the sample file: " + state + ", " + inlined + " bytes";
+                boolean whole = state.equals("CONTENT_STATE_INLINED") && inlined == size;
+                boolean rewritten = office && (state.equals("CONTENT_STATE_OMITTED_OVER_LIMIT")
+                        || state.equals("CONTENT_STATE_INLINED"));
+                if (!whole && !rewritten) {
+                    problems.add("the sample file of " + size + " bytes came back " + state + " with "
+                            + inlined + " bytes");
+                }
+            }
+            if (problems.isEmpty()) {
+                rows.add(new Row(rpc, label, "OK", detail, false));
+            } else {
+                rows.add(new Row(rpc, label, "CONTENT_MISMATCH", clip(problems + "; " + detail), true));
+            }
+        } catch (Throwable t) {
+            error(rpc, label, t);
+        } finally {
+            ctx.cancel(null);
         }
     }
 
