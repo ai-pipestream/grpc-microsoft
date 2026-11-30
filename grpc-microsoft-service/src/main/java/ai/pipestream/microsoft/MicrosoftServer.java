@@ -61,6 +61,7 @@ public final class MicrosoftServer {
     public static void main(String[] args) throws Exception {
         long uploadMaxSpoolBytes = uploadMaxSpoolBytes(System.getenv(ENV_UPLOAD_MAX_SPOOL_BYTES));
         MicrosoftConnectorConfig config = MicrosoftConnectorConfig.fromEnvironment();
+        MicrosoftLimits limits = MicrosoftLimits.fromEnvironment(System.getenv());
         java.net.http.HttpClient http = MicrosoftSessions.newHttpClient();
         GraphAuth auth = new GraphAuth(config.authConfig(), http);
         AtomicReference<GraphAuth.Token> token = new AtomicReference<>(auth.clientCredentials());
@@ -75,7 +76,7 @@ public final class MicrosoftServer {
                 }
             }
             return current.accessToken();
-        }, ai.pipestream.microsoft.v1.AuthMode.AUTH_MODE_APPLICATION, http::send);
+        }, ai.pipestream.microsoft.v1.AuthMode.AUTH_MODE_APPLICATION, http::send, limits);
         MicrosoftChangeSink downstream = null;
         java.util.List<AutoCloseable> closables = new java.util.ArrayList<>();
         java.util.List<MicrosoftChangeSink> sinks = new java.util.ArrayList<>();

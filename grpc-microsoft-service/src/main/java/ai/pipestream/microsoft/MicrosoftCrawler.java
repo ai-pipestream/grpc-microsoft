@@ -62,6 +62,8 @@ public final class MicrosoftCrawler {
     /** Count key for the drive root item a delta enumeration returns. */
     static final String COUNT_ROOT = "root";
 
+    private static final System.Logger LOG = System.getLogger(MicrosoftCrawler.class.getName());
+
     /**
      * What one pass covers and fetches.
      *
@@ -321,7 +323,8 @@ public final class MicrosoftCrawler {
     }
 
     /**
-     * Runs the pass.
+     * Runs the pass. The request budget the connection's clients used while
+     * it ran is logged when it ends.
      *
      * @return the run id, whether it was a full sweep, and the next cursor
      * @throws IOException if a Graph call fails
@@ -329,6 +332,21 @@ public final class MicrosoftCrawler {
      */
     public Result crawl() throws IOException, InterruptedException {
         String runId = UUID.randomUUID().toString();
+        GraphClient.Usage usage = files.client().measure();
+        try {
+            return pass(runId);
+        } finally {
+            usage.close();
+            LOG.log(System.Logger.Level.INFO, "sync pass {0}: {1} requests, at most {2} in "
+                    + "flight, {3} answered 429 or 503, {4} ms waited for the request budget",
+                    runId, String.valueOf(usage.requests()),
+                    String.valueOf(usage.peakInFlight()), String.valueOf(usage.throttled()),
+                    String.valueOf(usage.waited().toMillis()));
+        }
+    }
+
+    /** The pass {@link #crawl} measures. */
+    private Result pass(String runId) throws IOException, InterruptedException {
         SyncCursor.Builder cursor = options.since().toBuilder();
         boolean incrementalPass = options.since().getDriveDeltaLinksCount() > 0
                 || options.since().getListDeltaLinksCount() > 0;

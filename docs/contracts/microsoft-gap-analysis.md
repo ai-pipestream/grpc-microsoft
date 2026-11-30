@@ -635,6 +635,25 @@ behaviour.
   `content_state` (`ContentState`), so a file left out as over the limit is
   told apart from an empty file, a folder and a malware-flagged file.
 
+### Request budget
+
+- A `GraphClient` and the clients made from it for a site's SharePoint REST
+  API (`GraphClient.sibling`) share `MicrosoftLimits.maxInFlight` slots
+  (`MICROSOFT_MAX_IN_FLIGHT`, default 8). Every request takes one, in arrival
+  order: Graph and SharePoint REST calls, upload session chunks, download
+  redirects and the retries of a throttled request.
+- The budget belongs to one connection: the environment connection has one
+  client, and each catalog connection has its own with the same limits
+  (`MicrosoftSessions`). Two connections that name the same tenant have two
+  budgets.
+- A slot is freed when the response's status and headers have arrived, so an
+  open download stream holds none. A failed send and an interrupted caller
+  free theirs.
+- `MicrosoftCrawler.crawl` logs one line per pass (`GraphClient.Usage`):
+  requests sent, most in flight, 429 and 503 answers, time waited. The counts
+  cover every caller of the connection while the pass ran.
+- Token requests to Entra (`GraphAuth`) are not part of the budget.
+
 ### Robustness without a tenant (fallbacks)
 
 - Explicit `$select` lists (`GraphPaths`) are needed for `sharepointIds`,
