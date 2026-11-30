@@ -434,7 +434,8 @@ enum ContentState {
   // is unset.
   CONTENT_STATE_EMPTY = 2;
   // The file is larger than the inline byte limit of the request or of the
-  // server, by its listed size or by what its download turned out to be;
+  // server, or than one message can hold, by its listed size, by the length
+  // its download declares or by what its download turned out to be;
   // `content` is unset. Read it with the streaming DownloadContent rpc.
   CONTENT_STATE_OMITTED_OVER_LIMIT = 3;
   // The item is a folder or a package (a OneNote notebook): it has no

@@ -21,6 +21,7 @@ import ai.pipestream.microsoft.v1.SiteChangeType;
 import ai.pipestream.microsoft.v1.SiteGroupMembers;
 import ai.pipestream.microsoft.v1.SiteSecurable;
 import ai.pipestream.microsoft.v1.SyncCursor;
+import ai.pipestream.microsoft.v1.SyncResponse;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.protobuf.Timestamp;
 
@@ -55,7 +56,7 @@ import java.util.UUID;
  */
 public final class MicrosoftCrawler {
 
-    /** Default cap for inlined file bytes: 0, meaning no cap. */
+    /** Default cap for inlined file bytes: 0, meaning none but what one message can hold. */
     public static final long DEFAULT_ATTACHMENT_MAX_BYTES = 0L;
 
     /** Count key for the drive root item a delta enumeration returns. */
@@ -68,7 +69,7 @@ public final class MicrosoftCrawler {
      * @param siteIds sites whose drives (and, with {@code includeLists}, lists) are swept
      * @param folderPath non-root path: only items under it are emitted
      * @param includeContent inline file bytes up to {@code maxInlineBytes}
-     * @param maxInlineBytes largest binary to inline; 0 = no limit
+     * @param maxInlineBytes largest binary to inline; 0 = what one message can hold
      * @param listColumns fetch each drive item's list-item columns
      * @param permissions fetch each item's permissions
      * @param retentionLabel fetch each drive item's retention label
@@ -569,15 +570,35 @@ public final class MicrosoftCrawler {
     /** Emits a drive item with everything the pass adds to it. */
     private void upsert(DriveItem found, SiteSecurityReader.ListSecurity acls, ChangeSource source,
             String readUnder, Map<String, Long> counts) throws IOException, InterruptedException {
-        DriveItem item = enrich(found);
+        DriveItem item = expander.expand(found);
         if (acls != null) {
             item = item.toBuilder().setAclOwnerId(item.getIsRoot() ? acls.listOwner()
                     : acls.owner(item.getSharepointIds().getListItemId())).build();
         }
-        emit(entity(item.getId()).setDriveItem(item).build(),
+        MicrosoftChange change = change(entity(item.getId()).setDriveItem(item).build(),
                 ChangeOperation.CHANGE_OPERATION_UPSERT, source, readUnder);
+        if (options.includeContent()) {
+            change = withContent(change);
+        }
+        emit(change);
         counts.merge(item.getIsRoot() ? COUNT_ROOT : item.getFolder() ? "folder" : "file",
                 1L, Long::sum);
+    }
+
+    /**
+     * A drive item's change with the item's content state, and its bytes when
+     * they are within the inline limit and fit in the {@code SyncResponse}
+     * that carries the change.
+     */
+    private MicrosoftChange withContent(MicrosoftChange change)
+            throws IOException, InterruptedException {
+        long room = DriveItemExpander.inlineRoom(
+                SyncResponse.newBuilder().setChange(change).build().getSerializedSize(), 3);
+        DriveItem item = DriveItemExpander.withContent(files, change.getEntity().getDriveItem(),
+                options.maxInlineBytes(), room);
+        return change.toBuilder()
+                .setEntity(change.getEntity().toBuilder().setDriveItem(item))
+                .build();
     }
 
     /** GET one object; null when it is gone. */
@@ -590,13 +611,6 @@ public final class MicrosoftCrawler {
             }
             throw e;
         }
-    }
-
-    private DriveItem enrich(DriveItem item) throws IOException, InterruptedException {
-        item = expander.expand(item);
-        return options.includeContent()
-                ? DriveItemExpander.withContent(files, item, options.maxInlineBytes())
-                : item;
     }
 
     /** Returns whether every list sweep of the site was a full enumeration. */
@@ -836,7 +850,12 @@ public final class MicrosoftCrawler {
 
     private void emit(MicrosoftEntity entity, ChangeOperation operation, ChangeSource source,
             String cursor) {
-        MicrosoftChange change = MicrosoftChange.newBuilder()
+        emit(change(entity, operation, source, cursor));
+    }
+
+    private static MicrosoftChange change(MicrosoftEntity entity, ChangeOperation operation,
+            ChangeSource source, String cursor) {
+        return MicrosoftChange.newBuilder()
                 .setChangeId(UUID.randomUUID().toString())
                 .setOperation(operation)
                 .setEntity(entity)
@@ -844,6 +863,9 @@ public final class MicrosoftCrawler {
                 .setSource(source)
                 .setOccurredAt(timestamp(Instant.now()))
                 .build();
+    }
+
+    private void emit(MicrosoftChange change) {
         validator.requireValid(change);
         sink.emit(change);
     }
