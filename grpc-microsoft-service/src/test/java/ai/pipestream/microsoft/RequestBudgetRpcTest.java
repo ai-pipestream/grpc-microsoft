@@ -1,0 +1,256 @@
+package ai.pipestream.microsoft;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import ai.pipestream.microsoft.v1.GetMeRequest;
+import ai.pipestream.microsoft.v1.GetMeResponse;
+import ai.pipestream.microsoft.v1.ListSiteGroupsRequest;
+import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
+import ai.pipestream.microsoft.v1.SyncRequest;
+import ai.pipestream.microsoft.v1.SyncResponse;
+import com.google.common.util.concurrent.ListenableFuture;
+import io.grpc.ManagedChannel;
+import io.grpc.Server;
+import io.grpc.inprocess.InProcessChannelBuilder;
+import io.grpc.inprocess.InProcessServerBuilder;
+import java.text.MessageFormat;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+/** The rpcs of one connection, Graph and SharePoint REST alike, keep to its request budget. */
+class RequestBudgetRpcTest {
+
+    private static final String WEB = "/sites/Team/_api";
+    private static final int MAX_IN_FLIGHT = 2;
+
+    private final AtomicInteger atFake = new AtomicInteger();
+    private final AtomicInteger peak = new AtomicInteger();
+    private final AtomicInteger held = new AtomicInteger();
+    private final CountDownLatch release = new CountDownLatch(1);
+    private FakeGraphServer fake;
+    private GraphClient client;
+    private Server server;
+    private ManagedChannel channel;
+    private MicrosoftServiceGrpc.MicrosoftServiceBlockingStub stub;
+
+    @BeforeEach
+    void start() throws Exception {
+        fake = FakeGraphServer.startConcurrent();
+        fake.stub("/me", MicrosoftFixtures.meJson());
+        fake.stub("/sites/s1", "{\"id\":\"s1\",\"webUrl\":\"" + fake.baseUrl() + "/sites/Team\"}");
+        fake.stub(WEB + "/web/sitegroups", "{\"value\":[]}");
+        MicrosoftConnectorConfig config = MicrosoftConnectorConfig.builder()
+                .tenantId("t").clientId("c").clientSecret("s").graphBaseUrl(fake.baseUrl()).build();
+        client = new GraphClient(fake.baseUrl(), () -> "graph-token",
+                ai.pipestream.microsoft.v1.AuthMode.AUTH_MODE_DELEGATED,
+                MicrosoftLimits.DEFAULTS.withMaxInFlight(MAX_IN_FLIGHT));
+        MicrosoftGrpcService service = new MicrosoftGrpcService(config, new GraphFiles(client),
+                MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES);
+        service.sharePointTokens((session, resource) -> () -> "sharepoint-token");
+        String name = InProcessServerBuilder.generateName();
+        server = InProcessServerBuilder.forName(name)
+                .executor(Executors.newVirtualThreadPerTaskExecutor())
+                .addService(service).build().start();
+        channel = InProcessChannelBuilder.forName(name).build();
+        stub = MicrosoftServiceGrpc.newBlockingStub(channel);
+    }
+
+    @AfterEach
+    void stop() {
+        release.countDown();
+        channel.shutdownNow();
+        server.shutdownNow();
+        fake.close();
+    }
+
+    /**
+     * Counts every request the fake has at a time, and holds the answers to
+     * {@code /me} and to the SharePoint REST route until {@link #release} opens.
+     */
+    private void holdAnswers() {
+        fake.intercept(request -> {
+            peak.accumulateAndGet(atFake.incrementAndGet(), Math::max);
+            try {
+                if (request.path().equals("/me") || request.path().startsWith(WEB)) {
+                    held.incrementAndGet();
+                    release.await(30, TimeUnit.SECONDS);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                atFake.decrementAndGet();
+            }
+            return null;
+        });
+    }
+
+    @Test
+    @Timeout(120)
+    void graphAndSharePointRestRpcsOfOneConnectionShareTheInFlightBudget() throws Exception {
+        int rpcs = 6;
+        holdAnswers();
+
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<?>> answers = new ArrayList<>();
+            // The SharePoint REST requests take every slot first: a Graph request
+            // that goes out after that does not draw on the same budget.
+            for (int i = 0; i < rpcs / 2; i++) {
+                answers.add(pool.submit(() -> stub.listSiteGroups(
+                        ListSiteGroupsRequest.newBuilder().setSiteId("s1").build())
+                        .forEachRemaining(group -> { })));
+            }
+            GraphClientBudgetTest.await(() -> fake.requestsTo("/sites/s1").size() == rpcs / 2
+                    && held.get() == MAX_IN_FLIGHT, "the SharePoint REST requests to take the slots");
+            for (int i = 0; i < rpcs / 2; i++) {
+                answers.add(pool.submit(() -> stub.getMe(GetMeRequest.getDefaultInstance())));
+            }
+            // Every rpc now has a held request at the fake or waits for a slot.
+            GraphClientBudgetTest.await(() -> atFake.get() + client.waitingForSlot() == rpcs,
+                    "every rpc to be held or waiting");
+            assertThat(fake.requestsTo("/me")).isEmpty();
+            assertThat(atFake.get()).isEqualTo(MAX_IN_FLIGHT);
+            assertThat(client.idleSlots()).isZero();
+            release.countDown();
+            for (Future<?> answer : answers) {
+                answer.get(30, TimeUnit.SECONDS);
+            }
+        }
+
+        assertThat(peak.get()).isEqualTo(MAX_IN_FLIGHT);
+        assertThat(fake.requestsTo("/me")).hasSize(rpcs / 2);
+        assertThat(fake.requestsTo(WEB + "/web/sitegroups")).hasSize(rpcs / 2)
+                .allMatch(request -> request.authorization().equals("Bearer sharepoint-token"));
+        assertThat(client.idleSlots()).isEqualTo(MAX_IN_FLIGHT);
+    }
+
+    @Test
+    @Timeout(120)
+    void cancelledRpcsReturnTheirSlots() throws Exception {
+        holdAnswers();
+        MicrosoftServiceGrpc.MicrosoftServiceFutureStub async = MicrosoftServiceGrpc.newFutureStub(channel);
+
+        // Two rpcs hold the slots with requests in flight, a third waits for one.
+        List<ListenableFuture<GetMeResponse>> calls = new ArrayList<>();
+        for (int i = 0; i < MAX_IN_FLIGHT; i++) {
+            calls.add(async.getMe(GetMeRequest.getDefaultInstance()));
+        }
+        GraphClientBudgetTest.await(() -> held.get() == MAX_IN_FLIGHT, "the slots to be taken");
+        calls.add(async.getMe(GetMeRequest.getDefaultInstance()));
+        GraphClientBudgetTest.await(() -> client.waitingForSlot() == 1, "the third rpc to wait");
+        for (ListenableFuture<GetMeResponse> call : calls) {
+            call.cancel(true);
+        }
+        release.countDown();
+
+        GraphClientBudgetTest.await(() -> client.idleSlots() == MAX_IN_FLIGHT
+                && client.waitingForSlot() == 0, "every slot to come back");
+        assertThat(calls).allMatch(Future::isCancelled);
+        assertThat(stub.getMe(GetMeRequest.getDefaultInstance()).getUser().getId()).isEqualTo("user-1");
+    }
+
+    @Test
+    @Timeout(120)
+    void anotherConnectionHasABudgetOfItsOwnWithTheSameLimits() throws Exception {
+        MicrosoftConnectorConfig config = MicrosoftConnectorConfig.builder()
+                .tenantId("t").clientId("c").clientSecret("s").graphBaseUrl(fake.baseUrl()).build();
+        MicrosoftSessions sessions = new MicrosoftSessions(config, new GraphFiles(client), null);
+        holdAnswers();
+
+        ListenableFuture<GetMeResponse> busy = MicrosoftServiceGrpc.newFutureStub(channel)
+                .getMe(GetMeRequest.getDefaultInstance());
+        GraphClientBudgetTest.await(() -> client.idleSlots() == MAX_IN_FLIGHT - 1,
+                "the default connection to use a slot");
+        GraphClient other = sessions.inline("t2", "c2", "s2", "").graph();
+
+        assertThat(other).isNotSameAs(client);
+        assertThat(other.limits()).isEqualTo(client.limits());
+        assertThat(other.idleSlots()).isEqualTo(MAX_IN_FLIGHT);
+        release.countDown();
+        assertThat(busy.get(30, TimeUnit.SECONDS).getUser().getId()).isEqualTo("user-1");
+    }
+
+    @Test
+    @Timeout(120)
+    void aSyncFinishesWhenEveryRequestIsThrottledForAFewSeconds() {
+        fake.stub("/me/drive", MicrosoftFixtures.driveJson("drive-1", "Docs"));
+        fake.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(
+                fake.baseUrl() + "/drives/drive-1/root/delta?token=t1",
+                MicrosoftFixtures.fileJson("file-1", "notes.txt", "drive-1")));
+        // Everything is refused for three seconds, and for at least five answers.
+        AtomicLong firstAtNanos = new AtomicLong();
+        AtomicInteger refused = new AtomicInteger();
+        fake.intercept(request -> {
+            long now = System.nanoTime();
+            firstAtNanos.compareAndSet(0, now);
+            if (now - firstAtNanos.get() < TimeUnit.SECONDS.toNanos(3) || refused.get() < 5) {
+                refused.incrementAndGet();
+                return FakeGraphServer.error(429, "tooManyRequests", Map.of("Retry-After", "1"));
+            }
+            return null;
+        });
+
+        List<SyncResponse> events = new ArrayList<>();
+        stub.sync(SyncRequest.getDefaultInstance()).forEachRemaining(events::add);
+
+        assertThat(refused.get()).isGreaterThanOrEqualTo(5);
+        assertThat(events).anyMatch(event -> event.getChange().getEntity().getEntityId().equals("file-1"));
+        assertThat(events.getLast().getResumeCursor()).isNotBlank();
+        assertThat(client.idleSlots()).isEqualTo(MAX_IN_FLIGHT);
+    }
+
+    @Test
+    void aSyncPassLogsItsRequestBudgetOnce() {
+        fake.stub("/me/drive", MicrosoftFixtures.driveJson("drive-1", "Docs"));
+        fake.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(
+                fake.baseUrl() + "/drives/drive-1/root/delta?token=t1",
+                MicrosoftFixtures.fileJson("file-1", "notes.txt", "drive-1")));
+        List<String> lines = new CopyOnWriteArrayList<>();
+        Handler capture = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                lines.add(MessageFormat.format(record.getMessage(), record.getParameters()));
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        Logger crawler = Logger.getLogger(MicrosoftCrawler.class.getName());
+        Level before = crawler.getLevel();
+        crawler.setLevel(Level.INFO);
+        crawler.addHandler(capture);
+        List<SyncResponse> events = new ArrayList<>();
+        try {
+            stub.sync(SyncRequest.getDefaultInstance()).forEachRemaining(events::add);
+        } finally {
+            crawler.removeHandler(capture);
+            crawler.setLevel(before);
+        }
+
+        assertThat(events.getLast().getResumeCursor()).isNotBlank();
+        assertThat(lines).hasSize(1);
+        assertThat(lines.get(0)).startsWith("sync pass ").endsWith(": " + fake.requests().size()
+                + " requests, at most 1 in flight, 0 answered 429 or 503, 0 ms waited for the request budget");
+    }
+}

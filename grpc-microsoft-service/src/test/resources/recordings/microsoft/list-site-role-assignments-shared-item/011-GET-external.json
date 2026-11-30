@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000008')/items(354)/roleassignments?$expand=Member,RoleDefinitionBindings",
+    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000008')/items(391)/roleassignments?$expand=Member,RoleDefinitionBindings",
     "authorized" : true,
     "headers" : { }
   },
@@ -128,7 +128,7 @@
           "Member" : {
             "Id" : 41,
             "IsHiddenInUI" : false,
-            "LoginName" : "c:0o.c|federateddirectoryclaimprovider|00000000-0000-4000-8000-000000000054",
+            "LoginName" : "c:0o.c|federateddirectoryclaimprovider|00000000-0000-4000-8000-000000000056",
             "Title" : "Principal 6",
             "PrincipalType" : 4,
             "Email" : "email-4@example.invalid",
@@ -154,10 +154,10 @@
           "PrincipalId" : 41
         }, {
           "Member" : {
-            "Id" : 65,
+            "Id" : 82,
             "IsHiddenInUI" : false,
-            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000078.OrganizationView.permission-0005",
-            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000078.OrganizationView.permission-0005",
+            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000090.OrganizationView.permission-0005",
+            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000090.OrganizationView.permission-0005",
             "PrincipalType" : 8,
             "AllowMembersEditMembership" : false,
             "AllowRequestToJoinLeave" : false,
@@ -179,13 +179,13 @@
             "Order" : 128,
             "RoleTypeKind" : 2
           } ],
-          "PrincipalId" : 65
+          "PrincipalId" : 82
         }, {
           "Member" : {
-            "Id" : 66,
+            "Id" : 83,
             "IsHiddenInUI" : false,
-            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000078.Flexible.permission-0006",
-            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000078.Flexible.permission-0006",
+            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000090.Flexible.permission-0006",
+            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000090.Flexible.permission-0006",
             "PrincipalType" : 8,
             "AllowMembersEditMembership" : false,
             "AllowRequestToJoinLeave" : false,
@@ -207,7 +207,7 @@
             "Order" : 128,
             "RoleTypeKind" : 2
           } ],
-          "PrincipalId" : 66
+          "PrincipalId" : 83
         } ]
       }
     }

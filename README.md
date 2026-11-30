@@ -71,6 +71,9 @@ MICROSOFT_CLIENT_SECRET=...
 MICROSOFT_SITE_ID=...               # optional; empty = signed-in user's drive
 MICROSOFT_DRIVE_IDS=...             # optional comma-separated allowlist
 MICROSOFT_GRPC_PORT=9096
+MICROSOFT_UPLOAD_MAX_SPOOL_BYTES=0  # optional; most bytes one UploadItem without a size may spool, 0 = no limit
+MICROSOFT_MAX_IN_FLIGHT=8           # optional; most requests in flight per connection
+MICROSOFT_MAX_THROTTLE_WAIT_SECONDS=300  # optional; longest wait of one request on 429 / 503
 ```
 
 ```
@@ -80,6 +83,31 @@ MICROSOFT_GRPC_PORT=9096
 RPCs: `GetMe`, `ListSites`, `ListDrives`, `ListChildren` (stream), `GetItem`,
 `DownloadItem`, `Sync` (stream). Handlers run on virtual threads.
 
+Each connection (the environment's, and every catalog `connection_id`)
+has at most `MICROSOFT_MAX_IN_FLIGHT` requests in flight at a time (default
+8). Graph requests, SharePoint REST requests, upload chunks and download
+redirects of the connection count together, and callers take their turn in
+arrival order. A request holds its slot until the response headers have
+arrived, not while a download is read. The server does not start when the
+variable is set to anything but a whole number of at least 1. Every `Sync`
+pass logs one line at INFO with the requests the connection sent while it
+ran, the most that were in flight at once, the 429 and 503 answers and the
+time callers waited.
+
+A 429 or 503 answer pauses every request of the connection, Graph and
+SharePoint REST alike, until the time its `Retry-After` names has passed
+(a number of seconds or an HTTP date). An answer that names no time ahead
+pauses them for 2 seconds, and for twice as long each time the same request
+is answered that way again. The throttled request is then sent again, so a
+`Sync` pass waits through a throttled period instead of failing.
+`MICROSOFT_MAX_THROTTLE_WAIT_SECONDS` (default 300) is the longest one
+request waits this way in total, and the longest pause one answer sets:
+when a request has waited that long it is sent once more, and if that
+answer is a 429 or 503 too the rpc fails with `RESOURCE_EXHAUSTED` or
+`UNAVAILABLE` and `RetryInfo`. 0 means never wait: the first such answer
+fails the rpc. The server does not start when the variable is not a whole
+number of at least 0.
+
 Write RPCs (need a `Sites.Selected` site grant of `write` or higher, see
 [Permissions](#permissions)): `UploadItem` (bidi stream; upload sessions
 for large files, resumable), `CreateFolder`, `UpdateDriveItem`,
@@ -88,6 +116,17 @@ for large files, resumable), `CreateFolder`, `UpdateDriveItem`,
 `EnsureColumns`, `EnsureList`, and `Mutate` (bidi stream; packs writes
 into Graph `$batch` requests). Updates and deletes take `expected_etag`
 (sent as `If-Match`); a mismatch is `ABORTED`.
+
+An `UploadItem` whose header declares `size` is sent to Graph as it
+arrives. Without `size` the server keeps the content in a file in its
+temporary directory (`java.io.tmpdir`) until the end frame, and deletes
+the file when the call ends, however it ends.
+`MICROSOFT_UPLOAD_MAX_SPOOL_BYTES` is the most bytes one such upload may
+spool (a whole number of bytes; 0, the default, is no limit; the server
+does not start on any other value). An upload that passes it, or whose
+chunk the spool volume has no space for, is refused with
+`RESOURCE_EXHAUSTED` while it is being received. Uploads that declare
+`size` are not spooled and not limited by it.
 
 `Sync` with `include_security` also reads SharePoint's own security: each
 site's groups with their members (`site_group`), the role assignments of the
@@ -305,6 +344,8 @@ those grants and is the only process that signs in with an identity holding
 | `MICROSOFT_ADMIN_CLIENT_CERT_PEM` | yes, unless the secret is set |
 | `MICROSOFT_ADMIN_CLIENT_SECRET` | yes, unless the certificate is set |
 | `MICROSOFT_ADMIN_GRPC_PORT` | no (default 9097) |
+| `MICROSOFT_MAX_IN_FLIGHT` | no (most Graph requests in flight at a time, default 8) |
+| `MICROSOFT_MAX_THROTTLE_WAIT_SECONDS` | no (longest wait of one request on 429 and 503 answers, default 300) |
 
 ```
 ./gradlew :grpc-microsoft-admin:run
@@ -435,6 +476,9 @@ Direct mode (no `grpc.target`) takes `microsoft.tenant.id`,
 `microsoft.site.id`, `microsoft.drive.ids`, `microsoft.folder.path`,
 `microsoft.graph.base.url` and `microsoft.authority` (the Entra authority
 host, for a national cloud whose Graph root the base URL names).
+`microsoft.max.throttle.wait.seconds` (default 300) is the longest one Graph
+request of a direct poll waits on 429 and 503 answers before the poll fails;
+in gRPC mode the service's `MICROSOFT_MAX_THROTTLE_WAIT_SECONDS` applies.
 
 `include.content=true` inlines file bytes on each drive item, in both
 modes. `max.inline.bytes` caps the file size (0 = what one protobuf

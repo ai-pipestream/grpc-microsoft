@@ -24,7 +24,8 @@ import java.util.function.Supplier;
  * {@code ConnectionService} (secret or certificate included, held in memory only), or an
  * unsaved inline credential set for {@code ProbeConnection}. Catalog and inline
  * sessions use the client-credentials flow against the default config's
- * authority and Graph endpoint, so their auth mode is application.
+ * authority and Graph endpoint, so their auth mode is application. Each has a
+ * client of its own with the request limits of the default connection's client.
  *
  * <p>Every catalog and inline session, and the SharePoint token requests of every
  * session, send through one HTTP client, which {@link #close()} shuts down. Each
@@ -321,7 +322,7 @@ final class MicrosoftSessions implements AutoCloseable {
         HttpClient shared = http();
         GraphAuth auth = new GraphAuth(config.authConfig(), shared);
         GraphFiles files = new GraphFiles(new GraphClient(config.graphBaseUrl(), tokenSupplier(auth),
-                AuthMode.AUTH_MODE_APPLICATION, shared::send));
+                AuthMode.AUTH_MODE_APPLICATION, shared::send, defaultSession.graph().limits()));
         return new Session(connectionId, config, files, () -> auth);
     }
 

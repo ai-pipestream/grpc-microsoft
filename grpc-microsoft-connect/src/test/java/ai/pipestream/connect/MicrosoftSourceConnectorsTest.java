@@ -420,6 +420,45 @@ class MicrosoftSourceConnectorsTest {
     }
 
     @Test
+    void aNegativeOrMalformedThrottleWaitIsRefused() {
+        for (String bad : List.of("-1", "long")) {
+            MicrosoftSourceTask task = new MicrosoftSourceTask();
+            task.initialize(ConnectTestContexts.empty());
+            assertThatThrownBy(() -> task.start(Map.of(
+                    MicrosoftSourceConnector.TOPIC, "ms.changes",
+                    MicrosoftSourceConnector.GRPC_TARGET, "127.0.0.1:1",
+                    MicrosoftSourceConnector.GRPC_PLAINTEXT, "true",
+                    MicrosoftSourceConnector.MAX_THROTTLE_WAIT_SECONDS, bad)))
+                    .as("microsoft.max.throttle.wait.seconds=%s", bad)
+                    .isInstanceOf(org.apache.kafka.common.config.ConfigException.class);
+        }
+        assertThat(MicrosoftSourceConnector.definition().configKeys())
+                .containsKey(MicrosoftSourceConnector.MAX_THROTTLE_WAIT_SECONDS);
+    }
+
+    @Test
+    @org.junit.jupiter.api.Timeout(60)
+    void directPollGivesAThrottledAnswerBackAtOnceWhenTheThrottleWaitIsZero() throws Exception {
+        graph = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        String base = "http://127.0.0.1:" + graph.getAddress().getPort();
+        graph.createContext("/tenant-1/oauth2/v2.0/token", exchange -> reply(exchange, 200,
+                "{\"access_token\":\"t\",\"token_type\":\"Bearer\",\"expires_in\":3600}"));
+        java.util.concurrent.atomic.AtomicInteger refused = new java.util.concurrent.atomic.AtomicInteger();
+        graph.createContext("/drives/drive-1", exchange -> {
+            refused.incrementAndGet();
+            exchange.getResponseHeaders().add("Retry-After", "600");
+            reply(exchange, 429, "{\"error\":{\"code\":\"tooManyRequests\",\"message\":\"slow down\"}}");
+        });
+        graph.start();
+
+        assertThatThrownBy(() -> directPoll(base, Map.of(
+                MicrosoftSourceConnector.MAX_THROTTLE_WAIT_SECONDS, "0")))
+                .hasRootCauseInstanceOf(ai.pipestream.microsoft.GraphClient.GraphApiException.class)
+                .rootCause().hasMessageContaining("429");
+        assertThat(refused.get()).isEqualTo(1);
+    }
+
+    @Test
     void grpcPollAsksForContentWithTheConfiguredLimit() throws Exception {
         RecordingSync sync = new RecordingSync("cursor-1");
         server = start(sync);

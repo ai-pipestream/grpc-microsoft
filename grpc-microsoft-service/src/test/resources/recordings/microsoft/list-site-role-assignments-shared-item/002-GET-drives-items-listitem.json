@@ -1,25 +1,25 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://graph.microsoft.com/v1.0/drives/b!drive-0001/items/item-0008/listItem?$expand=fields",
+    "url" : "https://graph.microsoft.com/v1.0/drives/b!drive-0001/items/item-0009/listItem?$expand=fields",
     "authorized" : true,
     "headers" : { }
   },
   "response" : {
     "status" : 200,
     "headers" : {
-      "etag" : "\"00000000-0000-4000-8000-000000000078,1\"",
+      "etag" : "\"00000000-0000-4000-8000-000000000090,1\"",
       "content-type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8"
     },
     "body" : {
       "json" : {
-        "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0008')/listItem(fields())/$entity",
-        "@odata.etag" : "\"00000000-0000-4000-8000-000000000078,1\"",
-        "createdDateTime" : "2026-11-30T02:20:50Z",
-        "eTag" : "\"00000000-0000-4000-8000-000000000078,1\"",
-        "id" : "354",
-        "lastModifiedDateTime" : "2026-11-30T02:20:50Z",
-        "webUrl" : "https://redacted.example/url/43",
+        "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0009')/listItem(fields())/$entity",
+        "@odata.etag" : "\"00000000-0000-4000-8000-000000000090,1\"",
+        "createdDateTime" : "2026-11-30T05:53:14Z",
+        "eTag" : "\"00000000-0000-4000-8000-000000000090,1\"",
+        "id" : "391",
+        "lastModifiedDateTime" : "2026-11-30T05:53:14Z",
+        "webUrl" : "https://redacted.example/url/48",
         "createdBy" : {
           "user" : {
             "displayName" : "Identity 2"
@@ -42,14 +42,14 @@
           "id" : "0x0101000F65C75F20BBAB4BA63EB123BAA3934F",
           "name" : "Document"
         },
-        "fields@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0008')/listItem/fields/$entity",
+        "fields@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0009')/listItem/fields/$entity",
         "fields" : {
-          "@odata.etag" : "\"00000000-0000-4000-8000-000000000078,1\"",
-          "id" : "354",
+          "@odata.etag" : "\"00000000-0000-4000-8000-000000000090,1\"",
+          "id" : "391",
           "ContentType" : "Document",
-          "Created" : "2026-11-30T02:20:50Z",
+          "Created" : "2026-11-30T05:53:14Z",
           "AuthorLookupId" : "1073741822",
-          "Modified" : "2026-11-30T02:20:50Z",
+          "Modified" : "2026-11-30T05:53:14Z",
           "EditorLookupId" : "1073741822",
           "FileLeafRef" : "shared.txt",
           "_CheckinComment" : "",
@@ -70,8 +70,8 @@
           "AppEditorLookupId" : "4",
           "Edit" : "0",
           "_UIVersionString" : "1.0",
-          "ParentVersionStringLookupId" : "354",
-          "ParentLeafNameLookupId" : "354"
+          "ParentVersionStringLookupId" : "391",
+          "ParentLeafNameLookupId" : "391"
         }
       }
     }

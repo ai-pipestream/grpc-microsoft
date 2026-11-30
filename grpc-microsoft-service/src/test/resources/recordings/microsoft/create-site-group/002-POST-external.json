@@ -8,7 +8,7 @@
     },
     "body" : {
       "json" : {
-        "Title" : "pipestream-live-write-20261130-021945-a0304e36-group",
+        "Title" : "pipestream-live-write-20261130-055214-2f941e80-group",
         "Description" : "Created by a live test run; safe to delete."
       }
     }
@@ -16,15 +16,15 @@
   "response" : {
     "status" : 201,
     "headers" : {
-      "location" : "https://redacted.example/url/71",
+      "location" : "https://redacted.example/url/76",
       "content-type" : "application/json;odata=nometadata;streaming=true;charset=utf-8"
     },
     "body" : {
       "json" : {
-        "Id" : 67,
+        "Id" : 84,
         "IsHiddenInUI" : false,
-        "LoginName" : "pipestream-live-write-20261130-021945-a0304e36-group",
-        "Title" : "pipestream-live-write-20261130-021945-a0304e36-group",
+        "LoginName" : "pipestream-live-write-20261130-055214-2f941e80-group",
+        "Title" : "pipestream-live-write-20261130-055214-2f941e80-group",
         "PrincipalType" : 8,
         "AllowMembersEditMembership" : false,
         "AllowRequestToJoinLeave" : false,

@@ -36,6 +36,14 @@ public final class MicrosoftServer {
      * not start when {@link #ENV_DOWNLOAD_CHUNK_BYTES} is above it.
      */
     public static final String ENV_DOWNLOAD_MAX_CHUNK_BYTES = "MICROSOFT_DOWNLOAD_MAX_CHUNK_BYTES";
+    /**
+     * Environment variable for the most bytes one {@code UploadItem} call that
+     * declares no {@code size} may spool to the server's temporary directory:
+     * a whole number of bytes, 0 = no limit. Default
+     * {@link MicrosoftGrpcService#DEFAULT_UPLOAD_MAX_SPOOL_BYTES}. The server does
+     * not start when the value is not such a number.
+     */
+    public static final String ENV_UPLOAD_MAX_SPOOL_BYTES = "MICROSOFT_UPLOAD_MAX_SPOOL_BYTES";
     /** Default gRPC listen port when {@link #ENV_GRPC_PORT} is unset. */
     public static final int DEFAULT_GRPC_PORT = 9096;
 
@@ -51,7 +59,9 @@ public final class MicrosoftServer {
      * @throws Exception if the server cannot start or is interrupted
      */
     public static void main(String[] args) throws Exception {
+        long uploadMaxSpoolBytes = uploadMaxSpoolBytes(System.getenv(ENV_UPLOAD_MAX_SPOOL_BYTES));
         MicrosoftConnectorConfig config = MicrosoftConnectorConfig.fromEnvironment();
+        MicrosoftLimits limits = MicrosoftLimits.fromEnvironment(System.getenv());
         java.net.http.HttpClient http = MicrosoftSessions.newHttpClient();
         GraphAuth auth = new GraphAuth(config.authConfig(), http);
         AtomicReference<GraphAuth.Token> token = new AtomicReference<>(auth.clientCredentials());
@@ -66,7 +76,7 @@ public final class MicrosoftServer {
                 }
             }
             return current.accessToken();
-        }, ai.pipestream.microsoft.v1.AuthMode.AUTH_MODE_APPLICATION, http::send);
+        }, ai.pipestream.microsoft.v1.AuthMode.AUTH_MODE_APPLICATION, http::send, limits);
         MicrosoftChangeSink downstream = null;
         java.util.List<AutoCloseable> closables = new java.util.ArrayList<>();
         java.util.List<MicrosoftChangeSink> sinks = new java.util.ArrayList<>();
@@ -111,19 +121,22 @@ public final class MicrosoftServer {
                     : new CompositeMicrosoftChangeSink(sinks);
         }
         MicrosoftGrpcService service = new MicrosoftGrpcService(config, files,
-                parseLong(System.getenv(ENV_ATTACHMENT_MAX_BYTES),
+                longSetting(ENV_ATTACHMENT_MAX_BYTES, System.getenv(ENV_ATTACHMENT_MAX_BYTES),
                         MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES),
-                downstream, connections, parseInt(System.getenv(ENV_DOWNLOAD_CHUNK_BYTES),
+                downstream, connections,
+                intSetting(ENV_DOWNLOAD_CHUNK_BYTES, System.getenv(ENV_DOWNLOAD_CHUNK_BYTES),
                         MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES),
-                parseInt(System.getenv(ENV_DOWNLOAD_MAX_CHUNK_BYTES),
+                intSetting(ENV_DOWNLOAD_MAX_CHUNK_BYTES, System.getenv(ENV_DOWNLOAD_MAX_CHUNK_BYTES),
                         MicrosoftGrpcService.DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES), http);
+        service.uploadMaxSpoolBytes(uploadMaxSpoolBytes);
         NotificationBus bus = new NotificationBus();
         String clientState = java.util.Objects.toString(
                 System.getenv(NotificationReceiver.ENV_CLIENT_STATE), "");
         String receiverPort = System.getenv(NotificationReceiver.ENV_PORT);
         boolean receiverOn = receiverPort != null && !receiverPort.isBlank();
         if (receiverOn) {
-            NotificationReceiver receiver = NotificationReceiver.start(parseInt(receiverPort, 0),
+            NotificationReceiver receiver = NotificationReceiver.start(
+                    intSetting(NotificationReceiver.ENV_PORT, receiverPort, 0),
                     clientState, bus, java.time.Clock.systemUTC());
             closables.add(receiver);
             LOG.log(System.Logger.Level.INFO, "microsoft-proxy notification receiver on port {0}",
@@ -149,7 +162,8 @@ public final class MicrosoftServer {
             closables.add(renewer);
         }
         closables.add(service);
-        Server server = startNetty(parseInt(System.getenv(ENV_GRPC_PORT), DEFAULT_GRPC_PORT),
+        Server server = startNetty(
+                intSetting(ENV_GRPC_PORT, System.getenv(ENV_GRPC_PORT), DEFAULT_GRPC_PORT),
                 service, changes);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             server.shutdown();
@@ -209,25 +223,74 @@ public final class MicrosoftServer {
         return server;
     }
 
-    private static int parseInt(String value, int fallback) {
+    /**
+     * The value of {@link #ENV_UPLOAD_MAX_SPOOL_BYTES}.
+     *
+     * @param value the variable's value; {@code null} or blank when unset
+     * @return the limit in bytes;
+     *         {@link MicrosoftGrpcService#DEFAULT_UPLOAD_MAX_SPOOL_BYTES} when unset
+     * @throws IllegalArgumentException naming the variable when the value is
+     *         not a whole number of bytes or is negative
+     */
+    static long uploadMaxSpoolBytes(String value) {
+        if (value == null || value.isBlank()) {
+            return MicrosoftGrpcService.DEFAULT_UPLOAD_MAX_SPOOL_BYTES;
+        }
+        long bytes;
+        try {
+            bytes = Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(ENV_UPLOAD_MAX_SPOOL_BYTES + " must be a whole number"
+                    + " of bytes (0 = no limit), not \"" + value + "\"", e);
+        }
+        if (bytes < 0) {
+            throw new IllegalArgumentException(ENV_UPLOAD_MAX_SPOOL_BYTES
+                    + " must not be negative, but is " + bytes);
+        }
+        return bytes;
+    }
+
+    /**
+     * A whole-number setting that fits an {@code int}.
+     *
+     * @param name the variable's name
+     * @param value the variable's value; {@code null} or blank when unset
+     * @param fallback the value when the variable is unset
+     * @return the setting
+     * @throws IllegalArgumentException naming the variable when the value is
+     *         not a whole number
+     */
+    public static int intSetting(String name, String value, int fallback) {
         if (value == null || value.isBlank()) {
             return fallback;
         }
         try {
             return Integer.parseInt(value.trim());
         } catch (NumberFormatException e) {
-            return fallback;
+            throw new IllegalArgumentException(name + " must be a whole number (got \"" + value
+                    + "\")", e);
         }
     }
 
-    private static long parseLong(String value, long fallback) {
+    /**
+     * A whole-number setting.
+     *
+     * @param name the variable's name
+     * @param value the variable's value; {@code null} or blank when unset
+     * @param fallback the value when the variable is unset
+     * @return the setting
+     * @throws IllegalArgumentException naming the variable when the value is
+     *         not a whole number
+     */
+    static long longSetting(String name, String value, long fallback) {
         if (value == null || value.isBlank()) {
             return fallback;
         }
         try {
             return Long.parseLong(value.trim());
         } catch (NumberFormatException e) {
-            return fallback;
+            throw new IllegalArgumentException(name + " must be a whole number (got \"" + value
+                    + "\")", e);
         }
     }
 }

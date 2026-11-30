@@ -27,7 +27,7 @@
           "SystemUpdate" : true,
           "Navigation" : true,
           "ChangeTokenStart" : {
-            "StringValue" : "1;2;00000000-0000-4000-8000-000000000002;639316020695100000;1676695136"
+            "StringValue" : "1;2;00000000-0000-4000-8000-000000000002;639316148123600000;1676741628"
           }
         }
       }
@@ -40,7 +40,7 @@
     },
     "body" : {
       "json" : {
-        "odata.metadata" : "https://redacted.example/url/73",
+        "odata.metadata" : "https://redacted.example/url/78",
         "value" : [ ]
       }
     }

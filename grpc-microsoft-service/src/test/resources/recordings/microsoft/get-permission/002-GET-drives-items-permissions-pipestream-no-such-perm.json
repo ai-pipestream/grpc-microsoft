@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://graph.microsoft.com/v1.0/drives/b!drive-0001/items/item-0008/permissions/pipestream-no-such-permission",
+    "url" : "https://graph.microsoft.com/v1.0/drives/b!drive-0001/items/item-0009/permissions/pipestream-no-such-permission",
     "authorized" : true,
     "headers" : { }
   },
@@ -17,9 +17,9 @@
           "message" : "One of the provided arguments is not acceptable.",
           "innerError" : {
             "code" : "badArgument",
-            "date" : "2026-11-30T02:20:51",
-            "request-id" : "00000000-0000-4000-8000-000000000080",
-            "client-request-id" : "00000000-0000-4000-8000-000000000080"
+            "date" : "2026-11-30T05:53:15",
+            "request-id" : "00000000-0000-4000-8000-000000000092",
+            "client-request-id" : "00000000-0000-4000-8000-000000000092"
           }
         }
       }

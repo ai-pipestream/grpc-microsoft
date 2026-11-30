@@ -1,0 +1,28 @@
+{
+  "request" : {
+    "method" : "PUT",
+    "url" : "https://redacted.example/url/19",
+    "authorized" : false,
+    "headers" : {
+      "content-range" : "bytes 0-1638399/4522305",
+      "content-type" : "application/octet-stream"
+    },
+    "body" : {
+      "sha256" : "d7ea6e777d0ef24c5cdfaee744f3fa8af5b22fd227e516d46dad888c2b88ba02",
+      "length" : 1638400
+    }
+  },
+  "response" : {
+    "status" : 202,
+    "headers" : {
+      "content-type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8"
+    },
+    "body" : {
+      "json" : {
+        "@odata.context" : "https://redacted.example/url/8",
+        "expirationDateTime" : "2026-11-30T06:07:25.355Z",
+        "nextExpectedRanges" : [ "1638400-4522304" ]
+      }
+    }
+  }
+}

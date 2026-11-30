@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://graph.microsoft.com/v1.0/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000008/items/354/driveItem?$select=id,name,eTag,cTag,createdBy,createdDateTime,lastModifiedBy,lastModifiedDateTime,parentReference,webUrl,webDavUrl,description,size,file,folder,fileSystemInfo,deleted,root,package,remoteItem,shared,specialFolder,image,photo,video,audio,location,malware,sharepointIds,pendingOperations,@microsoft.graph.downloadUrl",
+    "url" : "https://graph.microsoft.com/v1.0/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000008/items/387/driveItem?$select=id,name,eTag,cTag,createdBy,createdDateTime,lastModifiedBy,lastModifiedDateTime,parentReference,webUrl,webDavUrl,description,size,file,folder,fileSystemInfo,deleted,root,package,remoteItem,shared,specialFolder,image,photo,video,audio,location,malware,sharepointIds,pendingOperations,@microsoft.graph.downloadUrl",
     "authorized" : true,
     "headers" : { }
   },
@@ -13,7 +13,7 @@
     "body" : {
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#Collection(driveItem)/$entity",
-        "@odata.etag" : "\"{00000000-0000-4000-8000-000000000078},1\"",
+        "@odata.etag" : "\"{00000000-0000-4000-8000-000000000015},2\"",
         "createdBy" : {
           "application" : {
             "id" : "00000000-0000-4000-8000-000000000007",
@@ -23,9 +23,9 @@
             "displayName" : "Identity 2"
           }
         },
-        "createdDateTime" : "2026-11-30T02:20:50Z",
-        "eTag" : "\"{00000000-0000-4000-8000-000000000078},1\"",
-        "id" : "item-0008",
+        "createdDateTime" : "2026-11-30T05:52:21Z",
+        "eTag" : "\"{00000000-0000-4000-8000-000000000015},2\"",
+        "id" : "item-0005",
         "lastModifiedBy" : {
           "application" : {
             "id" : "00000000-0000-4000-8000-000000000007",
@@ -35,14 +35,14 @@
             "displayName" : "Identity 2"
           }
         },
-        "lastModifiedDateTime" : "2026-11-30T02:20:50Z",
-        "name" : "shared.txt",
+        "lastModifiedDateTime" : "2026-11-30T05:52:23Z",
+        "name" : "resumed.bin",
         "parentReference" : {
           "driveType" : "documentLibrary",
           "driveId" : "b!drive-0001",
           "id" : "item-0001",
-          "name" : "pipestream-live-write-20261130-021945-a0304e36",
-          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261130-021945-a0304e36",
+          "name" : "pipestream-live-write-20261130-055214-2f941e80",
+          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261130-055214-2f941e80",
           "sharepointIds" : {
             "listId" : "00000000-0000-4000-8000-000000000008",
             "listItemUniqueId" : "00000000-0000-4000-8000-000000000006",
@@ -52,33 +52,33 @@
           },
           "siteId" : "00000000-0000-4000-8000-000000000001"
         },
-        "webUrl" : "https://redacted.example/url/43",
-        "cTag" : "\"c:{00000000-0000-4000-8000-000000000078},1\"",
+        "webUrl" : "https://redacted.example/url/17",
+        "cTag" : "\"c:{00000000-0000-4000-8000-000000000015},2\"",
         "file" : {
-          "fileExtension" : ".txt",
+          "fileExtension" : ".bin",
           "hashes" : {
-            "quickXorHash" : "mw5etrPFpf4gK1//e3RX1JXM5Pw="
+            "quickXorHash" : "wy48gACqwrr64KX4Kx9dHqsgyBk="
           },
-          "mimeType" : "text/plain"
+          "mimeType" : "application/octet-stream"
         },
         "fileSystemInfo" : {
-          "createdDateTime" : "2026-11-30T02:20:50Z",
-          "lastModifiedDateTime" : "2026-11-30T02:20:50Z"
+          "createdDateTime" : "2026-11-30T05:52:21Z",
+          "lastModifiedDateTime" : "2026-11-30T05:52:23Z"
         },
         "shared" : {
           "scope" : "users"
         },
         "sharepointIds" : {
           "listId" : "00000000-0000-4000-8000-000000000008",
-          "listItemId" : "354",
-          "listItemUniqueId" : "00000000-0000-4000-8000-000000000078",
+          "listItemId" : "387",
+          "listItemUniqueId" : "00000000-0000-4000-8000-000000000015",
           "siteId" : "00000000-0000-4000-8000-000000000001",
           "siteUrl" : "https://redacted.example/url/3",
           "tenantId" : "00000000-0000-4000-8000-000000000010",
           "webId" : "00000000-0000-4000-8000-000000000002"
         },
-        "size" : 54,
-        "webDavUrl" : "https://redacted.example/url/43"
+        "size" : 4588297,
+        "webDavUrl" : "https://redacted.example/url/17"
       }
     }
   }

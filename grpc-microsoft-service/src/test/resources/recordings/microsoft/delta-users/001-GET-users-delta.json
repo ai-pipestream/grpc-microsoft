@@ -13,7 +13,7 @@
     "body" : {
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#users(id,displayName,userPrincipalName,mail,givenName,surname,jobTitle,department,officeLocation,userType,accountEnabled,preferredLanguage,proxyAddresses,otherMails)",
-        "@odata.nextLink" : "https://graph.microsoft.com/v1.0/users/delta?$skiptoken=cursor-0059",
+        "@odata.nextLink" : "https://graph.microsoft.com/v1.0/users/delta?$skiptoken=cursor-0004",
         "value" : [ {
           "displayName" : "Directory value 1",
           "userPrincipalName" : "email-1@example.invalid",
@@ -25,7 +25,7 @@
           "preferredLanguage" : "en",
           "proxyAddresses" : [ "smtp:email-2@example.invalid", "SMTP:email-1@example.invalid" ],
           "otherMails" : [ "join-proof@example.invalid", "email-3@example.invalid" ],
-          "id" : "00000000-0000-4000-8000-000000000016"
+          "id" : "00000000-0000-4000-8000-000000000018"
         } ]
       }
     }

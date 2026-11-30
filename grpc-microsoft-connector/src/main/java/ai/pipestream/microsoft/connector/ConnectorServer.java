@@ -42,7 +42,7 @@ public final class ConnectorServer {
      * @throws Exception if the server fails to start or is interrupted
      */
     public static void main(String[] args) throws Exception {
-        Server server = startNetty(parseInt(System.getenv(ENV_GRPC_PORT), DEFAULT_GRPC_PORT));
+        Server server = startNetty(port(System.getenv(ENV_GRPC_PORT)));
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             server.shutdown();
             try {
@@ -90,14 +90,23 @@ public final class ConnectorServer {
         return value == null || value.isBlank() ? fallback : value;
     }
 
-    private static int parseInt(String value, int fallback) {
+    /**
+     * The value of {@link #ENV_GRPC_PORT}.
+     *
+     * @param value the variable's value; {@code null} or blank when unset
+     * @return the port; {@link #DEFAULT_GRPC_PORT} when unset
+     * @throws IllegalArgumentException naming the variable when the value is
+     *         not a whole number
+     */
+    static int port(String value) {
         if (value == null || value.isBlank()) {
-            return fallback;
+            return DEFAULT_GRPC_PORT;
         }
         try {
             return Integer.parseInt(value.trim());
         } catch (NumberFormatException e) {
-            return fallback;
+            throw new IllegalArgumentException(ENV_GRPC_PORT + " must be a whole number (got \""
+                    + value + "\")", e);
         }
     }
 }

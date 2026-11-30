@@ -635,6 +635,44 @@ behaviour.
   `content_state` (`ContentState`), so a file left out as over the limit is
   told apart from an empty file, a folder and a malware-flagged file.
 
+### Request budget
+
+- A `GraphClient` and the clients made from it for a site's SharePoint REST
+  API (`GraphClient.sibling`) share `MicrosoftLimits.maxInFlight` slots
+  (`MICROSOFT_MAX_IN_FLIGHT`, default 8). Every request takes one, in arrival
+  order: Graph and SharePoint REST calls, upload session chunks, download
+  redirects and the retries of a throttled request.
+- The budget belongs to one connection: the environment connection has one
+  client, and each catalog connection has its own with the same limits
+  (`MicrosoftSessions`). Two connections that name the same tenant have two
+  budgets.
+- A slot is freed when the response's status and headers have arrived, so an
+  open download stream holds none. A failed send and an interrupted caller
+  free theirs.
+- `MicrosoftCrawler.crawl` logs one line per pass (`GraphClient.Usage`):
+  requests sent, most in flight, 429 and 503 answers, time waited. The counts
+  cover every caller of the connection while the pass ran.
+- Token requests to Entra (`GraphAuth`) are not part of the budget.
+- A 429 or 503 answer sets a pause on the same shared state, so it holds back
+  every request of the client and its siblings, whichever host it came from.
+  The pause lasts until the answer's `Retry-After` (seconds or HTTP date) has
+  passed. An answer whose `Retry-After` is missing, unreadable, 0 or a date
+  that is not ahead pauses for 2 s, then 4 s, 8 s and so on while the same
+  request keeps getting such answers. No pause is longer than
+  `MicrosoftLimits.maxThrottleWait` (`MICROSOFT_MAX_THROTTLE_WAIT_SECONDS`,
+  default 300).
+- The throttled request is sent again after the pause, with the access token
+  the connection has at that time. Each request counts
+  the time from a throttled answer, or from when it first waits for a pause,
+  until it is sent; when that reaches `maxThrottleWait` it is sent once more
+  and a 429 or 503 answer then goes to the caller (`RESOURCE_EXHAUSTED` /
+  `UNAVAILABLE` with `RetryInfo`). A request waits for a pause while it holds
+  its in-flight slot.
+- A `Retry-After` in HTTP-date form is measured against the local clock, and
+  reaches `RetryInfo` as the seconds left when the answer was read.
+- `Sync` has no intermediate resume cursors: a pass that fails after
+  `maxThrottleWait` starts again from the cursor it was given.
+
 ### Robustness without a tenant (fallbacks)
 
 - Explicit `$select` lists (`GraphPaths`) are needed for `sharepointIds`,
