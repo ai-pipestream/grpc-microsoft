@@ -1101,7 +1101,10 @@ public final class MicrosoftGrpcService
 
     // ------------------------------------------------------------ site security
 
-    /** Replaces where SharePoint REST tokens come from. */
+    /**
+     * Replaces where SharePoint REST tokens come from. A session keeps the tokens
+     * of a site it has already called.
+     */
     void sharePointTokens(SharePointRest.Tokens tokens) {
         this.sharePoint = new SharePointRest(tokens);
     }
