@@ -786,10 +786,12 @@ message DownloadItemRequest {
   string item_id = 2;
   // When true, the binary is downloaded and inlined as DriveItem.content.
   // No size cap by default: the limit is the tighter of max_inline_bytes
-  // (when set) and MICROSOFT_ATTACHMENT_MAX_BYTES (when the operator sets
-  // one); larger items are refused with FAILED_PRECONDITION.
+  // (when set), MICROSOFT_ATTACHMENT_MAX_BYTES (when the operator sets
+  // one) and what one response message can hold; larger items are refused
+  // with FAILED_PRECONDITION.
   bool include_content = 3;
-  // Largest binary to inline, in bytes; 0 = no limit.
+  // Largest binary to inline, in bytes; 0 = no limit other than the
+  // server's and what one response message can hold.
   int64 max_inline_bytes = 4;
   // Per-item expansions to fetch; unset = metadata plus list columns (the
   // first-revision behaviour).
@@ -1494,7 +1496,7 @@ message SyncRequest {
   // full again; its snapshot then reports CHANGE_SOURCE_CRAWL.
   string since_cursor = 5;
   // Largest binary to inline when include_content is set, in bytes; 0 = no
-  // limit.
+  // limit other than the server's and what one response message can hold.
   int64 max_inline_bytes = 6;
   // Per-item expansions to fetch for drive items; unset = list columns only
   // (the first-revision behaviour).

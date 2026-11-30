@@ -14,7 +14,8 @@ public final class MicrosoftSourceConnector extends ChangeSourceConnector {
     public static final String INCLUDE_CONTENT = "include.content";
     /**
      * Config key for the largest file inlined with {@link #INCLUDE_CONTENT},
-     * in bytes; 0 = no limit (direct mode) or the service's limit (gRPC mode).
+     * in bytes; 0 = what one protobuf message can hold (direct mode) or the
+     * service's limit (gRPC mode).
      */
     public static final String MAX_INLINE_BYTES = "max.inline.bytes";
     /** Config key for the Entra tenant id (direct mode). */
@@ -49,8 +50,9 @@ public final class MicrosoftSourceConnector extends ChangeSourceConnector {
                                 + "DriveItem.content_state")
                 .define(MAX_INLINE_BYTES, ConfigDef.Type.LONG, 0L, ConfigDef.Range.atLeast(0L),
                         ConfigDef.Importance.MEDIUM,
-                        "Largest file inlined with " + INCLUDE_CONTENT + ", in bytes. 0 = no limit "
-                                + "in direct mode, and the service's own limit in gRPC mode. Keep "
+                        "Largest file inlined with " + INCLUDE_CONTENT + ", in bytes. 0 = what one "
+                                + "protobuf message can hold (just under 2 GiB) in direct mode, "
+                                + "and the service's own limit in gRPC mode. Keep "
                                 + "it under the producer's max.request.size")
                 .define(TENANT_ID, ConfigDef.Type.STRING, "", ConfigDef.Importance.HIGH,
                         "Entra tenant id (direct mode)")
