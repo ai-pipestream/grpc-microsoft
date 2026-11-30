@@ -150,7 +150,7 @@ import java.util.function.Consumer;
  * claims before the server's token is sent to it.
  */
 public final class MicrosoftGrpcService
-        implements MicrosoftServiceGrpc.AsyncService, io.grpc.BindableService {
+        implements MicrosoftServiceGrpc.AsyncService, io.grpc.BindableService, AutoCloseable {
 
     /**
      * The service definition, with every server-streaming rpc behind
@@ -168,7 +168,10 @@ public final class MicrosoftGrpcService
     }
 
 
-    /** Default inline byte cap: 0, meaning no cap. Set a positive value to enforce one. */
+    /**
+     * Default inline byte cap: 0, meaning none but what one reply can hold. Set a
+     * positive value to enforce one.
+     */
     public static final long DEFAULT_ATTACHMENT_MAX_BYTES = 0L;
 
     /**
@@ -177,6 +180,21 @@ public final class MicrosoftGrpcService
      * process with {@link MicrosoftServer#ENV_DOWNLOAD_CHUNK_BYTES}.
      */
     public static final int DEFAULT_DOWNLOAD_CHUNK_BYTES = 1024 * 1024;
+
+    /** The largest message a gRPC client accepts unless its channel is configured otherwise. */
+    private static final int GRPC_DEFAULT_MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
+
+    /**
+     * Server default for the largest {@code DownloadContent} chunk: the most bytes
+     * whose message fits in the 4 MiB a gRPC client accepts by default. A request's
+     * larger {@code chunk_bytes} is lowered to the maximum. Override per process
+     * with {@link MicrosoftServer#ENV_DOWNLOAD_MAX_CHUNK_BYTES}.
+     */
+    public static final int DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES = GRPC_DEFAULT_MAX_MESSAGE_BYTES
+            - com.google.protobuf.CodedOutputStream.computeTagSize(
+                    DownloadContentResponse.CHUNK_FIELD_NUMBER)
+            - com.google.protobuf.CodedOutputStream.computeUInt32SizeNoTag(
+                    GRPC_DEFAULT_MAX_MESSAGE_BYTES);
 
     /** Time between progress checks of {@code CopyDriveItem} when the request names none. */
     public static final Duration DEFAULT_COPY_POLL_INTERVAL = Duration.ofSeconds(1);
@@ -191,6 +209,7 @@ public final class MicrosoftGrpcService
     private final long attachmentMaxBytes;
     private final MicrosoftChangeSink downstream;
     private final int downloadChunkBytes;
+    private final int downloadMaxChunkBytes;
     private final WritePlans plans;
     private volatile long mutateLingerMillis = MutateHandler.DEFAULT_LINGER_MILLIS;
     private volatile SharePointRest sharePoint = new SharePointRest(SharePointRest::certificateTokens);
@@ -224,6 +243,27 @@ public final class MicrosoftGrpcService
     }
 
     /**
+     * Creates a service that can also resolve catalog connections, with
+     * {@link #DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES} as the largest
+     * {@code DownloadContent} chunk.
+     *
+     * @param config default (environment) connector config
+     * @param files the default connection's authorized files API
+     * @param attachmentMaxBytes server-wide inline byte limit; 0 = no limit
+     * @param downstream optional extra sink for {@code Sync}; {@code null} for none
+     * @param connections {@code ConnectionService} stub for {@code connection_id}
+     *        lookups; {@code null} when no catalog is configured
+     * @param downloadChunkBytes default chunk size for {@code DownloadContent};
+     *        must be positive and at most the maximum
+     */
+    public MicrosoftGrpcService(MicrosoftConnectorConfig config, GraphFiles files,
+            long attachmentMaxBytes, MicrosoftChangeSink downstream,
+            ConnectionServiceGrpc.ConnectionServiceBlockingStub connections, int downloadChunkBytes) {
+        this(config, files, attachmentMaxBytes, downstream, connections, downloadChunkBytes,
+                DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES);
+    }
+
+    /**
      * Creates a service that can also resolve catalog connections.
      *
      * @param config default (environment) connector config
@@ -233,11 +273,39 @@ public final class MicrosoftGrpcService
      * @param connections {@code ConnectionService} stub for {@code connection_id}
      *        lookups; {@code null} when no catalog is configured
      * @param downloadChunkBytes default chunk size for {@code DownloadContent};
-     *        must be positive
+     *        must be positive and at most {@code downloadMaxChunkBytes}
+     * @param downloadMaxChunkBytes largest chunk {@code DownloadContent} sends; a
+     *        request's larger {@code chunk_bytes} is lowered to it; must be positive
      */
     public MicrosoftGrpcService(MicrosoftConnectorConfig config, GraphFiles files,
             long attachmentMaxBytes, MicrosoftChangeSink downstream,
-            ConnectionServiceGrpc.ConnectionServiceBlockingStub connections, int downloadChunkBytes) {
+            ConnectionServiceGrpc.ConnectionServiceBlockingStub connections, int downloadChunkBytes,
+            int downloadMaxChunkBytes) {
+        this(config, files, attachmentMaxBytes, downstream, connections, downloadChunkBytes,
+                downloadMaxChunkBytes, null);
+    }
+
+    /**
+     * Creates a service whose catalog and inline connections send through a given
+     * HTTP client.
+     *
+     * @param config default (environment) connector config
+     * @param files the default connection's authorized files API
+     * @param attachmentMaxBytes server-wide inline byte limit; 0 = no limit
+     * @param downstream optional extra sink for {@code Sync}; {@code null} for none
+     * @param connections {@code ConnectionService} stub for {@code connection_id}
+     *        lookups; {@code null} when no catalog is configured
+     * @param downloadChunkBytes default chunk size for {@code DownloadContent};
+     *        must be positive and at most {@code downloadMaxChunkBytes}
+     * @param downloadMaxChunkBytes largest chunk {@code DownloadContent} sends; a
+     *        request's larger {@code chunk_bytes} is lowered to it; must be positive
+     * @param http the HTTP client of catalog and inline connections, which
+     *        {@link #close()} shuts down; {@code null} makes one on first use
+     */
+    MicrosoftGrpcService(MicrosoftConnectorConfig config, GraphFiles files,
+            long attachmentMaxBytes, MicrosoftChangeSink downstream,
+            ConnectionServiceGrpc.ConnectionServiceBlockingStub connections, int downloadChunkBytes,
+            int downloadMaxChunkBytes, java.net.http.HttpClient http) {
         Objects.requireNonNull(config, "config");
         Objects.requireNonNull(files, "files");
         if (attachmentMaxBytes < 0) {
@@ -246,12 +314,26 @@ public final class MicrosoftGrpcService
         if (downloadChunkBytes <= 0) {
             throw new IllegalArgumentException("downloadChunkBytes must be positive");
         }
-        this.sessions = new MicrosoftSessions(config, files, connections);
+        if (downloadMaxChunkBytes <= 0) {
+            throw new IllegalArgumentException("downloadMaxChunkBytes must be positive");
+        }
+        if (downloadChunkBytes > downloadMaxChunkBytes) {
+            throw new IllegalArgumentException("downloadChunkBytes " + downloadChunkBytes
+                    + " is above downloadMaxChunkBytes " + downloadMaxChunkBytes);
+        }
+        this.sessions = new MicrosoftSessions(config, files, connections, http);
         this.mapper = new MicrosoftMapper();
         this.attachmentMaxBytes = attachmentMaxBytes;
         this.downstream = downstream;
         this.downloadChunkBytes = downloadChunkBytes;
+        this.downloadMaxChunkBytes = downloadMaxChunkBytes;
         this.plans = new WritePlans(mapper, () -> sharePoint);
+    }
+
+    /** Shuts down the HTTP client of the catalog and inline connections. */
+    @Override
+    public void close() {
+        sessions.close();
     }
 
     /**
@@ -756,7 +838,8 @@ public final class MicrosoftGrpcService
             long length = request.getLength();
             String range = offset == 0 && length == 0 ? ""
                     : "bytes=" + offset + "-" + (length > 0 ? Long.toString(offset + length - 1) : "");
-            int chunk = request.getChunkBytes() == 0 ? downloadChunkBytes : request.getChunkBytes();
+            int chunk = request.getChunkBytes() == 0 ? downloadChunkBytes
+                    : Math.min(request.getChunkBytes(), downloadMaxChunkBytes);
             try (GraphClient.Content content = session.graph().openContent(route, range)) {
                 InputStream in = content.body();
                 if (content.status() != 206 && offset > 0) {
@@ -1101,7 +1184,10 @@ public final class MicrosoftGrpcService
 
     // ------------------------------------------------------------ site security
 
-    /** Replaces where SharePoint REST tokens come from. */
+    /**
+     * Replaces where SharePoint REST tokens come from. A session keeps the tokens
+     * of a site it has already called.
+     */
     void sharePointTokens(SharePointRest.Tokens tokens) {
         this.sharePoint = new SharePointRest(tokens);
     }
@@ -1729,6 +1815,13 @@ public final class MicrosoftGrpcService
         return attachmentMaxBytes > 0 ? Math.min(requested, attachmentMaxBytes) : requested;
     }
 
+    /**
+     * Inlines the item's binary. Fails with FAILED_PRECONDITION when it is
+     * above the inline limit, which is the tighter of {@code max} (0 = none)
+     * and what one reply can hold: on the item's listed size, then on the
+     * download's declared length before a body byte is read, then on the
+     * bytes read.
+     */
     private DriveItem withContent(MicrosoftSessions.Session session, DriveItem item, long max)
             throws IOException, InterruptedException {
         if (item.getFolder() || item.hasPackage()) {
@@ -1736,20 +1829,28 @@ public final class MicrosoftGrpcService
                     .withDescription("item " + item.getId() + " is a folder; no binary")
                     .asRuntimeException();
         }
-        if (max > 0 && item.getSize() > max) {
+        long room = DriveItemExpander.inlineRoom(
+                DownloadItemResponse.newBuilder().setItem(item).build().getSerializedSize(), 1);
+        long limit = DriveItemExpander.inlineLimit(max, room);
+        String bound = limit < room ? "the " + limit + " byte inline limit"
+                : "the " + limit + " bytes one reply can hold";
+        if (item.getSize() > limit) {
             throw Status.FAILED_PRECONDITION
                     .withDescription("item " + item.getId() + " is " + item.getSize()
-                            + " bytes, above the " + max + " byte inline limit; use DownloadContent")
+                            + " bytes, above " + bound + "; use DownloadContent")
                     .asRuntimeException();
         }
-        byte[] bytes = DriveItemExpander.inline(session.files(), item.getDriveId(), item.getId(), max);
-        if (bytes == null) {
+        DriveItemExpander.Inlined inlined = DriveItemExpander.inline(session.files(),
+                item.getDriveId(), item.getId(), limit);
+        if (inlined.content() == null) {
+            String size = inlined.declaredLength() > limit
+                    ? "downloads as " + inlined.declaredLength() + " bytes, above " + bound
+                    : "downloaded to more than " + bound;
             throw Status.FAILED_PRECONDITION
-                    .withDescription("item " + item.getId() + " downloaded to more than " + max
-                            + " bytes, above the inline limit; use DownloadContent")
+                    .withDescription("item " + item.getId() + " " + size + "; use DownloadContent")
                     .asRuntimeException();
         }
-        return item.toBuilder().setContent(ByteString.copyFrom(bytes))
+        return item.toBuilder().setContent(inlined.content())
                 .setContentState(ai.pipestream.microsoft.v1.ContentState.CONTENT_STATE_INLINED)
                 .build();
     }

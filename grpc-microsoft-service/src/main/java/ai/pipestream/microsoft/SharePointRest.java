@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
@@ -37,7 +36,6 @@ final class SharePointRest {
             Map.of("accept", "application/json;odata=minimalmetadata");
 
     private final Tokens tokens;
-    private final Map<String, Supplier<String>> cached = new ConcurrentHashMap<>();
 
     SharePointRest(Tokens tokens) {
         this.tokens = tokens;
@@ -51,7 +49,7 @@ final class SharePointRest {
                     + "credential (" + MicrosoftConnectorConfig.ENV_CLIENT_CERT_PEM + "); SharePoint refuses "
                     + "app-only tokens issued for a client secret").asRuntimeException();
         }
-        return MicrosoftSessions.tokenSupplier(new GraphAuth(auth), resource + "/.default");
+        return MicrosoftSessions.tokenSupplier(session.auth(), resource + "/.default");
     }
 
     /** One site's REST API. */
@@ -129,8 +127,8 @@ final class SharePointRest {
     Web webAt(MicrosoftSessions.Session session, String webUrl) {
         URI uri = URI.create(webUrl);
         String resource = uri.getScheme() + "://" + uri.getAuthority();
-        Supplier<String> bearer = cached.computeIfAbsent(session.connectionId() + "\n" + resource,
-                key -> tokens.forResource(session, resource));
+        Supplier<String> bearer = session.resourceTokens(resource,
+                key -> tokens.forResource(session, key));
         return new Web(session.graph().sibling(GraphLinks.stripTrailingSlashes(webUrl) + "/_api", bearer),
                 uri.getHost());
     }

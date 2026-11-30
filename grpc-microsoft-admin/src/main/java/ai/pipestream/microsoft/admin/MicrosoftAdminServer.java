@@ -28,7 +28,10 @@ public final class MicrosoftAdminServer {
      */
     public static void main(String[] args) throws Exception {
         MicrosoftAdminConfig config = MicrosoftAdminConfig.fromEnvironment();
-        Server server = MicrosoftServer.startNetty(service(config), port(System.getenv(ENV_GRPC_PORT)));
+        GraphAuth auth = new GraphAuth(config.authConfig());
+        GraphClient graph = graph(config, auth);
+        Server server = MicrosoftServer.startNetty(new MicrosoftAdminGrpcService(graph),
+                port(System.getenv(ENV_GRPC_PORT)));
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             server.shutdown();
             try {
@@ -38,6 +41,9 @@ public final class MicrosoftAdminServer {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 server.shutdownNow();
+            } finally {
+                graph.close();
+                auth.close();
             }
         }, "microsoft-admin-shutdown"));
         LOG.log(System.Logger.Level.INFO, "microsoft-admin listening on port {0} (graph {1})",
@@ -46,15 +52,19 @@ public final class MicrosoftAdminServer {
     }
 
     /**
-     * The service for a config.
+     * The service for a config. The Entra helper and Graph client it makes stay
+     * open for the life of the process.
      *
      * @param config the admin identity and endpoints
      * @return the service, signed in on first use
      */
     public static MicrosoftAdminGrpcService service(MicrosoftAdminConfig config) {
-        GraphAuth auth = new GraphAuth(config.authConfig());
-        return new MicrosoftAdminGrpcService(new GraphClient(config.graphBaseUrl(),
-                auth.tokens(GraphAuth.GRAPH_SCOPE), AuthMode.AUTH_MODE_APPLICATION));
+        return new MicrosoftAdminGrpcService(graph(config, new GraphAuth(config.authConfig())));
+    }
+
+    private static GraphClient graph(MicrosoftAdminConfig config, GraphAuth auth) {
+        return new GraphClient(config.graphBaseUrl(),
+                auth.tokens(GraphAuth.GRAPH_SCOPE), AuthMode.AUTH_MODE_APPLICATION);
     }
 
     private static int port(String value) {

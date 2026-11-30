@@ -26,8 +26,11 @@ import java.util.function.Supplier;
  * throttling contract honored — 429/503 responses are retried after the server-directed
  * {@code Retry-After}. No Microsoft SDK: the surface this toolkit needs is a handful of
  * routes, and the whole client stays inspectable.
+ *
+ * <p>A client built by a public constructor makes its own HTTP client and
+ * {@link #close()} shuts that down. A client built on a transport closes nothing.</p>
  */
-public final class GraphClient {
+public final class GraphClient implements AutoCloseable {
 
     /** A Graph error, with the service's own code and message (client-relevant by design). */
     public static final class GraphApiException extends IOException {
@@ -151,6 +154,8 @@ public final class GraphClient {
     private final Supplier<String> bearer;
     private final GraphTransport http;
     private final AuthMode authMode;
+    /** The HTTP client this instance made; {@code null} when it sends through a given transport. */
+    private final HttpClient ownedHttp;
 
     /**
      * Builds a client against the public Graph v1.0 endpoint.
@@ -183,11 +188,17 @@ public final class GraphClient {
      */
     public GraphClient(String baseUrl, Supplier<String> bearer, AuthMode authMode) {
         this(baseUrl, bearer, authMode,
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build()::send);
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build());
+    }
+
+    private GraphClient(String baseUrl, Supplier<String> bearer, AuthMode authMode,
+            HttpClient ownedHttp) {
+        this(baseUrl, bearer, authMode, ownedHttp::send, ownedHttp);
     }
 
     /**
-     * Builds a client that sends its requests through {@code transport}.
+     * Builds a client that sends its requests through {@code transport} and closes
+     * nothing.
      *
      * @param baseUrl Graph root URL
      * @param bearer supplies a current access token for each request
@@ -196,14 +207,21 @@ public final class GraphClient {
      */
     GraphClient(String baseUrl, Supplier<String> bearer, AuthMode authMode,
             GraphTransport transport) {
+        this(baseUrl, bearer, authMode, transport, null);
+    }
+
+    private GraphClient(String baseUrl, Supplier<String> bearer, AuthMode authMode,
+            GraphTransport transport, HttpClient ownedHttp) {
         this.baseUrl = GraphLinks.stripTrailingSlashes(Objects.requireNonNull(baseUrl, "baseUrl"));
         this.bearer = Objects.requireNonNull(bearer, "bearer");
         this.http = Objects.requireNonNull(transport, "transport");
         this.authMode = authMode == null ? AuthMode.AUTH_MODE_UNSPECIFIED : authMode;
+        this.ownedHttp = ownedHttp;
     }
 
     /**
-     * A client for another API root that sends through the same transport.
+     * A client for another API root that sends through the same transport. Closing it
+     * closes nothing.
      *
      * @param baseUrl the other API's root URL
      * @param bearer supplies a current access token for that API
@@ -211,6 +229,18 @@ public final class GraphClient {
      */
     GraphClient sibling(String baseUrl, Supplier<String> bearer) {
         return new GraphClient(baseUrl, bearer, authMode, http);
+    }
+
+    /**
+     * Shuts down the HTTP client this instance made; requests still running fail.
+     * Does nothing when the client sends through a transport given to the
+     * constructor.
+     */
+    @Override
+    public void close() {
+        if (ownedHttp != null) {
+            ownedHttp.shutdownNow();
+        }
     }
 
     /**

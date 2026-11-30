@@ -47,6 +47,16 @@ final class FakeGraphServer implements AutoCloseable {
     private final Map<String, java.util.concurrent.atomic.AtomicReference<byte[]>> lastBodies =
             new ConcurrentHashMap<>();
     private final List<RecordedRequest> requests = new CopyOnWriteArrayList<>();
+    private final Map<String, Download> downloads = new ConcurrentHashMap<>();
+
+    /** Writes the body of a download. */
+    interface BodyWriter {
+        void write(OutputStream out) throws IOException;
+    }
+
+    private record Download(long declaredLength, BodyWriter body,
+            java.util.concurrent.atomic.AtomicLong served) {
+    }
 
     private FakeGraphServer(HttpServer server) {
         this.server = server;
@@ -90,6 +100,21 @@ final class FakeGraphServer implements AutoCloseable {
     /** Answers every request to {@code path} with {@code responder}. */
     void respond(String path, Responder responder) {
         responders.put(path, responder);
+    }
+
+    /**
+     * Answers every request to {@code path} with status 200 and a body that
+     * {@code body} writes. {@code declaredLength} is sent as
+     * {@code Content-Length}; negative sends none (a chunked body). The
+     * connection is ended when {@code body} returns or the client stops
+     * reading, whether or not the declared length was written. Returns the
+     * count of body bytes the client's connection has taken.
+     */
+    java.util.concurrent.atomic.AtomicLong download(String path, long declaredLength,
+            BodyWriter body) {
+        java.util.concurrent.atomic.AtomicLong served = new java.util.concurrent.atomic.AtomicLong();
+        downloads.put(path, new Download(declaredLength, body, served));
+        return served;
     }
 
     /** A JSON stub with a status and headers. */
@@ -231,6 +256,11 @@ final class FakeGraphServer implements AutoCloseable {
             last.set(body);
         }
 
+        Download download = downloads.get(path);
+        if (download != null) {
+            serve(exchange, download);
+            return;
+        }
         Stub stub = resolve(recorded);
         stub.headers().forEach((name, value) -> exchange.getResponseHeaders().add(name, value));
         exchange.sendResponseHeaders(stub.status(), stub.body().length == 0 ? -1 : stub.body().length);
@@ -238,6 +268,32 @@ final class FakeGraphServer implements AutoCloseable {
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write(stub.body());
             }
+        }
+    }
+
+    private static void serve(com.sun.net.httpserver.HttpExchange exchange, Download download)
+            throws IOException {
+        exchange.getResponseHeaders().add("content-type", "application/octet-stream");
+        exchange.sendResponseHeaders(200, Math.max(0, download.declaredLength()));
+        OutputStream out = exchange.getResponseBody();
+        try {
+            out.flush();
+            download.body().write(new OutputStream() {
+                @Override
+                public void write(int value) throws IOException {
+                    out.write(value);
+                    download.served().incrementAndGet();
+                }
+
+                @Override
+                public void write(byte[] buffer, int offset, int length) throws IOException {
+                    out.write(buffer, offset, length);
+                    out.flush();
+                    download.served().addAndGet(length);
+                }
+            });
+        } catch (IOException e) {
+            // The client stopped reading.
         }
     }
 

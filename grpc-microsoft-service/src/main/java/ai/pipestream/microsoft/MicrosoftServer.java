@@ -14,7 +14,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Standalone Microsoft Graph gRPC proxy. Client-credentials token is
- * refreshed in memory; handlers run on virtual threads.
+ * refreshed in memory; handlers run on virtual threads. Every connection sends
+ * through one HTTP client, which is shut down when the process stops.
  */
 public final class MicrosoftServer {
 
@@ -28,6 +29,13 @@ public final class MicrosoftServer {
      * {@link MicrosoftGrpcService#DEFAULT_DOWNLOAD_CHUNK_BYTES}.
      */
     public static final String ENV_DOWNLOAD_CHUNK_BYTES = "MICROSOFT_DOWNLOAD_CHUNK_BYTES";
+    /**
+     * Environment variable for the largest {@code DownloadContent} chunk the server
+     * sends; a request's larger {@code chunk_bytes} is lowered to it. Default
+     * {@link MicrosoftGrpcService#DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES}. The server does
+     * not start when {@link #ENV_DOWNLOAD_CHUNK_BYTES} is above it.
+     */
+    public static final String ENV_DOWNLOAD_MAX_CHUNK_BYTES = "MICROSOFT_DOWNLOAD_MAX_CHUNK_BYTES";
     /** Default gRPC listen port when {@link #ENV_GRPC_PORT} is unset. */
     public static final int DEFAULT_GRPC_PORT = 9096;
 
@@ -44,7 +52,8 @@ public final class MicrosoftServer {
      */
     public static void main(String[] args) throws Exception {
         MicrosoftConnectorConfig config = MicrosoftConnectorConfig.fromEnvironment();
-        GraphAuth auth = new GraphAuth(config.authConfig());
+        java.net.http.HttpClient http = MicrosoftSessions.newHttpClient();
+        GraphAuth auth = new GraphAuth(config.authConfig(), http);
         AtomicReference<GraphAuth.Token> token = new AtomicReference<>(auth.clientCredentials());
         GraphClient client = new GraphClient(config.graphBaseUrl(), () -> {
             GraphAuth.Token current = token.get();
@@ -57,7 +66,7 @@ public final class MicrosoftServer {
                 }
             }
             return current.accessToken();
-        }, ai.pipestream.microsoft.v1.AuthMode.AUTH_MODE_APPLICATION);
+        }, ai.pipestream.microsoft.v1.AuthMode.AUTH_MODE_APPLICATION, http::send);
         MicrosoftChangeSink downstream = null;
         java.util.List<AutoCloseable> closables = new java.util.ArrayList<>();
         java.util.List<MicrosoftChangeSink> sinks = new java.util.ArrayList<>();
@@ -105,7 +114,9 @@ public final class MicrosoftServer {
                 parseLong(System.getenv(ENV_ATTACHMENT_MAX_BYTES),
                         MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES),
                 downstream, connections, parseInt(System.getenv(ENV_DOWNLOAD_CHUNK_BYTES),
-                        MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES));
+                        MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES),
+                parseInt(System.getenv(ENV_DOWNLOAD_MAX_CHUNK_BYTES),
+                        MicrosoftGrpcService.DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES), http);
         NotificationBus bus = new NotificationBus();
         String clientState = java.util.Objects.toString(
                 System.getenv(NotificationReceiver.ENV_CLIENT_STATE), "");
@@ -137,6 +148,7 @@ public final class MicrosoftServer {
             renewer.checkEvery(SubscriptionRenewer.CHECK_INTERVAL);
             closables.add(renewer);
         }
+        closables.add(service);
         Server server = startNetty(parseInt(System.getenv(ENV_GRPC_PORT), DEFAULT_GRPC_PORT),
                 service, changes);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
