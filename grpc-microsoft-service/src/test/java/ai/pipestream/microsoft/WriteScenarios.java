@@ -136,6 +136,9 @@ final class WriteScenarios {
     private static final long CALL_DEADLINE_SECONDS = 120;
     private static final long UPLOAD_DEADLINE_SECONDS = 600;
 
+    /** What the names of a run's folder, list and library start with. */
+    static final String NAME_PREFIX = "pipestream-live-write-";
+
     /**
      * {@code Mutate} batch wait both modes run with: long enough that the ops of
      * the mutate scenario always go out as one batch.
@@ -329,8 +332,8 @@ final class WriteScenarios {
         this.backend = backend;
         this.siteId = backend.siteId();
         this.driveId = backend.driveId();
-        this.folderName = "pipestream-live-write-" + backend.suffix();
-        this.listName = "pipestream-live-write-" + backend.suffix();
+        this.folderName = NAME_PREFIX + backend.suffix();
+        this.listName = NAME_PREFIX + backend.suffix();
     }
 
     /**
