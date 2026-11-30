@@ -657,6 +657,16 @@ class MicrosoftRpcSurfaceTest {
     }
 
     @Test
+    void aChunkOfTheDefaultMaximumFitsTheDefaultGrpcMessageLimit() {
+        DownloadContentResponse largest = DownloadContentResponse.newBuilder()
+                .setChunk(com.google.protobuf.ByteString.copyFrom(
+                        new byte[MicrosoftGrpcService.DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES]))
+                .build();
+
+        assertThat(largest.getSerializedSize()).isEqualTo(4 * 1024 * 1024);
+    }
+
+    @Test
     void aDefaultChunkAboveTheMaximumIsRefusedAtConstruction() {
         MicrosoftConnectorConfig config = MicrosoftConnectorConfig.builder()
                 .tenantId("tenant-1").clientId("client-1").clientSecret("env-secret")

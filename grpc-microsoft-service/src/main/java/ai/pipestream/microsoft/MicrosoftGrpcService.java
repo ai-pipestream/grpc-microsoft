@@ -178,12 +178,20 @@ public final class MicrosoftGrpcService
      */
     public static final int DEFAULT_DOWNLOAD_CHUNK_BYTES = 1024 * 1024;
 
+    /** The largest message a gRPC client accepts unless its channel is configured otherwise. */
+    private static final int GRPC_DEFAULT_MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
+
     /**
-     * Server default for the largest {@code DownloadContent} chunk: 4 MiB. A
-     * request's larger {@code chunk_bytes} is lowered to the maximum. Override per
-     * process with {@link MicrosoftServer#ENV_DOWNLOAD_MAX_CHUNK_BYTES}.
+     * Server default for the largest {@code DownloadContent} chunk: the most bytes
+     * whose message fits in the 4 MiB a gRPC client accepts by default. A request's
+     * larger {@code chunk_bytes} is lowered to the maximum. Override per process
+     * with {@link MicrosoftServer#ENV_DOWNLOAD_MAX_CHUNK_BYTES}.
      */
-    public static final int DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES = 4 * 1024 * 1024;
+    public static final int DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES = GRPC_DEFAULT_MAX_MESSAGE_BYTES
+            - com.google.protobuf.CodedOutputStream.computeTagSize(
+                    DownloadContentResponse.CHUNK_FIELD_NUMBER)
+            - com.google.protobuf.CodedOutputStream.computeUInt32SizeNoTag(
+                    GRPC_DEFAULT_MAX_MESSAGE_BYTES);
 
     /** Time between progress checks of {@code CopyDriveItem} when the request names none. */
     public static final Duration DEFAULT_COPY_POLL_INTERVAL = Duration.ofSeconds(1);
