@@ -168,7 +168,10 @@ public final class MicrosoftGrpcService
     }
 
 
-    /** Default inline byte cap: 0, meaning no cap. Set a positive value to enforce one. */
+    /**
+     * Default inline byte cap: 0, meaning none but what one reply can hold. Set a
+     * positive value to enforce one.
+     */
     public static final long DEFAULT_ATTACHMENT_MAX_BYTES = 0L;
 
     /**
@@ -1812,6 +1815,13 @@ public final class MicrosoftGrpcService
         return attachmentMaxBytes > 0 ? Math.min(requested, attachmentMaxBytes) : requested;
     }
 
+    /**
+     * Inlines the item's binary. Fails with FAILED_PRECONDITION when it is
+     * above the inline limit, which is the tighter of {@code max} (0 = none)
+     * and what one reply can hold: on the item's listed size, then on the
+     * download's declared length before a body byte is read, then on the
+     * bytes read.
+     */
     private DriveItem withContent(MicrosoftSessions.Session session, DriveItem item, long max)
             throws IOException, InterruptedException {
         if (item.getFolder() || item.hasPackage()) {
@@ -1819,20 +1829,28 @@ public final class MicrosoftGrpcService
                     .withDescription("item " + item.getId() + " is a folder; no binary")
                     .asRuntimeException();
         }
-        if (max > 0 && item.getSize() > max) {
+        long room = DriveItemExpander.inlineRoom(
+                DownloadItemResponse.newBuilder().setItem(item).build().getSerializedSize(), 1);
+        long limit = DriveItemExpander.inlineLimit(max, room);
+        String bound = limit < room ? "the " + limit + " byte inline limit"
+                : "the " + limit + " bytes one reply can hold";
+        if (item.getSize() > limit) {
             throw Status.FAILED_PRECONDITION
                     .withDescription("item " + item.getId() + " is " + item.getSize()
-                            + " bytes, above the " + max + " byte inline limit; use DownloadContent")
+                            + " bytes, above " + bound + "; use DownloadContent")
                     .asRuntimeException();
         }
-        byte[] bytes = DriveItemExpander.inline(session.files(), item.getDriveId(), item.getId(), max);
-        if (bytes == null) {
+        DriveItemExpander.Inlined inlined = DriveItemExpander.inline(session.files(),
+                item.getDriveId(), item.getId(), limit);
+        if (inlined.content() == null) {
+            String size = inlined.declaredLength() > limit
+                    ? "downloads as " + inlined.declaredLength() + " bytes, above " + bound
+                    : "downloaded to more than " + bound;
             throw Status.FAILED_PRECONDITION
-                    .withDescription("item " + item.getId() + " downloaded to more than " + max
-                            + " bytes, above the inline limit; use DownloadContent")
+                    .withDescription("item " + item.getId() + " " + size + "; use DownloadContent")
                     .asRuntimeException();
         }
-        return item.toBuilder().setContent(ByteString.copyFrom(bytes))
+        return item.toBuilder().setContent(inlined.content())
                 .setContentState(ai.pipestream.microsoft.v1.ContentState.CONTENT_STATE_INLINED)
                 .build();
     }
