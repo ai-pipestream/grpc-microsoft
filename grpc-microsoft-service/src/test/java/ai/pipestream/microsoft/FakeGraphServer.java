@@ -57,13 +57,24 @@ final class FakeGraphServer implements AutoCloseable {
     private record Download(long declaredLength, BodyWriter body,
             java.util.concurrent.atomic.AtomicLong served) {
     }
+    private volatile Responder interceptor = request -> null;
 
     private FakeGraphServer(HttpServer server) {
         this.server = server;
     }
 
     static FakeGraphServer start() throws IOException {
+        return start(null);
+    }
+
+    /** A fake that answers each request on a thread of its own, so several can be in flight. */
+    static FakeGraphServer startConcurrent() throws IOException {
+        return start(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
+    }
+
+    private static FakeGraphServer start(java.util.concurrent.Executor executor) throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(executor);
         FakeGraphServer fake = new FakeGraphServer(server);
         server.createContext("/", exchange -> {
             try {
@@ -115,6 +126,11 @@ final class FakeGraphServer implements AutoCloseable {
         java.util.concurrent.atomic.AtomicLong served = new java.util.concurrent.atomic.AtomicLong();
         downloads.put(path, new Download(declaredLength, body, served));
         return served;
+    }
+
+    /** Shows every request to {@code interceptor} first; the stubs answer when it returns null. */
+    void intercept(Responder interceptor) {
+        this.interceptor = interceptor;
     }
 
     /** A JSON stub with a status and headers. */
@@ -256,12 +272,15 @@ final class FakeGraphServer implements AutoCloseable {
             last.set(body);
         }
 
-        Download download = downloads.get(path);
-        if (download != null) {
-            serve(exchange, download);
-            return;
+        Stub stub = interceptor.respond(recorded);
+        if (stub == null) {
+            Download download = downloads.get(path);
+            if (download != null) {
+                serve(exchange, download);
+                return;
+            }
+            stub = resolve(recorded);
         }
-        Stub stub = resolve(recorded);
         stub.headers().forEach((name, value) -> exchange.getResponseHeaders().add(name, value));
         exchange.sendResponseHeaders(stub.status(), stub.body().length == 0 ? -1 : stub.body().length);
         if (stub.body().length > 0) {

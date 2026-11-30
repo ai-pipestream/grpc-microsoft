@@ -2,6 +2,7 @@ package ai.pipestream.microsoft.admin;
 
 import ai.pipestream.microsoft.GraphAuth;
 import ai.pipestream.microsoft.GraphClient;
+import ai.pipestream.microsoft.MicrosoftLimits;
 import ai.pipestream.microsoft.MicrosoftServer;
 import ai.pipestream.microsoft.v1.AuthMode;
 import io.grpc.Server;
@@ -28,8 +29,9 @@ public final class MicrosoftAdminServer {
      */
     public static void main(String[] args) throws Exception {
         MicrosoftAdminConfig config = MicrosoftAdminConfig.fromEnvironment();
+        MicrosoftLimits limits = MicrosoftLimits.fromEnvironment(System.getenv());
         GraphAuth auth = new GraphAuth(config.authConfig());
-        GraphClient graph = graph(config, auth);
+        GraphClient graph = graph(config, auth, limits);
         Server server = MicrosoftServer.startNetty(new MicrosoftAdminGrpcService(graph),
                 port(System.getenv(ENV_GRPC_PORT)));
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -59,12 +61,27 @@ public final class MicrosoftAdminServer {
      * @return the service, signed in on first use
      */
     public static MicrosoftAdminGrpcService service(MicrosoftAdminConfig config) {
-        return new MicrosoftAdminGrpcService(graph(config, new GraphAuth(config.authConfig())));
+        return service(config, MicrosoftLimits.DEFAULTS);
     }
 
-    private static GraphClient graph(MicrosoftAdminConfig config, GraphAuth auth) {
+    /**
+     * The service for a config, with a request budget. The Entra helper and Graph
+     * client it makes stay open for the life of the process.
+     *
+     * @param config the admin identity and endpoints
+     * @param limits the request budget of the service's Graph client
+     * @return the service, signed in on first use
+     */
+    public static MicrosoftAdminGrpcService service(MicrosoftAdminConfig config,
+            MicrosoftLimits limits) {
+        return new MicrosoftAdminGrpcService(
+                graph(config, new GraphAuth(config.authConfig()), limits));
+    }
+
+    private static GraphClient graph(MicrosoftAdminConfig config, GraphAuth auth,
+            MicrosoftLimits limits) {
         return new GraphClient(config.graphBaseUrl(),
-                auth.tokens(GraphAuth.GRAPH_SCOPE), AuthMode.AUTH_MODE_APPLICATION);
+                auth.tokens(GraphAuth.GRAPH_SCOPE), AuthMode.AUTH_MODE_APPLICATION, limits);
     }
 
     private static int port(String value) {
