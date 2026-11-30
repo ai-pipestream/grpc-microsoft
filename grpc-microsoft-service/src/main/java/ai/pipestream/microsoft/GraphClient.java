@@ -772,7 +772,10 @@ public final class GraphClient {
                 .header("authorization", "Bearer " + bearer.get());
     }
 
-    /** Sends with Graph's throttling contract: 429/503 retried after Retry-After. */
+    /**
+     * Sends with Graph's throttling contract: 429/503 retried after Retry-After. The
+     * body of a response that is retried is closed first.
+     */
     private <T> HttpResponse<T> send(HttpRequest req, HttpResponse.BodyHandler<T> handler)
             throws IOException, InterruptedException {
         HttpResponse<T> response = http.send(req, handler);
@@ -780,6 +783,9 @@ public final class GraphClient {
         while ((response.statusCode() == 429 || response.statusCode() == 503)
                 && retries < MAX_THROTTLE_RETRIES) {
             long waitSeconds = retryAfter(response.headers());
+            if (response.body() instanceof java.io.Closeable streamed) {
+                streamed.close();
+            }
             Thread.sleep(Duration.ofSeconds(Math.min(waitSeconds < 0 ? 2L : waitSeconds, 60)));
             response = http.send(req, handler);
             retries++;
