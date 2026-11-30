@@ -150,7 +150,7 @@ import java.util.function.Consumer;
  * claims before the server's token is sent to it.
  */
 public final class MicrosoftGrpcService
-        implements MicrosoftServiceGrpc.AsyncService, io.grpc.BindableService {
+        implements MicrosoftServiceGrpc.AsyncService, io.grpc.BindableService, AutoCloseable {
 
     /**
      * The service definition, with every server-streaming rpc behind
@@ -278,6 +278,31 @@ public final class MicrosoftGrpcService
             long attachmentMaxBytes, MicrosoftChangeSink downstream,
             ConnectionServiceGrpc.ConnectionServiceBlockingStub connections, int downloadChunkBytes,
             int downloadMaxChunkBytes) {
+        this(config, files, attachmentMaxBytes, downstream, connections, downloadChunkBytes,
+                downloadMaxChunkBytes, null);
+    }
+
+    /**
+     * Creates a service whose catalog and inline connections send through a given
+     * HTTP client.
+     *
+     * @param config default (environment) connector config
+     * @param files the default connection's authorized files API
+     * @param attachmentMaxBytes server-wide inline byte limit; 0 = no limit
+     * @param downstream optional extra sink for {@code Sync}; {@code null} for none
+     * @param connections {@code ConnectionService} stub for {@code connection_id}
+     *        lookups; {@code null} when no catalog is configured
+     * @param downloadChunkBytes default chunk size for {@code DownloadContent};
+     *        must be positive and at most {@code downloadMaxChunkBytes}
+     * @param downloadMaxChunkBytes largest chunk {@code DownloadContent} sends; a
+     *        request's larger {@code chunk_bytes} is lowered to it; must be positive
+     * @param http the HTTP client of catalog and inline connections, which
+     *        {@link #close()} shuts down; {@code null} makes one on first use
+     */
+    MicrosoftGrpcService(MicrosoftConnectorConfig config, GraphFiles files,
+            long attachmentMaxBytes, MicrosoftChangeSink downstream,
+            ConnectionServiceGrpc.ConnectionServiceBlockingStub connections, int downloadChunkBytes,
+            int downloadMaxChunkBytes, java.net.http.HttpClient http) {
         Objects.requireNonNull(config, "config");
         Objects.requireNonNull(files, "files");
         if (attachmentMaxBytes < 0) {
@@ -293,13 +318,19 @@ public final class MicrosoftGrpcService
             throw new IllegalArgumentException("downloadChunkBytes " + downloadChunkBytes
                     + " is above downloadMaxChunkBytes " + downloadMaxChunkBytes);
         }
-        this.sessions = new MicrosoftSessions(config, files, connections);
+        this.sessions = new MicrosoftSessions(config, files, connections, http);
         this.mapper = new MicrosoftMapper();
         this.attachmentMaxBytes = attachmentMaxBytes;
         this.downstream = downstream;
         this.downloadChunkBytes = downloadChunkBytes;
         this.downloadMaxChunkBytes = downloadMaxChunkBytes;
         this.plans = new WritePlans(mapper, () -> sharePoint);
+    }
+
+    /** Shuts down the HTTP client of the catalog and inline connections. */
+    @Override
+    public void close() {
+        sessions.close();
     }
 
     /**
