@@ -61,6 +61,9 @@ class MicrosoftLiveChangeIT {
     /** Minutes the run waits for Graph to ask for a reauthorization; unset = two. */
     static final String ENV_LIFECYCLE_WAIT_MINUTES = "MICROSOFT_LIVE_LIFECYCLE_WAIT_MINUTES";
 
+    /** Site role the test app holds for this run, as the {@code ci} workflow spells it; unset = full control. */
+    static final String ENV_SITE_GRANT = "MICROSOFT_LIVE_SITE_GRANT";
+
     private static final String TAG = "[MicrosoftLiveChangeIT] ";
 
     private record Row(String rpc, String label, String outcome, String detail) {
@@ -75,6 +78,10 @@ class MicrosoftLiveChangeIT {
         return value != null && !value.isBlank();
     }
 
+    private static ChangeScenarios.SiteGrant siteGrant() {
+        return ChangeScenarios.SiteGrant.of(System.getenv(ENV_SITE_GRANT));
+    }
+
     @Test
     void everyChangeRpcAgainstTheLiveTenant() throws Exception {
         assumeTrue(notBlank(System.getenv(MicrosoftConnectorConfig.ENV_TENANT_ID))
@@ -85,8 +92,10 @@ class MicrosoftLiveChangeIT {
         assumeTrue("1".equals(System.getenv(ENV_LIVE_CHANGES)), ENV_LIVE_CHANGES + " is not 1");
         assumeTrue(notBlank(System.getenv(ENV_PUBLIC_URL)), ENV_PUBLIC_URL + " is not set");
         Path out = Path.of(System.getProperty("liveChanges.report", "build/live-changes.md"));
-        List<String> failures = run(MicrosoftConnectorConfig.fromEnvironment(), out,
-                ChangeRecordings.dir());
+        // A run with a lowered grant leaves steps out, so it does not replace the replay data.
+        Path recordings = siteGrant() == ChangeScenarios.SiteGrant.FULL_CONTROL
+                ? ChangeRecordings.dir() : Files.createTempDirectory("change-recordings");
+        List<String> failures = run(MicrosoftConnectorConfig.fromEnvironment(), out, recordings);
         assertThat(failures).as("change rpcs that failed against the tenant (see %s)", out).isEmpty();
     }
 
@@ -195,6 +204,7 @@ class MicrosoftLiveChangeIT {
                     ai.pipestream.microsoft.v1.MicrosoftServiceGrpc.newBlockingStub(channel), client, backend, receiverBus,
                     serviceBus, live, renewer, () -> ChangeScenarios.renewer(
                             changes::subscriptions, new NotificationBus(), backend));
+            scenarios.siteGrant(siteGrant());
             String wait = System.getenv(ENV_LIFECYCLE_WAIT_MINUTES);
             if (notBlank(wait)) {
                 scenarios.lifecycleWait(Duration.ofMinutes(Long.parseLong(wait.trim())));
@@ -310,7 +320,8 @@ class MicrosoftLiveChangeIT {
     private String report(Instant started) {
         StringBuilder md = new StringBuilder("# Microsoft Graph live change run\n\n");
         md.append("- Run: ").append(started).append(" (")
-                .append(Duration.between(started, Instant.now()).toSeconds()).append(" s)\n\n");
+                .append(Duration.between(started, Instant.now()).toSeconds()).append(" s)\n");
+        md.append("- Site grant: ").append(siteGrant()).append("\n\n");
         md.append("| step | outcome | detail |\n|---|---|---|\n");
         for (Row row : rows) {
             md.append("| ").append(row.label().replace("|", "\\|")).append(" | ")

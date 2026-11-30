@@ -60,7 +60,7 @@ on:
         options: [write, changes]
         default: write
       run_live_changes:
-        description: Run the live change-notification test through a temporary tunnel (one file and its subscriptions, all removed)
+        description: Run the live change-notification test through a temporary tunnel (one file and its subscriptions, all removed). With run_live_admin and live_admin_set_role it leaves out the writes a lower site grant refuses
         type: boolean
         default: false
       live_changes_lifecycle_wait_minutes:
@@ -697,6 +697,7 @@ jobs:
           MICROSOFT_DRIVE_IDS: ${{ secrets.MICROSOFT_DRIVE_IDS }}
           MICROSOFT_LIVE_CHANGES: "1"
           MICROSOFT_LIVE_LIFECYCLE_WAIT_MINUTES: ${{ inputs.live_changes_lifecycle_wait_minutes }}
+          MICROSOFT_LIVE_SITE_GRANT: ${{ inputs.run_live_admin && inputs.live_admin_set_role || '' }}
           MICROSOFT_NOTIFICATION_PORT: "8089"
         run: |
           export MICROSOFT_NOTIFICATION_PUBLIC_URL="$(cat "$RUNNER_TEMP/tunnel.url")"
