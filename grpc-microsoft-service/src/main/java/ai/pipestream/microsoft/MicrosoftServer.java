@@ -36,6 +36,14 @@ public final class MicrosoftServer {
      * not start when {@link #ENV_DOWNLOAD_CHUNK_BYTES} is above it.
      */
     public static final String ENV_DOWNLOAD_MAX_CHUNK_BYTES = "MICROSOFT_DOWNLOAD_MAX_CHUNK_BYTES";
+    /**
+     * Environment variable for the most bytes one {@code UploadItem} call that
+     * declares no {@code size} may spool to the server's temporary directory:
+     * a whole number of bytes, 0 = no limit. Default
+     * {@link MicrosoftGrpcService#DEFAULT_UPLOAD_MAX_SPOOL_BYTES}. The server does
+     * not start when the value is not such a number.
+     */
+    public static final String ENV_UPLOAD_MAX_SPOOL_BYTES = "MICROSOFT_UPLOAD_MAX_SPOOL_BYTES";
     /** Default gRPC listen port when {@link #ENV_GRPC_PORT} is unset. */
     public static final int DEFAULT_GRPC_PORT = 9096;
 
@@ -51,6 +59,7 @@ public final class MicrosoftServer {
      * @throws Exception if the server cannot start or is interrupted
      */
     public static void main(String[] args) throws Exception {
+        long uploadMaxSpoolBytes = uploadMaxSpoolBytes(System.getenv(ENV_UPLOAD_MAX_SPOOL_BYTES));
         MicrosoftConnectorConfig config = MicrosoftConnectorConfig.fromEnvironment();
         java.net.http.HttpClient http = MicrosoftSessions.newHttpClient();
         GraphAuth auth = new GraphAuth(config.authConfig(), http);
@@ -117,6 +126,7 @@ public final class MicrosoftServer {
                         MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES),
                 parseInt(System.getenv(ENV_DOWNLOAD_MAX_CHUNK_BYTES),
                         MicrosoftGrpcService.DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES), http);
+        service.uploadMaxSpoolBytes(uploadMaxSpoolBytes);
         NotificationBus bus = new NotificationBus();
         String clientState = java.util.Objects.toString(
                 System.getenv(NotificationReceiver.ENV_CLIENT_STATE), "");
@@ -207,6 +217,33 @@ public final class MicrosoftServer {
                 .build().start();
         health.setStatus("", HealthCheckResponse.ServingStatus.SERVING);
         return server;
+    }
+
+    /**
+     * The value of {@link #ENV_UPLOAD_MAX_SPOOL_BYTES}.
+     *
+     * @param value the variable's value; {@code null} or blank when unset
+     * @return the limit in bytes;
+     *         {@link MicrosoftGrpcService#DEFAULT_UPLOAD_MAX_SPOOL_BYTES} when unset
+     * @throws IllegalArgumentException naming the variable when the value is
+     *         not a whole number of bytes or is negative
+     */
+    static long uploadMaxSpoolBytes(String value) {
+        if (value == null || value.isBlank()) {
+            return MicrosoftGrpcService.DEFAULT_UPLOAD_MAX_SPOOL_BYTES;
+        }
+        long bytes;
+        try {
+            bytes = Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(ENV_UPLOAD_MAX_SPOOL_BYTES + " must be a whole number"
+                    + " of bytes (0 = no limit), not \"" + value + "\"", e);
+        }
+        if (bytes < 0) {
+            throw new IllegalArgumentException(ENV_UPLOAD_MAX_SPOOL_BYTES
+                    + " must not be negative, but is " + bytes);
+        }
+        return bytes;
     }
 
     private static int parseInt(String value, int fallback) {

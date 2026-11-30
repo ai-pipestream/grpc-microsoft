@@ -30,6 +30,11 @@ import java.util.Map;
 /** Receives the frames of one {@code UploadItem} call and stores the file through Graph. */
 final class UploadHandler implements StreamObserver<UploadItemRequest> {
 
+    private static final System.Logger LOG = System.getLogger(UploadHandler.class.getName());
+
+    /** What the operating system says when a write finds its volume full. */
+    private static final String NO_SPACE_LEFT = "No space left on device";
+
     private static final byte[] PROCESS_KEY = new byte[32];
 
     static {
@@ -40,6 +45,8 @@ final class UploadHandler implements StreamObserver<UploadItemRequest> {
     private final MicrosoftMapper mapper;
     private final WritePlans plans;
     private final StreamObserver<UploadItemResponse> responses;
+    private final UploadSpool spools;
+    private final long maxSpoolBytes;
 
     private MicrosoftSessions.Session session;
     private UploadItemHeader header;
@@ -57,12 +64,25 @@ final class UploadHandler implements StreamObserver<UploadItemRequest> {
     private Path spool;
     private OutputStream spoolOut;
 
+    /**
+     * Creates the handler of one call.
+     *
+     * @param sessions resolves the header's connection
+     * @param mapper maps the stored item
+     * @param plans sets the header's column values
+     * @param responses where progress, the stored item or the error goes
+     * @param spools where content of undeclared size is kept until the end frame
+     * @param maxSpoolBytes the most bytes of undeclared size this upload may
+     *        spool; 0 = no limit
+     */
     UploadHandler(MicrosoftSessions sessions, MicrosoftMapper mapper, WritePlans plans,
-            StreamObserver<UploadItemResponse> responses) {
+            StreamObserver<UploadItemResponse> responses, UploadSpool spools, long maxSpoolBytes) {
         this.sessions = sessions;
         this.mapper = mapper;
         this.plans = plans;
         this.responses = responses;
+        this.spools = spools;
+        this.maxSpoolBytes = maxSpoolBytes;
     }
 
     @Override
@@ -119,8 +139,12 @@ final class UploadHandler implements StreamObserver<UploadItemRequest> {
         if (!first.getResumeToken().isEmpty()) {
             resume();
         } else if (!first.hasSize()) {
-            spool = Files.createTempFile("upload-", ".part");
-            spoolOut = Files.newOutputStream(spool);
+            try {
+                spool = spools.create();
+                spoolOut = spools.open(spool);
+            } catch (IOException e) {
+                throw spoolFailure(e, 1);
+            }
         } else if (first.getSize() <= GraphFiles.SIMPLE_UPLOAD_LIMIT) {
             small = new byte[(int) first.getSize()];
         } else {
@@ -163,6 +187,13 @@ final class UploadHandler implements StreamObserver<UploadItemRequest> {
             throw new IllegalArgumentException("the content is longer than the declared size of "
                     + header.getSize() + " bytes");
         }
+        if (spool != null && maxSpoolBytes > 0 && received + chunk.size() > maxSpoolBytes) {
+            throw Status.RESOURCE_EXHAUSTED
+                    .withDescription("the upload declares no size and is longer than the "
+                            + maxSpoolBytes + " bytes " + MicrosoftServer.ENV_UPLOAD_MAX_SPOOL_BYTES
+                            + " lets the server keep of such an upload; declare size in the header")
+                    .asRuntimeException();
+        }
         for (java.nio.ByteBuffer part : chunk.asReadOnlyByteBufferList()) {
             digest.update(part.duplicate());
         }
@@ -173,9 +204,38 @@ final class UploadHandler implements StreamObserver<UploadItemRequest> {
                 part = part.substring(upload.write(part));
             }
         } else {
-            chunk.writeTo(spoolOut);
+            try {
+                chunk.writeTo(spoolOut);
+            } catch (IOException e) {
+                throw spoolFailure(e, chunk.size());
+            }
         }
         received += chunk.size();
+    }
+
+    /**
+     * The error for a spool file that could not be created or could not take
+     * {@code needed} more bytes: RESOURCE_EXHAUSTED when the operating system
+     * reported its volume full or the volume has less room than that,
+     * otherwise {@code failure} itself.
+     */
+    private Exception spoolFailure(IOException failure, long needed) {
+        boolean full = String.valueOf(failure.getMessage()).contains(NO_SPACE_LEFT);
+        if (!full && spool != null) {
+            try {
+                full = spools.usableBytes(spool) < needed;
+            } catch (IOException e) {
+                failure.addSuppressed(e);
+            }
+        }
+        if (!full) {
+            return failure;
+        }
+        return Status.RESOURCE_EXHAUSTED
+                .withDescription("the server's spool volume has no space left for this upload ("
+                        + failure.getMessage() + "); declare size in the header, which needs no spool")
+                .withCause(failure)
+                .asRuntimeException();
     }
 
     private void finish(UploadItemEnd end) throws Exception {
@@ -274,16 +334,24 @@ final class UploadHandler implements StreamObserver<UploadItemRequest> {
                 .build());
     }
 
+    /** Closes and deletes the spool file, if there is one; the file is deleted even when closing fails. */
     private void discardSpool() {
-        try {
-            if (spoolOut != null) {
+        if (spoolOut != null) {
+            try {
                 spoolOut.close();
+            } catch (IOException e) {
+                LOG.log(System.Logger.Level.DEBUG, "closing the upload spool {0} failed: {1}",
+                        spool, e.toString());
             }
-            if (spool != null) {
+        }
+        if (spool != null) {
+            try {
                 Files.deleteIfExists(spool);
+            } catch (IOException e) {
+                LOG.log(System.Logger.Level.WARNING,
+                        "the upload spool {0} was not deleted and stays on disk: {1}", spool,
+                        e.toString());
             }
-        } catch (IOException ignored) {
-            // the temporary file is left for the operating system to remove
         }
         spool = null;
         spoolOut = null;
