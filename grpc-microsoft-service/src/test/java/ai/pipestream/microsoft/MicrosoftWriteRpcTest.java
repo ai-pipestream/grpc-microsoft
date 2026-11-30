@@ -107,7 +107,10 @@ class MicrosoftWriteRpcTest {
                 .tenantId("tenant-1").clientId("client-1").clientSecret("env-secret")
                 .graphBaseUrl(fake.baseUrl()).authority(fake.baseUrl())
                 .build();
-        GraphFiles files = new GraphFiles(new GraphClient(fake.baseUrl(), () -> "token"));
+        // One second of waiting on throttling, so a test of a throttled answer is short.
+        GraphFiles files = new GraphFiles(new GraphClient(fake.baseUrl(), () -> "token",
+                ai.pipestream.microsoft.v1.AuthMode.AUTH_MODE_UNSPECIFIED,
+                MicrosoftLimits.DEFAULTS.withMaxThrottleWait(java.time.Duration.ofSeconds(1))));
         String name = InProcessServerBuilder.generateName();
         MicrosoftGrpcService service = new MicrosoftGrpcService(config, files, 0);
         service.sharePointTokens((session, resource) -> () -> "sharepoint-token");
@@ -438,10 +441,10 @@ class MicrosoftWriteRpcTest {
                 .isEqualTo(Status.Code.ABORTED);
         assertThat(fake.only("/drives/d1/items/stale").ifMatch()).isEqualTo("\"old\"");
 
-        for (int i = 0; i < 3; i++) {
-            fake.stubOnce("/drives/d1/items/busy",
-                    FakeGraphServer.error(429, "tooManyRequests", Map.of("Retry-After", "0")));
-        }
+        // Sent again after the second the first answer asks for; that was all the waiting
+        // this client does, so the second answer goes to the caller.
+        fake.stubOnce("/drives/d1/items/busy",
+                FakeGraphServer.error(429, "tooManyRequests", Map.of("Retry-After", "1")));
         fake.stub("/drives/d1/items/busy",
                 FakeGraphServer.error(429, "tooManyRequests", Map.of("Retry-After", "7")));
         StatusRuntimeException throttled = catchThrowableOfType(StatusRuntimeException.class,
@@ -449,6 +452,7 @@ class MicrosoftWriteRpcTest {
                         .setItem(item("busy")).build()));
         assertThat(throttled.getStatus().getCode()).isEqualTo(Status.Code.RESOURCE_EXHAUSTED);
         assertThat(retryDelaySeconds(throttled)).isEqualTo(7);
+        assertThat(fake.requestsTo("/drives/d1/items/busy")).hasSize(2);
 
         fake.stub("/drives/d1/items/down",
                 FakeGraphServer.error(503, "serviceNotAvailable", Map.of("Retry-After", "0")));
@@ -457,6 +461,7 @@ class MicrosoftWriteRpcTest {
                         .setItem(item("down")).build()));
         assertThat(unavailable.getStatus().getCode()).isEqualTo(Status.Code.UNAVAILABLE);
         assertThat(retryDelaySeconds(unavailable)).isZero();
+        assertThat(fake.requestsTo("/drives/d1/items/down")).hasSize(2);
     }
 
     private static long retryDelaySeconds(StatusRuntimeException e) {

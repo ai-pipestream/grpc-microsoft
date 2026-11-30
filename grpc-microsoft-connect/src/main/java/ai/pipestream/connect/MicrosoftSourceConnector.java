@@ -1,5 +1,6 @@
 package ai.pipestream.connect;
 
+import ai.pipestream.microsoft.MicrosoftLimits;
 import org.apache.kafka.common.config.ConfigDef;
 import org.apache.kafka.connect.connector.Task;
 
@@ -37,6 +38,11 @@ public final class MicrosoftSourceConnector extends ChangeSourceConnector {
      * national cloud whose Graph root {@link #GRAPH_BASE_URL} names.
      */
     public static final String AUTHORITY = "microsoft.authority";
+    /**
+     * Config key for the longest time one Graph request waits on 429 and 503
+     * answers before the poll fails, in seconds (direct mode); 0 = never wait.
+     */
+    public static final String MAX_THROTTLE_WAIT_SECONDS = "microsoft.max.throttle.wait.seconds";
 
     /** Creates a Microsoft Graph Kafka Connect source connector. */
     public MicrosoftSourceConnector() {
@@ -69,7 +75,13 @@ public final class MicrosoftSourceConnector extends ChangeSourceConnector {
                 .define(GRAPH_BASE_URL, ConfigDef.Type.STRING, "", ConfigDef.Importance.LOW,
                         "Graph base URL override")
                 .define(AUTHORITY, ConfigDef.Type.STRING, "", ConfigDef.Importance.LOW,
-                        "Entra authority host override (direct mode)");
+                        "Entra authority host override (direct mode)")
+                .define(MAX_THROTTLE_WAIT_SECONDS, ConfigDef.Type.LONG,
+                        MicrosoftLimits.DEFAULT_MAX_THROTTLE_WAIT_SECONDS, ConfigDef.Range.atLeast(0L),
+                        ConfigDef.Importance.LOW,
+                        "Longest time one Graph request waits on 429 and 503 answers before the "
+                                + "poll fails, in seconds (direct mode). 0 = never wait. In gRPC "
+                                + "mode the service's own setting applies");
     }
 
     @Override

@@ -13,7 +13,10 @@ import java.net.http.HttpClient;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.DateTimeException;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -21,6 +24,7 @@ import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Supplier;
 
@@ -38,6 +42,14 @@ import java.util.function.Supplier;
  * {@link MicrosoftLimits request budget}: every request takes one of
  * {@link MicrosoftLimits#maxInFlight()} slots, in arrival order, and frees it when the
  * response's status and headers have arrived, not while a streamed body is read.
+ *
+ * <p>A 429 or 503 answer pauses every request of the client and its siblings until the
+ * time its {@code Retry-After} names, as seconds or as an HTTP date, has passed; an answer
+ * that names no time ahead pauses them for 2 seconds, and for twice as long each time the
+ * same request is answered that way again. No pause is longer than
+ * {@link MicrosoftLimits#maxThrottleWait()}. The throttled request is sent again after the
+ * pause, with the access token the supplier gives at that time. A request that has waited
+ * on pauses for that long in total gets its next 429 or 503 answer back.
  */
 public final class GraphClient implements AutoCloseable {
 
@@ -85,7 +97,9 @@ public final class GraphClient implements AutoCloseable {
         }
 
         /**
-         * The {@code Retry-After} header of the failing response, in seconds.
+         * The {@code Retry-After} header of the failing response, in seconds; a
+         * header in HTTP-date form is given as the seconds from when the response
+         * was read until that date.
          *
          * @return the delay; -1 when absent
          */
@@ -154,7 +168,10 @@ public final class GraphClient implements AutoCloseable {
     }
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final int MAX_THROTTLE_RETRIES = 3;
+    /** Seconds a throttled answer that names no time ahead pauses the requests for, at first. */
+    private static final long FIRST_BACK_OFF_SECONDS = 2L;
+    /** The longest time a pause is computed for, in nanoseconds; keeps clock arithmetic in range. */
+    private static final long LONGEST_PAUSE_NANOS = Long.MAX_VALUE / 4;
 
     /** Most redirects {@link #openContent} follows before giving up. */
     private static final int MAX_REDIRECTS = 5;
@@ -178,10 +195,25 @@ public final class GraphClient implements AutoCloseable {
         private final AtomicInteger sending = new AtomicInteger();
         /** The open {@link Usage} measurements. */
         private final CopyOnWriteArrayList<Usage> measurements = new CopyOnWriteArrayList<>();
+        /** Measures the waits and does the waiting. */
+        private final GraphClock clock;
+        /** {@link MicrosoftLimits#maxThrottleWait()} in nanoseconds. */
+        private final long maxThrottleWaitNanos;
+        /** The {@link GraphClock#nanoTime()} before which no request is sent, set by a 429 or 503. */
+        private final AtomicLong pausedUntilNanos;
 
-        private Budget(MicrosoftLimits limits) {
+        private Budget(MicrosoftLimits limits, GraphClock clock) {
             this.limits = Objects.requireNonNull(limits, "limits");
+            this.clock = Objects.requireNonNull(clock, "clock");
             this.inFlight = new Semaphore(limits.maxInFlight(), true);
+            this.maxThrottleWaitNanos = nanos(limits.maxThrottleWait());
+            this.pausedUntilNanos = new AtomicLong(clock.nanoTime());
+        }
+
+        /** Keeps every request back until {@code untilNanos}, unless a later pause is in force. */
+        private void pauseUntil(long untilNanos) {
+            pausedUntilNanos.accumulateAndGet(untilNanos,
+                    (current, candidate) -> candidate - current > 0 ? candidate : current);
         }
 
         /** Counts one request that is about to be sent. */
@@ -241,8 +273,8 @@ public final class GraphClient implements AutoCloseable {
         }
 
         /**
-         * The time callers spent waiting for an in-flight slot or for the
-         * retry of a throttled request, summed over all callers.
+         * The time callers spent waiting for an in-flight slot or for the end
+         * of a pause set by a 429 or 503 answer, summed over all callers.
          *
          * @return the total wait
          */
@@ -330,7 +362,8 @@ public final class GraphClient implements AutoCloseable {
 
     private GraphClient(String baseUrl, Supplier<String> bearer, AuthMode authMode,
             HttpClient ownedHttp, MicrosoftLimits limits) {
-        this(baseUrl, bearer, authMode, ownedHttp::send, new Budget(limits), ownedHttp);
+        this(baseUrl, bearer, authMode, ownedHttp::send, new Budget(limits, GraphClock.SYSTEM),
+                ownedHttp);
     }
 
     /**
@@ -345,7 +378,23 @@ public final class GraphClient implements AutoCloseable {
      */
     GraphClient(String baseUrl, Supplier<String> bearer, AuthMode authMode,
             GraphTransport transport, MicrosoftLimits limits) {
-        this(baseUrl, bearer, authMode, transport, new Budget(limits), null);
+        this(baseUrl, bearer, authMode, transport, limits, GraphClock.SYSTEM);
+    }
+
+    /**
+     * Builds a client that sends its requests through {@code transport}, keeps
+     * to {@code limits} and waits by {@code clock}.
+     *
+     * @param baseUrl Graph root URL
+     * @param bearer supplies a current access token for each request
+     * @param authMode how the tokens are issued
+     * @param transport sends the HTTP requests
+     * @param limits the request budget of this client and its siblings
+     * @param clock measures the waits and does the waiting
+     */
+    GraphClient(String baseUrl, Supplier<String> bearer, AuthMode authMode,
+            GraphTransport transport, MicrosoftLimits limits, GraphClock clock) {
+        this(baseUrl, bearer, authMode, transport, new Budget(limits, clock), null);
     }
 
     private GraphClient(String baseUrl, Supplier<String> bearer, AuthMode authMode,
@@ -359,8 +408,9 @@ public final class GraphClient implements AutoCloseable {
     }
 
     /**
-     * A client for another API root that sends through the same transport and
-     * draws on the same request budget. Closing it closes nothing.
+     * A client for another API root that sends through the same transport,
+     * draws on the same request budget and is paused by the same 429 and 503
+     * answers. Closing it closes nothing.
      *
      * @param baseUrl the other API's root URL
      * @param bearer supplies a current access token for that API
@@ -875,7 +925,7 @@ public final class GraphClient implements AutoCloseable {
             if (status >= 400) {
                 replies[index] = new BatchReply(null, error(status,
                         body.isMissingNode() ? "" : body.toString(), header(headers, "Location"),
-                        retryAfter(header(headers, "Retry-After"))));
+                        retryAfter(header(headers, "Retry-After"), Instant.now())));
             } else {
                 replies[index] = new BatchReply(new Reply(status, header(headers, "Location"),
                         body.isObject() ? body : JSON.createObjectNode()), null);
@@ -980,42 +1030,91 @@ public final class GraphClient implements AutoCloseable {
     }
 
     /**
-     * Sends within the request budget and with Graph's throttling contract: 429/503
-     * retried after Retry-After. The body of a response that is retried is closed first.
+     * What is left of the time one request may wait on throttling. The time
+     * counts from a throttled answer, or from when the request first waits for
+     * a pause, until the request is sent.
      */
-    private <T> HttpResponse<T> send(HttpRequest req, HttpResponse.BodyHandler<T> handler)
-            throws IOException, InterruptedException {
-        HttpResponse<T> response = sendOnce(req, handler);
-        int retries = 0;
-        while (throttled(response.statusCode()) && retries < MAX_THROTTLE_RETRIES) {
-            long waitSeconds = retryAfter(response.headers());
-            if (response.body() instanceof java.io.Closeable streamed) {
-                streamed.close();
-            }
-            Duration backOff = Duration.ofSeconds(Math.min(waitSeconds < 0 ? 2L : waitSeconds, 60));
-            Thread.sleep(backOff);
-            budget.waited(backOff.toNanos());
-            response = sendOnce(req, handler);
-            retries++;
+    private static final class Patience {
+        /** Nanoseconds the request may still wait, not counting a wait that is going on. */
+        private long leftNanos;
+        /** Whether the request is waiting on throttling now. */
+        private boolean waiting;
+        /** The {@link GraphClock#nanoTime()} at which the wait that is going on began. */
+        private long waitingSinceNanos;
+        /** Throttled answers the request got in a row that named no time ahead. */
+        private int unnamed;
+
+        private Patience(long leftNanos) {
+            this.leftNanos = leftNanos;
         }
-        return response;
+
+        /** Starts a wait at {@code now}, unless one is going on. */
+        private void startWaiting(long now) {
+            if (!waiting) {
+                waiting = true;
+                waitingSinceNanos = now;
+            }
+        }
+
+        /** Ends the wait that is going on, if any, at {@code now}. */
+        private void stopWaiting(long now) {
+            if (waiting) {
+                leftNanos -= now - waitingSinceNanos;
+                waiting = false;
+            }
+        }
+
+        /** Nanoseconds the request may still wait at {@code now}. */
+        private long left(long now) {
+            return waiting ? leftNanos - (now - waitingSinceNanos) : leftNanos;
+        }
     }
 
     /**
-     * Sends one request within the budget: takes an in-flight slot, sends, and
-     * frees the slot when {@code handler} has the response.
+     * Sends within the request budget and with Graph's throttling contract: a 429 or
+     * 503 answer is sent again after the pause it set, until the request has waited
+     * on throttling for {@link MicrosoftLimits#maxThrottleWait()}. The body of a
+     * response that is retried is closed first.
      */
-    private <T> HttpResponse<T> sendOnce(HttpRequest req, HttpResponse.BodyHandler<T> handler)
+    private <T> HttpResponse<T> send(HttpRequest req, HttpResponse.BodyHandler<T> handler)
             throws IOException, InterruptedException {
-        long began = System.nanoTime();
+        Patience patience = new Patience(budget.maxThrottleWaitNanos);
+        while (true) {
+            HttpResponse<T> response = sendOnce(req, handler, patience);
+            if (!throttled(response.statusCode()) || patience.leftNanos <= 0) {
+                return response;
+            }
+            if (response.body() instanceof java.io.Closeable streamed) {
+                streamed.close();
+            }
+        }
+    }
+
+    /**
+     * Sends one request within the budget: takes an in-flight slot, waits out a
+     * pause, sends with the access token of that moment, and frees the slot when
+     * {@code handler} has the response. A 429 or 503 answer pauses every caller.
+     */
+    private <T> HttpResponse<T> sendOnce(HttpRequest req, HttpResponse.BodyHandler<T> handler,
+            Patience patience) throws IOException, InterruptedException {
+        GraphClock clock = budget.clock;
+        long began = clock.nanoTime();
         budget.inFlight.acquire();
         try {
-            budget.waited(System.nanoTime() - began);
+            try {
+                awaitPause(patience);
+            } finally {
+                budget.waited(clock.nanoTime() - began);
+            }
+            HttpRequest current = withCurrentToken(req);
             int now = budget.sending.incrementAndGet();
             try {
                 budget.sent(now);
-                HttpResponse<T> response = http.send(req, handler);
+                HttpResponse<T> response = http.send(current, handler);
                 if (throttled(response.statusCode())) {
+                    long answered = clock.nanoTime();
+                    patience.startWaiting(answered);
+                    budget.pauseUntil(answered + pauseAsked(response.headers(), patience));
                     budget.throttled();
                 }
                 return response;
@@ -1025,6 +1124,62 @@ public final class GraphClient implements AutoCloseable {
         } finally {
             budget.inFlight.release();
         }
+    }
+
+    /**
+     * {@code req} with the access token the supplier gives now, when {@code req}
+     * carries an older one. A request without an {@code Authorization} header
+     * stays without.
+     */
+    private HttpRequest withCurrentToken(HttpRequest req) {
+        Optional<String> carried = req.headers().firstValue("authorization");
+        if (carried.isEmpty()) {
+            return req;
+        }
+        String current = "Bearer " + bearer.get();
+        if (current.equals(carried.get())) {
+            return req;
+        }
+        return HttpRequest.newBuilder(req, (name, value) -> !name.equalsIgnoreCase("authorization"))
+                .header("authorization", current).build();
+    }
+
+    /** Waits until no pause is in force, or until the request has no time left to wait. */
+    private void awaitPause(Patience patience) throws InterruptedException {
+        GraphClock clock = budget.clock;
+        while (true) {
+            long now = clock.nanoTime();
+            long wait = Math.min(budget.pausedUntilNanos.get() - now, patience.left(now));
+            if (wait <= 0) {
+                patience.stopWaiting(now);
+                return;
+            }
+            patience.startWaiting(now);
+            clock.sleep(Duration.ofNanos(wait));
+        }
+    }
+
+    /**
+     * How long a throttled answer pauses the requests for, in nanoseconds: its
+     * {@code Retry-After}, or else a time that starts at
+     * {@link #FIRST_BACK_OFF_SECONDS} and doubles with every such answer the request
+     * gets in a row. Never more than {@link MicrosoftLimits#maxThrottleWait()}.
+     */
+    private long pauseAsked(HttpHeaders headers, Patience patience) {
+        long seconds = retryAfter(headers.firstValue("Retry-After").orElse(""), budget.clock.now());
+        if (seconds > 0) {
+            patience.unnamed = 0;
+        } else {
+            seconds = FIRST_BACK_OFF_SECONDS << Math.min(patience.unnamed, 40);
+            patience.unnamed++;
+        }
+        return Math.min(nanos(Duration.ofSeconds(seconds)), budget.maxThrottleWaitNanos);
+    }
+
+    /** A time in nanoseconds, at most {@link #LONGEST_PAUSE_NANOS}. */
+    private static long nanos(Duration time) {
+        return time.compareTo(Duration.ofNanos(LONGEST_PAUSE_NANOS)) >= 0 ? LONGEST_PAUSE_NANOS
+                : time.toNanos();
     }
 
     private static boolean throttled(int status) {
@@ -1046,12 +1201,20 @@ public final class GraphClient implements AutoCloseable {
         return JSON.readTree(body);
     }
 
-    /** {@code Retry-After} in seconds; -1 when absent or not a number. */
+    /** {@code Retry-After} in seconds from now; -1 when absent or neither seconds nor an HTTP date. */
     private static long retryAfter(HttpHeaders headers) {
-        return retryAfter(headers.firstValue("Retry-After").orElse(""));
+        return retryAfter(headers.firstValue("Retry-After").orElse(""), Instant.now());
     }
 
-    private static long retryAfter(String header) {
+    /**
+     * The seconds a {@code Retry-After} value asks to wait.
+     *
+     * @param header the header value: a number of seconds, or an HTTP date
+     * @param now the time an HTTP date is measured from
+     * @return the seconds, 0 for a date that is not after {@code now}; -1 when the value
+     *         is empty or neither form
+     */
+    static long retryAfter(String header, Instant now) {
         String value = header.trim();
         if (value.isEmpty()) {
             return -1L;
@@ -1059,6 +1222,16 @@ public final class GraphClient implements AutoCloseable {
         try {
             return Math.max(0L, Long.parseLong(value));
         } catch (NumberFormatException e) {
+            // not a number of seconds; an HTTP date is the other form
+        }
+        try {
+            Duration ahead = Duration.between(now,
+                    Instant.from(DateTimeFormatter.RFC_1123_DATE_TIME.parse(value)));
+            if (ahead.isNegative()) {
+                return 0L;
+            }
+            return ahead.getNano() > 0 ? ahead.getSeconds() + 1 : ahead.getSeconds();
+        } catch (DateTimeException | ArithmeticException e) {
             return -1L;
         }
     }

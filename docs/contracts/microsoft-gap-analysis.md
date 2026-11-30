@@ -653,6 +653,25 @@ behaviour.
   requests sent, most in flight, 429 and 503 answers, time waited. The counts
   cover every caller of the connection while the pass ran.
 - Token requests to Entra (`GraphAuth`) are not part of the budget.
+- A 429 or 503 answer sets a pause on the same shared state, so it holds back
+  every request of the client and its siblings, whichever host it came from.
+  The pause lasts until the answer's `Retry-After` (seconds or HTTP date) has
+  passed. An answer whose `Retry-After` is missing, unreadable, 0 or a date
+  that is not ahead pauses for 2 s, then 4 s, 8 s and so on while the same
+  request keeps getting such answers. No pause is longer than
+  `MicrosoftLimits.maxThrottleWait` (`MICROSOFT_MAX_THROTTLE_WAIT_SECONDS`,
+  default 300).
+- The throttled request is sent again after the pause, with the access token
+  the connection has at that time. Each request counts
+  the time from a throttled answer, or from when it first waits for a pause,
+  until it is sent; when that reaches `maxThrottleWait` it is sent once more
+  and a 429 or 503 answer then goes to the caller (`RESOURCE_EXHAUSTED` /
+  `UNAVAILABLE` with `RetryInfo`). A request waits for a pause while it holds
+  its in-flight slot.
+- A `Retry-After` in HTTP-date form is measured against the local clock, and
+  reaches `RetryInfo` as the seconds left when the answer was read.
+- `Sync` has no intermediate resume cursors: a pass that fails after
+  `maxThrottleWait` starts again from the cursor it was given.
 
 ### Robustness without a tenant (fallbacks)
 

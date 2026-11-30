@@ -10,6 +10,8 @@ import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -96,10 +98,14 @@ class GraphClientRetryBodyTest {
     void everyThrottledBodyIsClosedWhenTheRetriesRunOut() {
         Scripted transport = new Scripted();
         for (int i = 0; i < 4; i++) {
-            transport.then(429, Map.of("Retry-After", "0"), "{\"error\":{\"code\":\"tooManyRequests\"}}");
+            transport.then(429, Map.of("Retry-After", "1"), "{\"error\":{\"code\":\"tooManyRequests\"}}");
         }
+        // Three seconds of waiting are three retries a second apart.
+        GraphClient client = new GraphClient(BASE, () -> "token", AuthMode.AUTH_MODE_APPLICATION,
+                transport, MicrosoftLimits.DEFAULTS.withMaxThrottleWait(Duration.ofSeconds(3)),
+                new FakeGraphClock(Instant.EPOCH, 0));
 
-        assertThatThrownBy(() -> client(transport).openContent(CONTENT, ""))
+        assertThatThrownBy(() -> client.openContent(CONTENT, ""))
                 .isInstanceOfSatisfying(GraphClient.GraphApiException.class,
                         e -> assertThat(e.status()).isEqualTo(429));
 
