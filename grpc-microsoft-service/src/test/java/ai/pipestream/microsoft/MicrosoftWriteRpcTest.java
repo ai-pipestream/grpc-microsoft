@@ -398,6 +398,50 @@ class MicrosoftWriteRpcTest {
     }
 
     @Test
+    void uploadItemCancelsTheSessionOfContentLongerThanItsDeclaredSize() throws Exception {
+        byte[] content = bytes(GraphFiles.SIMPLE_UPLOAD_LIMIT + 10);
+        ByteArrayOutputStream[] stored = new ByteArrayOutputStream[1];
+        sessionAt("/drives/d1/root:/big.bin:/createUploadSession",
+                MicrosoftFixtures.fileJson("big", "big.bin", "d1"), stored);
+
+        Collector<UploadItemResponse> responses = upload(UploadItemHeader.newBuilder()
+                .setDriveId("d1").setName("big.bin").setSize(content.length - 1)
+                .setFragmentBytes(GraphFiles.MAX_FRAGMENT_BYTES), content, 1 << 20, "");
+
+        assertThat(responses.awaitError()).isEqualTo(Status.Code.INVALID_ARGUMENT);
+        assertThat(fake.requestsTo("/upload/s1"))
+                .extracting(FakeGraphServer.RecordedRequest::method).containsExactly("DELETE");
+    }
+
+    @Test
+    void uploadItemCancelsTheSessionWhenGraphRefusesTheLastFragment() throws Exception {
+        byte[] content = bytes(GraphFiles.SIMPLE_UPLOAD_LIMIT + 3 * UNIT);
+        String uploadUrl = fake.baseUrl() + "/upload/s1";
+        fake.stub("/drives/d1/root:/big.bin:/createUploadSession",
+                "{\"uploadUrl\":\"" + uploadUrl + "\"}");
+        fake.respond("/upload/s1", request -> "DELETE".equals(request.method())
+                ? FakeGraphServer.Stub.json("{}")
+                : FakeGraphServer.json(409, "{\"error\":{\"code\":\"nameAlreadyExists\"}}",
+                        Map.of()));
+
+        Collector<UploadItemResponse> responses = upload(UploadItemHeader.newBuilder()
+                .setDriveId("d1").setName("big.bin").setSize(content.length)
+                .setFragmentBytes(GraphFiles.MAX_FRAGMENT_BYTES), content, 1 << 20, "");
+
+        assertThat(responses.awaitError()).isEqualTo(Status.Code.ABORTED);
+        assertThat(fake.requestsTo("/upload/s1"))
+                .extracting(FakeGraphServer.RecordedRequest::method).containsExactly("PUT", "DELETE");
+    }
+
+    @Test
+    void aFailureAResumeCanGetPastKeepsTheUploadSession() {
+        assertThat(UploadHandler.ENDS_SESSION).doesNotContain(Status.Code.UNAVAILABLE,
+                Status.Code.DEADLINE_EXCEEDED, Status.Code.RESOURCE_EXHAUSTED,
+                Status.Code.CANCELLED, Status.Code.OUT_OF_RANGE, Status.Code.UNAUTHENTICATED,
+                Status.Code.INTERNAL, Status.Code.UNKNOWN);
+    }
+
+    @Test
     void uploadItemValidatesItsFrames() throws Exception {
         Collector<UploadItemResponse> noHeader = new Collector<>();
         StreamObserver<UploadItemRequest> requests = async.uploadItem(noHeader);
