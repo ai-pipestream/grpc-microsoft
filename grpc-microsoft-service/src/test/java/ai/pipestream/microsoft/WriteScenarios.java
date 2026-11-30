@@ -640,7 +640,7 @@ final class WriteScenarios {
         byte[] content = content("no-size.bin", GraphFiles.SIMPLE_UPLOAD_LIMIT + UNIT + 321);
         Collector<UploadItemResponse> responses = new Collector<>();
         StreamObserver<UploadItemRequest> requests = async.uploadItem(responses);
-        requests.onNext(frame(header("no-size.bin", 0, 5 * UNIT)));
+        requests.onNext(frame(header("no-size.bin", 0, 5 * UNIT).clearSize()));
         sendChunks(requests, content, 0, content.length);
         requests.onNext(end(sha256(content)));
         requests.onCompleted();
