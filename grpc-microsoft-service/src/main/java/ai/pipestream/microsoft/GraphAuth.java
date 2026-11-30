@@ -27,8 +27,11 @@ import java.util.function.Supplier;
  *
  * <p>Tokens stay in memory. Persisting a refresh token is credential storage and therefore
  * the operator's deliberate act, never this class's default.</p>
+ *
+ * <p>An instance built without an HTTP client makes its own and {@link #close()} shuts
+ * that client down. An instance built on a given HTTP client leaves it open.</p>
  */
-public final class GraphAuth {
+public final class GraphAuth implements AutoCloseable {
 
     /**
      * Where tokens come from; override {@code authority} only in tests.
@@ -130,19 +133,44 @@ public final class GraphAuth {
 
     private final Config config;
     private final HttpClient http;
+    /** Whether {@link #http} was made by this instance. */
+    private final boolean ownsHttp;
 
     /**
-     * Builds an auth helper with a default HTTP client.
+     * Builds an auth helper with an HTTP client of its own, which {@link #close()}
+     * shuts down.
      *
      * @param config tenant, client, and optional secret
      */
     public GraphAuth(Config config) {
-        this(config, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build());
+        this(config, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build(), true);
     }
 
+    /**
+     * Builds an auth helper that sends through {@code http} and never closes it.
+     *
+     * @param config tenant, client, and optional secret
+     * @param http sends the token requests
+     */
     GraphAuth(Config config, HttpClient http) {
+        this(config, http, false);
+    }
+
+    private GraphAuth(Config config, HttpClient http, boolean ownsHttp) {
         this.config = Objects.requireNonNull(config, "config");
-        this.http = http;
+        this.http = Objects.requireNonNull(http, "http");
+        this.ownsHttp = ownsHttp;
+    }
+
+    /**
+     * Shuts down the HTTP client this instance made; token requests still running
+     * fail. Does nothing when the HTTP client was given to the constructor.
+     */
+    @Override
+    public void close() {
+        if (ownsHttp) {
+            http.shutdownNow();
+        }
     }
 
     /**

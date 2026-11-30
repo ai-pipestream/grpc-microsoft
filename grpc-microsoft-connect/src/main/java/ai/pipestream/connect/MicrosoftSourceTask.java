@@ -19,7 +19,6 @@ import java.time.format.DateTimeParseException;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * One poll is one MicrosoftService.Sync (gRPC) or one crawler pass
@@ -27,6 +26,10 @@ import java.util.concurrent.atomic.AtomicReference;
  * {@code SyncCursor}), and the next poll resumes from it: a delta pass that
  * publishes only what changed since, deletes included. With no offset the
  * pass is a full enumeration.
+ *
+ * <p>In direct mode the task signs in and makes its Graph client once, when it
+ * starts; every poll uses them, the token is requested again only when it nears
+ * its expiry, and {@link #stop()} closes both.</p>
  */
 public final class MicrosoftSourceTask extends ChangeSourceTask<MicrosoftChange> {
 
@@ -46,6 +49,10 @@ public final class MicrosoftSourceTask extends ChangeSourceTask<MicrosoftChange>
     private List<String> driveIds = List.of();
     private String folderPath = "/";
     private MicrosoftConnectorConfig direct;
+    /** Direct mode's Entra helper; {@code null} in gRPC mode and after {@link #stop()}. */
+    private volatile GraphAuth directAuth;
+    /** Direct mode's Graph files API; {@code null} in gRPC mode and after {@link #stop()}. */
+    private volatile GraphFiles directFiles;
 
     @Override
     protected void configure(Map<String, String> props, boolean directMode) {
@@ -72,7 +79,48 @@ public final class MicrosoftSourceTask extends ChangeSourceTask<MicrosoftChange>
                 builder.authority(authority);
             }
             direct = builder.build();
+            closeDirect();
+            directAuth = new GraphAuth(direct.authConfig());
+            directFiles = new GraphFiles(new GraphClient(direct.graphBaseUrl(),
+                    directAuth.tokens(GraphAuth.GRAPH_SCOPE)));
         }
+    }
+
+    /** Closes direct mode's Graph client and Entra helper. */
+    @Override
+    public void stop() {
+        closeDirect();
+    }
+
+    private synchronized void closeDirect() {
+        GraphFiles files = directFiles;
+        directFiles = null;
+        if (files != null) {
+            files.client().close();
+        }
+        GraphAuth auth = directAuth;
+        directAuth = null;
+        if (auth != null) {
+            auth.close();
+        }
+    }
+
+    /**
+     * Direct mode's Entra helper.
+     *
+     * @return the helper; {@code null} in gRPC mode and after {@link #stop()}
+     */
+    GraphAuth directAuth() {
+        return directAuth;
+    }
+
+    /**
+     * Direct mode's Graph files API.
+     *
+     * @return the files API; {@code null} in gRPC mode and after {@link #stop()}
+     */
+    GraphFiles directFiles() {
+        return directFiles;
     }
 
     private static long maxInlineBytes(String value) {
@@ -121,20 +169,10 @@ public final class MicrosoftSourceTask extends ChangeSourceTask<MicrosoftChange>
     protected String pollDirect(String lastCursor, List<MicrosoftChange> out) throws Exception {
         SyncCursor since = SyncCursors.decode(sinceCursor(lastCursor), direct.graphBaseUrl());
         InMemoryMicrosoftChangeSink sink = new InMemoryMicrosoftChangeSink();
-        GraphAuth auth = new GraphAuth(direct.authConfig());
-        AtomicReference<GraphAuth.Token> token = new AtomicReference<>(auth.clientCredentials());
-        GraphFiles files = new GraphFiles(new GraphClient(direct.graphBaseUrl(), () -> {
-            GraphAuth.Token current = token.get();
-            if (current.expired()) {
-                try {
-                    current = auth.clientCredentials();
-                    token.set(current);
-                } catch (Exception e) {
-                    throw new IllegalStateException("token refresh failed", e);
-                }
-            }
-            return current.accessToken();
-        }));
+        GraphFiles files = directFiles;
+        if (files == null) {
+            throw new IllegalStateException("the task is stopped");
+        }
         MicrosoftCrawler.Result result = new MicrosoftCrawler(direct, files, sink,
                 MicrosoftCrawler.Options.defaults(direct, includeContent, maxInlineBytes)
                         .withSince(since)).crawl();

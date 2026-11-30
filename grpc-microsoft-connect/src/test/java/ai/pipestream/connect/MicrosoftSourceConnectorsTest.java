@@ -1,5 +1,8 @@
 package ai.pipestream.connect;
 
+import ai.pipestream.microsoft.GraphAuth;
+import ai.pipestream.microsoft.GraphClient;
+import ai.pipestream.microsoft.GraphFiles;
 import ai.pipestream.microsoft.v1.ChangeOperation;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.MicrosoftChange;
@@ -26,8 +29,11 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -36,6 +42,10 @@ class MicrosoftSourceConnectorsTest {
 
     private Server server;
     private HttpServer graph;
+    /** Requests the token endpoint of {@link #startCountingGraph} received. */
+    private final AtomicInteger tokenRequests = new AtomicInteger();
+    /** Client addresses of the connections that carried a Graph request to {@link #startCountingGraph}. */
+    private final Set<InetSocketAddress> graphConnections = ConcurrentHashMap.newKeySet();
 
     @AfterEach
     void stop() {
@@ -239,6 +249,104 @@ class MicrosoftSourceConnectorsTest {
     }
 
     @Test
+    void twoDirectPollsRequestOneTokenAndUseOneClient() throws Exception {
+        String base = startCountingGraph(3600);
+        MicrosoftSourceTask task = new MicrosoftSourceTask();
+        task.initialize(ConnectTestContexts.empty());
+        task.start(directProps(base));
+        GraphAuth auth = task.directAuth();
+        GraphFiles files = task.directFiles();
+        assertThat(tokenRequests).hasValue(0);
+
+        List<SourceRecord> first = task.poll();
+        assertThat(tokenRequests).hasValue(1);
+        Set<InetSocketAddress> firstPollConnections = Set.copyOf(graphConnections);
+        List<SourceRecord> second = task.poll();
+
+        // A connection is never shared by two HTTP clients, so a second poll
+        // on the first poll's connection used the first poll's client.
+        assertThat(changes(first)).isNotEmpty();
+        assertThat(changes(second)).isNotEmpty();
+        assertThat(tokenRequests).hasValue(1);
+        assertThat(graphConnections).hasSize(1).isEqualTo(firstPollConnections);
+        assertThat(task.directAuth()).isSameAs(auth);
+        assertThat(task.directFiles()).isSameAs(files);
+        task.stop();
+    }
+
+    @Test
+    void aDirectModeTokenNearItsExpiryIsRequestedAgain() throws Exception {
+        // Entra's answer says the token lasts 30 seconds, less than the
+        // minute before expiry at which a token is replaced.
+        String base = startCountingGraph(30);
+        MicrosoftSourceTask task = new MicrosoftSourceTask();
+        task.initialize(ConnectTestContexts.empty());
+        task.start(directProps(base));
+
+        task.poll();
+        int afterFirst = tokenRequests.get();
+        task.poll();
+        task.stop();
+
+        assertThat(afterFirst).isPositive();
+        assertThat(tokenRequests.get()).isGreaterThan(afterFirst);
+    }
+
+    @Test
+    void aDirectPollFailsWhenEntraRefusesTheToken() throws Exception {
+        graph = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        String base = "http://127.0.0.1:" + graph.getAddress().getPort();
+        graph.createContext("/tenant-1/oauth2/v2.0/token", exchange -> reply(exchange, 401,
+                "{\"error\":\"invalid_client\",\"error_description\":\"refused\"}"));
+        graph.start();
+        MicrosoftSourceTask task = new MicrosoftSourceTask();
+        task.initialize(ConnectTestContexts.empty());
+        task.start(directProps(base));
+
+        assertThatThrownBy(task::poll)
+                .hasRootCauseMessage("Token request failed: invalid_client - refused");
+        task.stop();
+    }
+
+    @Test
+    void stopClosesWhatADirectModeStartBuilt() throws Exception {
+        String base = startCountingGraph(3600);
+        MicrosoftSourceTask task = new MicrosoftSourceTask();
+        task.initialize(ConnectTestContexts.empty());
+        task.start(directProps(base));
+        GraphAuth auth = task.directAuth();
+        GraphFiles files = task.directFiles();
+        task.poll();
+        assertThat(auth.clientCredentials().accessToken()).isEqualTo("t");
+        try (GraphClient.Content drive = files.client().openContent("/drives/drive-1", "")) {
+            assertThat(drive.status()).isEqualTo(200);
+        }
+
+        task.stop();
+
+        assertThatThrownBy(auth::clientCredentials).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> files.client().openContent("/drives/drive-1", ""))
+                .isInstanceOf(IOException.class);
+        assertThat(task.directAuth()).isNull();
+        assertThat(task.directFiles()).isNull();
+        assertThatThrownBy(task::poll).hasRootCauseMessage("the task is stopped");
+        task.stop();
+    }
+
+    @Test
+    void aGrpcModeTaskBuildsNoDirectModeClients() throws Exception {
+        RecordingSync sync = new RecordingSync("cursor-9");
+        server = start(sync);
+        MicrosoftSourceTask task = new MicrosoftSourceTask();
+        task.initialize(ConnectTestContexts.empty());
+        task.start(grpcProps());
+
+        assertThat(task.directAuth()).isNull();
+        assertThat(task.directFiles()).isNull();
+        task.stop();
+    }
+
+    @Test
     void directPollInlinesContentWhenAskedTo() throws Exception {
         String base = startGraphWithOneFile();
 
@@ -354,6 +462,52 @@ class MicrosoftSourceConnectorsTest {
         });
         graph.start();
         return base;
+    }
+
+    /**
+     * A Graph with drive-1 holding notes.txt that counts the token requests and
+     * the connections its Graph requests arrive on; returns its base URL.
+     *
+     * @param tokenLifetimeSeconds the {@code expires_in} of every token it issues
+     */
+    private String startCountingGraph(int tokenLifetimeSeconds) throws IOException {
+        graph = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        String base = "http://127.0.0.1:" + graph.getAddress().getPort();
+        graph.createContext("/tenant-1/oauth2/v2.0/token", exchange -> {
+            tokenRequests.incrementAndGet();
+            reply(exchange, 200, "{\"access_token\":\"t\",\"token_type\":\"Bearer\","
+                    + "\"expires_in\":" + tokenLifetimeSeconds + "}");
+        });
+        graph.createContext("/drives/drive-1", exchange -> {
+            graphConnections.add(exchange.getRemoteAddress());
+            String path = exchange.getRequestURI().getPath();
+            if (path.equals("/drives/drive-1")) {
+                reply(exchange, 200, "{\"id\":\"drive-1\",\"name\":\"Docs\","
+                        + "\"driveType\":\"business\"}");
+            } else if (path.equals("/drives/drive-1/root/delta")) {
+                reply(exchange, 200, "{\"value\":[{\"id\":\"file-1\","
+                        + "\"name\":\"notes.txt\",\"size\":12,"
+                        + "\"file\":{\"mimeType\":\"text/plain\"},"
+                        + "\"parentReference\":{\"id\":\"root\",\"driveId\":\"drive-1\"}}],"
+                        + "\"@odata.deltaLink\":\"" + base
+                        + "/drives/drive-1/root/delta?token=d1\"}");
+            } else {
+                reply(exchange, 404, "{\"error\":{\"code\":\"notFound\",\"message\":\"none\"}}");
+            }
+        });
+        graph.start();
+        return base;
+    }
+
+    private static Map<String, String> directProps(String base) {
+        return Map.of(
+                MicrosoftSourceConnector.TOPIC, "ms.changes",
+                MicrosoftSourceConnector.TENANT_ID, "tenant-1",
+                MicrosoftSourceConnector.CLIENT_ID, "client-1",
+                MicrosoftSourceConnector.CLIENT_SECRET, "secret-1",
+                MicrosoftSourceConnector.DRIVE_IDS, "drive-1",
+                MicrosoftSourceConnector.GRAPH_BASE_URL, base,
+                MicrosoftSourceConnector.AUTHORITY, base);
     }
 
     private static List<MicrosoftChange> directPoll(String base, Map<String, String> extra)

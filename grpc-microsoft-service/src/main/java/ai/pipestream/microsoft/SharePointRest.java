@@ -49,7 +49,7 @@ final class SharePointRest {
                     + "credential (" + MicrosoftConnectorConfig.ENV_CLIENT_CERT_PEM + "); SharePoint refuses "
                     + "app-only tokens issued for a client secret").asRuntimeException();
         }
-        return MicrosoftSessions.tokenSupplier(new GraphAuth(auth), resource + "/.default");
+        return MicrosoftSessions.tokenSupplier(session.auth(), resource + "/.default");
     }
 
     /** One site's REST API. */
