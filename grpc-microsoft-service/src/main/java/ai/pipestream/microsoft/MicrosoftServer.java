@@ -121,11 +121,12 @@ public final class MicrosoftServer {
                     : new CompositeMicrosoftChangeSink(sinks);
         }
         MicrosoftGrpcService service = new MicrosoftGrpcService(config, files,
-                parseLong(System.getenv(ENV_ATTACHMENT_MAX_BYTES),
+                longSetting(ENV_ATTACHMENT_MAX_BYTES, System.getenv(ENV_ATTACHMENT_MAX_BYTES),
                         MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES),
-                downstream, connections, parseInt(System.getenv(ENV_DOWNLOAD_CHUNK_BYTES),
+                downstream, connections,
+                intSetting(ENV_DOWNLOAD_CHUNK_BYTES, System.getenv(ENV_DOWNLOAD_CHUNK_BYTES),
                         MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES),
-                parseInt(System.getenv(ENV_DOWNLOAD_MAX_CHUNK_BYTES),
+                intSetting(ENV_DOWNLOAD_MAX_CHUNK_BYTES, System.getenv(ENV_DOWNLOAD_MAX_CHUNK_BYTES),
                         MicrosoftGrpcService.DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES), http);
         service.uploadMaxSpoolBytes(uploadMaxSpoolBytes);
         NotificationBus bus = new NotificationBus();
@@ -134,7 +135,8 @@ public final class MicrosoftServer {
         String receiverPort = System.getenv(NotificationReceiver.ENV_PORT);
         boolean receiverOn = receiverPort != null && !receiverPort.isBlank();
         if (receiverOn) {
-            NotificationReceiver receiver = NotificationReceiver.start(parseInt(receiverPort, 0),
+            NotificationReceiver receiver = NotificationReceiver.start(
+                    intSetting(NotificationReceiver.ENV_PORT, receiverPort, 0),
                     clientState, bus, java.time.Clock.systemUTC());
             closables.add(receiver);
             LOG.log(System.Logger.Level.INFO, "microsoft-proxy notification receiver on port {0}",
@@ -160,7 +162,8 @@ public final class MicrosoftServer {
             closables.add(renewer);
         }
         closables.add(service);
-        Server server = startNetty(parseInt(System.getenv(ENV_GRPC_PORT), DEFAULT_GRPC_PORT),
+        Server server = startNetty(
+                intSetting(ENV_GRPC_PORT, System.getenv(ENV_GRPC_PORT), DEFAULT_GRPC_PORT),
                 service, changes);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             server.shutdown();
@@ -247,25 +250,47 @@ public final class MicrosoftServer {
         return bytes;
     }
 
-    private static int parseInt(String value, int fallback) {
+    /**
+     * A whole-number setting that fits an {@code int}.
+     *
+     * @param name the variable's name
+     * @param value the variable's value; {@code null} or blank when unset
+     * @param fallback the value when the variable is unset
+     * @return the setting
+     * @throws IllegalArgumentException naming the variable when the value is
+     *         not a whole number
+     */
+    public static int intSetting(String name, String value, int fallback) {
         if (value == null || value.isBlank()) {
             return fallback;
         }
         try {
             return Integer.parseInt(value.trim());
         } catch (NumberFormatException e) {
-            return fallback;
+            throw new IllegalArgumentException(name + " must be a whole number (got \"" + value
+                    + "\")", e);
         }
     }
 
-    private static long parseLong(String value, long fallback) {
+    /**
+     * A whole-number setting.
+     *
+     * @param name the variable's name
+     * @param value the variable's value; {@code null} or blank when unset
+     * @param fallback the value when the variable is unset
+     * @return the setting
+     * @throws IllegalArgumentException naming the variable when the value is
+     *         not a whole number
+     */
+    static long longSetting(String name, String value, long fallback) {
         if (value == null || value.isBlank()) {
             return fallback;
         }
         try {
             return Long.parseLong(value.trim());
         } catch (NumberFormatException e) {
-            return fallback;
+            throw new IllegalArgumentException(name + " must be a whole number (got \"" + value
+                    + "\")", e);
         }
     }
 }

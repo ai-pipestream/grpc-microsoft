@@ -33,7 +33,8 @@ public final class MicrosoftAdminServer {
         GraphAuth auth = new GraphAuth(config.authConfig());
         GraphClient graph = graph(config, auth, limits);
         Server server = MicrosoftServer.startNetty(new MicrosoftAdminGrpcService(graph),
-                port(System.getenv(ENV_GRPC_PORT)));
+                MicrosoftServer.intSetting(ENV_GRPC_PORT, System.getenv(ENV_GRPC_PORT),
+                        DEFAULT_GRPC_PORT));
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             server.shutdown();
             try {
@@ -84,14 +85,4 @@ public final class MicrosoftAdminServer {
                 auth.tokens(GraphAuth.GRAPH_SCOPE), AuthMode.AUTH_MODE_APPLICATION, limits);
     }
 
-    private static int port(String value) {
-        if (value == null || value.isBlank()) {
-            return DEFAULT_GRPC_PORT;
-        }
-        try {
-            return Integer.parseInt(value.trim());
-        } catch (NumberFormatException e) {
-            return DEFAULT_GRPC_PORT;
-        }
-    }
 }
