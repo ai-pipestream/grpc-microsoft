@@ -293,6 +293,22 @@ class MicrosoftSourceConnectorsTest {
     }
 
     @Test
+    void aDirectPollFailsWhenEntraRefusesTheToken() throws Exception {
+        graph = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        String base = "http://127.0.0.1:" + graph.getAddress().getPort();
+        graph.createContext("/tenant-1/oauth2/v2.0/token", exchange -> reply(exchange, 401,
+                "{\"error\":\"invalid_client\",\"error_description\":\"refused\"}"));
+        graph.start();
+        MicrosoftSourceTask task = new MicrosoftSourceTask();
+        task.initialize(ConnectTestContexts.empty());
+        task.start(directProps(base));
+
+        assertThatThrownBy(task::poll)
+                .hasRootCauseMessage("Token request failed: invalid_client - refused");
+        task.stop();
+    }
+
+    @Test
     void stopClosesWhatADirectModeStartBuilt() throws Exception {
         String base = startCountingGraph(3600);
         MicrosoftSourceTask task = new MicrosoftSourceTask();
