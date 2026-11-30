@@ -6,7 +6,9 @@ import ai.pipestream.microsoft.GraphFiles;
 import ai.pipestream.microsoft.InMemoryMicrosoftChangeSink;
 import ai.pipestream.microsoft.MicrosoftConnectorConfig;
 import ai.pipestream.microsoft.MicrosoftCrawler;
+import ai.pipestream.microsoft.MicrosoftLimits;
 import ai.pipestream.microsoft.SyncCursors;
+import ai.pipestream.microsoft.v1.AuthMode;
 import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
 import ai.pipestream.microsoft.v1.SyncCursor;
@@ -14,6 +16,7 @@ import ai.pipestream.microsoft.v1.SyncRequest;
 import ai.pipestream.microsoft.v1.SyncResponse;
 import io.grpc.Channel;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.Iterator;
@@ -53,6 +56,7 @@ public final class MicrosoftSourceTask extends ChangeSourceTask<MicrosoftChange>
     private volatile GraphAuth directAuth;
     /** Direct mode's Graph files API; {@code null} in gRPC mode and after {@link #stop()}. */
     private volatile GraphFiles directFiles;
+    private MicrosoftLimits limits = MicrosoftLimits.DEFAULTS;
 
     @Override
     protected void configure(Map<String, String> props, boolean directMode) {
@@ -62,6 +66,9 @@ public final class MicrosoftSourceTask extends ChangeSourceTask<MicrosoftChange>
                 props.getOrDefault(MicrosoftSourceConnector.MAX_INLINE_BYTES, "0"));
         driveIds = splitCsv(props.getOrDefault(MicrosoftSourceConnector.DRIVE_IDS, ""));
         folderPath = props.getOrDefault(MicrosoftSourceConnector.FOLDER_PATH, "/");
+        limits = MicrosoftLimits.DEFAULTS.withMaxThrottleWait(maxThrottleWait(props.getOrDefault(
+                MicrosoftSourceConnector.MAX_THROTTLE_WAIT_SECONDS,
+                Long.toString(MicrosoftLimits.DEFAULT_MAX_THROTTLE_WAIT_SECONDS))));
         if (directMode) {
             MicrosoftConnectorConfig.Builder builder = MicrosoftConnectorConfig.builder()
                     .tenantId(required(props, MicrosoftSourceConnector.TENANT_ID))
@@ -82,7 +89,7 @@ public final class MicrosoftSourceTask extends ChangeSourceTask<MicrosoftChange>
             closeDirect();
             directAuth = new GraphAuth(direct.authConfig());
             directFiles = new GraphFiles(new GraphClient(direct.graphBaseUrl(),
-                    directAuth.tokens(GraphAuth.GRAPH_SCOPE)));
+                    directAuth.tokens(GraphAuth.GRAPH_SCOPE), AuthMode.AUTH_MODE_UNSPECIFIED, limits));
         }
     }
 
@@ -136,6 +143,22 @@ public final class MicrosoftSourceTask extends ChangeSourceTask<MicrosoftChange>
                     MicrosoftSourceConnector.MAX_INLINE_BYTES, value, "must not be negative");
         }
         return bytes;
+    }
+
+    private static Duration maxThrottleWait(String value) {
+        long seconds;
+        try {
+            seconds = Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            throw new org.apache.kafka.common.config.ConfigException(
+                    MicrosoftSourceConnector.MAX_THROTTLE_WAIT_SECONDS, value,
+                    "must be a whole number of seconds");
+        }
+        if (seconds < 0) {
+            throw new org.apache.kafka.common.config.ConfigException(
+                    MicrosoftSourceConnector.MAX_THROTTLE_WAIT_SECONDS, value, "must not be negative");
+        }
+        return Duration.ofSeconds(seconds);
     }
 
     @Override
