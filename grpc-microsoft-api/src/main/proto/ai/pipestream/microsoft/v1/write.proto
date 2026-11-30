@@ -381,7 +381,11 @@ message UploadItemHeader {
   ConflictBehavior conflict_behavior = 6;
   // eTag the existing file must have; empty = unconditional.
   string expected_etag = 7;
-  // Total size in bytes, when known up front.
+  // Total size in bytes, when known up front. Without it the server keeps
+  // the content on its own disk until the end frame, and refuses the upload
+  // with RESOURCE_EXHAUSTED when it passes the operator's limit for such
+  // uploads (MICROSOFT_UPLOAD_MAX_SPOOL_BYTES; none by default) or the
+  // disk is full.
   optional int64 size = 8;
   // Column values to set once the content is stored.
   repeated FieldValue fields = 9;

@@ -71,6 +71,7 @@ MICROSOFT_CLIENT_SECRET=...
 MICROSOFT_SITE_ID=...               # optional; empty = signed-in user's drive
 MICROSOFT_DRIVE_IDS=...             # optional comma-separated allowlist
 MICROSOFT_GRPC_PORT=9096
+MICROSOFT_UPLOAD_MAX_SPOOL_BYTES=0  # optional; most bytes one UploadItem without a size may spool, 0 = no limit
 ```
 
 ```
@@ -88,6 +89,17 @@ for large files, resumable), `CreateFolder`, `UpdateDriveItem`,
 `EnsureColumns`, `EnsureList`, and `Mutate` (bidi stream; packs writes
 into Graph `$batch` requests). Updates and deletes take `expected_etag`
 (sent as `If-Match`); a mismatch is `ABORTED`.
+
+An `UploadItem` whose header declares `size` is sent to Graph as it
+arrives. Without `size` the server keeps the content in a file in its
+temporary directory (`java.io.tmpdir`) until the end frame, and deletes
+the file when the call ends, however it ends.
+`MICROSOFT_UPLOAD_MAX_SPOOL_BYTES` is the most bytes one such upload may
+spool (a whole number of bytes; 0, the default, is no limit; the server
+does not start on any other value). An upload that passes it, or whose
+chunk the spool volume has no space for, is refused with
+`RESOURCE_EXHAUSTED` while it is being received. Uploads that declare
+`size` are not spooled and not limited by it.
 
 `Sync` with `include_security` also reads SharePoint's own security: each
 site's groups with their members (`site_group`), the role assignments of the
