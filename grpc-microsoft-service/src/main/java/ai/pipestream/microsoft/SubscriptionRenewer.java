@@ -111,17 +111,31 @@ final class SubscriptionRenewer implements AutoCloseable {
         return value == null || !value.trim().equalsIgnoreCase("off");
     }
 
-    /** The renewal margin of an environment value in minutes; the default when unset or unreadable. */
+    /**
+     * The renewal margin of an environment value in minutes; the default when unset or blank.
+     *
+     * @throws IllegalArgumentException when the value is not a positive whole number of minutes;
+     *         the message names the variable and the value
+     */
     static Duration renewBefore(String minutes) {
         if (minutes == null || minutes.isBlank()) {
             return DEFAULT_RENEW_BEFORE;
         }
+        long value;
         try {
-            long value = Long.parseLong(minutes.trim());
-            return value > 0 ? Duration.ofMinutes(value) : DEFAULT_RENEW_BEFORE;
+            value = Long.parseLong(minutes.trim());
         } catch (NumberFormatException e) {
-            return DEFAULT_RENEW_BEFORE;
+            throw refused(minutes);
         }
+        if (value <= 0 || value > Long.MAX_VALUE / 60) {
+            throw refused(minutes);
+        }
+        return Duration.ofMinutes(value);
+    }
+
+    private static IllegalArgumentException refused(String minutes) {
+        return new IllegalArgumentException(ENV_RENEW_BEFORE_MINUTES
+                + " must be a positive whole number of minutes (got \"" + minutes + "\")");
     }
 
     // ------------------------------------------------------------ what is kept
