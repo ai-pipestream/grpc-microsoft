@@ -617,6 +617,12 @@ behaviour.
 - `DownloadContent` sends metadata first, then chunks of `chunk_bytes`.
   When `chunk_bytes` is 0 it uses `MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES`
   (1 MiB), which `MICROSOFT_DOWNLOAD_CHUNK_BYTES` can override.
+- A `chunk_bytes` above the server's maximum chunk is lowered to it, not
+  refused. The maximum is `MicrosoftGrpcService.DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES`
+  (4,194,299 bytes: the largest chunk whose message fits in the 4 MiB a gRPC
+  client accepts by default), which `MICROSOFT_DOWNLOAD_MAX_CHUNK_BYTES` can
+  override. The server does not start when `MICROSOFT_DOWNLOAD_CHUNK_BYTES`
+  is above the maximum. The maximum limits one message, not the stream.
 - A `max_bytes` of 0 means no cap, and there is no total-size cap. The
   stream honours flow control (`isReady`/`onReady`).
 - `/content` 302 redirects are followed without the bearer, and `Range` is

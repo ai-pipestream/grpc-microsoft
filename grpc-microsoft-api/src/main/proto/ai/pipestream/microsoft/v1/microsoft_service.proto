@@ -823,7 +823,8 @@ message DownloadContentRequest {
   // Number of bytes to return from offset; 0 = to the end.
   int64 length = 6;
   // Preferred chunk size per streamed message, in bytes; 0 = server
-  // default.
+  // default. The server lowers a value above its configured maximum to
+  // that maximum.
   int32 chunk_bytes = 7;
   // Per-item expansions to fetch on the leading metadata message; unset =
   // metadata plus list columns.
