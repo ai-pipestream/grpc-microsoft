@@ -47,7 +47,7 @@ on:
         type: string
         default: ""
       live_admin_restore_role:
-        description: After this run's coverage and write jobs, set the test app's role on the test site to this role (read, write, manage or full_control)
+        description: After this run's live jobs, set the test app's role on the test site to this role (read, write, manage or full_control)
         type: string
         default: ""
       import_recordings_run_id:
@@ -467,9 +467,9 @@ jobs:
           if-no-files-found: ignore
 
   # Manual only: puts the test app's role on the test site back after the
-  # coverage and write jobs of a run that lowered it, whatever their outcome.
+  # live jobs of a run that lowered it, whatever their outcome.
   live-microsoft-admin-restore:
-    needs: [live-microsoft-admin, live-microsoft-coverage, live-microsoft-write, live-microsoft-grant-probe]
+    needs: [live-microsoft-admin, live-microsoft-coverage, live-microsoft-write, live-microsoft-grant-probe, live-microsoft-changes]
     if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.live_admin_restore_role != '' }}
     runs-on: ubuntu-latest
     steps:
@@ -647,7 +647,8 @@ jobs:
   # notification receiver, so a temporary Cloudflare quick tunnel (no account,
   # random URL, gone when the job ends) forwards to it for this run only.
   live-microsoft-changes:
-    if: github.event_name == 'workflow_dispatch' && inputs.run_live_changes
+    needs: live-microsoft-admin
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.run_live_changes && (needs.live-microsoft-admin.result == 'success' || needs.live-microsoft-admin.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
