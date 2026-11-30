@@ -841,6 +841,7 @@ class MicrosoftLiveCoverageIT {
                 .setDriveId(driveId).setItemId(itemId).setLength(RANGE_BYTES).setInclude(bare).build(),
                 Math.min(RANGE_BYTES, size), false, false);
         downloadItem(driveId, itemId, size, office);
+        downloadItemOverLimit(driveId, itemId, size);
     }
 
     /**
@@ -917,6 +918,38 @@ class MicrosoftLiveCoverageIT {
                 problems.add("expected " + expected + " bytes, inlined " + bytes);
             }
             sized(rpc, label, bytes + " bytes inlined", problems, office);
+        } catch (Throwable t) {
+            error(rpc, label, t);
+        }
+    }
+
+    /** Inline content of a file larger than the request's limit: refused, pointing at DownloadContent. */
+    @SuppressWarnings("deprecation")
+    private void downloadItemOverLimit(String driveId, String itemId, long size) {
+        String rpc = "DownloadItem";
+        String label = "DownloadItem [inline content over max_inline_bytes]";
+        if (size < 2) {
+            skip(rpc, label, "the file is " + size + " bytes, so no positive limit is below its size");
+            return;
+        }
+        long limit = size - 1;
+        try {
+            DownloadItemResponse response = stub().downloadItem(DownloadItemRequest.newBuilder()
+                    .setDriveId(driveId).setItemId(itemId).setIncludeContent(true)
+                    .setMaxInlineBytes(limit).setInclude(DriveItemInclude.getDefaultInstance()).build());
+            rows.add(new Row(rpc, label, "NOT_REFUSED", "a " + size + " byte file with max_inline_bytes "
+                    + limit + " came back with " + response.getItem().getContent().size()
+                    + " bytes inlined", true));
+        } catch (StatusRuntimeException e) {
+            String description = e.getStatus().getDescription() == null ? "" : e.getStatus().getDescription();
+            if (e.getStatus().getCode() == Status.Code.FAILED_PRECONDITION
+                    && description.contains("use DownloadContent")) {
+                rows.add(new Row(rpc, label, "OK", "refused a " + size + " byte file with max_inline_bytes "
+                        + limit + ": " + clip(description), false));
+            } else {
+                rows.add(new Row(rpc, label, e.getStatus().getCode().name(), "expected FAILED_PRECONDITION"
+                        + " pointing at DownloadContent: " + clip(description), true));
+            }
         } catch (Throwable t) {
             error(rpc, label, t);
         }
