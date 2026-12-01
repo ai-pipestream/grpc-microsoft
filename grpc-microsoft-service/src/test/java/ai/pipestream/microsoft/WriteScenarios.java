@@ -365,6 +365,9 @@ final class WriteScenarios {
                         this::uploadLarge),
                 new Scenario("upload-resumed", "UploadItem", "UploadItem [resumed session]",
                         this::uploadResumed),
+                new Scenario("upload-cancelled", "UploadItem",
+                        "UploadItem [content longer than its size cancels the session]",
+                        this::uploadCancelled),
                 new Scenario("upload-no-size", "UploadItem", "UploadItem [no declared size]",
                         this::uploadWithoutASize),
                 new Scenario("list-children", "ListChildren", "ListChildren [test folder]",
@@ -637,6 +640,49 @@ final class WriteScenarios {
         check(sha256(download(item.getId())).equals(sha256(content)), "downloaded sha256 differs");
         return "interrupted at " + committed + " of " + content.length
                 + " bytes, resumed, sha256 read back equal";
+    }
+
+    private String uploadCancelled() throws Exception {
+        byte[] content = content("cancelled.bin", 12 * UNIT + 778);
+        long size = content.length - 1L;
+        UploadItemHeader.Builder header = header("cancelled.bin", size, 5 * UNIT);
+        Collector<UploadItemResponse> first = new Collector<>();
+        StreamObserver<UploadItemRequest> requests = async.uploadItem(first);
+        requests.onNext(frame(header));
+        sendChunks(requests, content, 0, content.length);
+        requests.onNext(end(sha256(content)));
+        requests.onCompleted();
+        String token = "";
+        long committed = 0;
+        io.grpc.Status.Code refused = null;
+        while (refused == null) {
+            try {
+                UploadItemResponse progress = first.next();
+                if (progress.hasProgress()) {
+                    token = progress.getProgress().getResumeToken();
+                    committed = progress.getProgress().getCommittedBytes();
+                }
+            } catch (StatusRuntimeException e) {
+                refused = e.getStatus().getCode();
+            }
+        }
+        check(refused == io.grpc.Status.Code.INVALID_ARGUMENT,
+                "the longer content was answered " + refused);
+        check(!token.isEmpty() && committed > 0, "no fragment was committed before the refusal");
+
+        Collector<UploadItemResponse> second = new Collector<>();
+        requests = async.uploadItem(second);
+        requests.onNext(frame(header.setResumeToken(token).setResumeOffset(committed)));
+        requests.onCompleted();
+        try {
+            second.await();
+        } catch (StatusRuntimeException e) {
+            check(e.getStatus().getCode() == io.grpc.Status.Code.NOT_FOUND,
+                    "resuming the session was answered " + e.getStatus().getCode());
+            return "INVALID_ARGUMENT after " + committed + " of " + size
+                    + " declared bytes; the session is gone (resume NOT_FOUND)";
+        }
+        throw new AssertionError("the upload session could still be resumed");
     }
 
     private String uploadWithoutASize() throws Exception {
@@ -1401,6 +1447,7 @@ final class WriteScenarios {
                 .forEachRemaining(response -> names.add(response.getItem().getName()));
         check(names.containsAll(List.of("small.txt", "large.bin", "resumed.bin")),
                 "the folder lists " + names);
+        check(!names.contains("cancelled.bin"), "the cancelled upload was stored");
         return names.size() + " children, the uploads among them";
     }
 
