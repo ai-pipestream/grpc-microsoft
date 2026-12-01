@@ -647,7 +647,7 @@ final class WriteScenarios {
     }
 
     private String uploadCancelled() throws Exception {
-        byte[] content = content("cancelled.bin", 12 * UNIT + 778);
+        byte[] content = content("cancelled.bin", GraphFiles.SIMPLE_UPLOAD_LIMIT + 3 * UNIT + 778);
         long size = content.length - 1L;
         UploadItemHeader.Builder header = header("cancelled.bin", size, 5 * UNIT);
         Collector<UploadItemResponse> first = new Collector<>();
