@@ -26,6 +26,7 @@ import ai.pipestream.microsoft.v1.ListTemplate;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
 import ai.pipestream.microsoft.v1.MutateRequest;
 import ai.pipestream.microsoft.v1.MutateResponse;
+import ai.pipestream.microsoft.v1.Permission;
 import ai.pipestream.microsoft.v1.PermissionTarget;
 import ai.pipestream.microsoft.v1.UpdateDriveItemRequest;
 import ai.pipestream.microsoft.v1.UpdateListItemFieldsRequest;
@@ -34,6 +35,15 @@ import ai.pipestream.microsoft.v1.UploadItemHeader;
 import ai.pipestream.microsoft.v1.UploadItemRequest;
 import ai.pipestream.microsoft.v1.UploadItemResponse;
 import ai.pipestream.microsoft.v1.WriteErrorCode;
+import ai.pipestream.microsoft.v1.GrantLinkAccessRequest;
+import ai.pipestream.microsoft.v1.InviteRecipientsRequest;
+import ai.pipestream.microsoft.v1.ListGroupsRequest;
+import ai.pipestream.microsoft.v1.ListGroupsResponse;
+import ai.pipestream.microsoft.v1.ListUsersRequest;
+import ai.pipestream.microsoft.v1.ListUsersResponse;
+import ai.pipestream.microsoft.v1.RevokeLinkAccessRequest;
+import ai.pipestream.microsoft.v1.SharingRecipient;
+import ai.pipestream.microsoft.v1.UpdatePermissionRequest;
 import com.google.protobuf.ByteString;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
@@ -47,6 +57,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -203,6 +214,7 @@ class MicrosoftLiveGrantProbeIT {
             return;
         }
         DriveItemRef ref = DriveItemRef.newBuilder().setDriveId(driveId).setItemId(fileId).build();
+        sharingWithPeople(file, ref);
         row("UpdateDriveItem [name]", () -> stub.updateDriveItem(UpdateDriveItemRequest.newBuilder()
                 .setItem(ref).setName(FILE_PREFIX + "renamed-" + name).build()));
         mutate(List.of(MutateRequest.newBuilder().setOpId("update drive item").setUpdateDriveItem(
@@ -211,18 +223,114 @@ class MicrosoftLiveGrantProbeIT {
                 DeleteDriveItemRequest.newBuilder().setItem(ref).build()));
     }
 
+    /** Names a directory user on a link and invites a directory group to the probe's own file, then removes both. */
+    private void sharingWithPeople(PermissionTarget file, DriveItemRef ref) throws Exception {
+        String[] userId = new String[1];
+        String[] groupId = new String[1];
+        row("ListUsers", () -> {
+            Iterator<ListUsersResponse> users = stub.listUsers(ListUsersRequest.getDefaultInstance());
+            userId[0] = users.hasNext() ? users.next().getUser().getId() : null;
+            return null;
+        });
+        row("ListGroups", () -> {
+            Iterator<ListGroupsResponse> groups = stub.listGroups(ListGroupsRequest.getDefaultInstance());
+            groupId[0] = groups.hasNext() ? groups.next().getGroup().getId() : null;
+            return null;
+        });
+        String[] link = new String[1];
+        if (userId[0] == null) {
+            System.out.println(TAG + "| GrantLinkAccess, RevokeLinkAccess | NOT TRIED, no directory user");
+        } else {
+            SharingRecipient user = SharingRecipient.newBuilder().setObjectId(userId[0]).build();
+            Permission[] created = new Permission[1];
+            row("CreateSharingLink [view, users]", () -> {
+                created[0] = stub.createSharingLink(CreateSharingLinkRequest.newBuilder().setTarget(file)
+                        .setType("view").setScope("users").build()).getPermission();
+                return link[0] = created[0].getId();
+            });
+            if (link[0] != null) {
+                System.out.println(TAG + "the link as created: " + linkFacts(created[0]));
+                row("GetPermission [the link for named people]", () -> {
+                    Permission read = stub.getPermission(GetPermissionRequest.newBuilder().setTarget(file)
+                            .setPermissionId(link[0]).build()).getPermission();
+                    System.out.println(TAG + "the link as read: " + linkFacts(read));
+                    return null;
+                });
+                row("GrantLinkAccess [a directory user, no share id]", () -> stub.grantLinkAccess(
+                        GrantLinkAccessRequest.newBuilder().setItem(ref).setPermissionId(link[0])
+                                .addRecipients(user).addRoles("read").build()),
+                        Status.Code.FAILED_PRECONDITION);
+                row("GrantLinkAccess [a directory user, share id from the create]", () -> stub.grantLinkAccess(
+                        GrantLinkAccessRequest.newBuilder().setItem(ref).setPermissionId(link[0])
+                                .setShareId(created[0].getShareId())
+                                .addRecipients(user).addRoles("read").build()));
+                row("RevokeLinkAccess [the directory user]", () -> stub.revokeLinkAccess(
+                        RevokeLinkAccessRequest.newBuilder().setItem(ref).setPermissionId(link[0])
+                                .addGrantees(user).build()));
+                row("DeletePermission [the link for named people]", () -> stub.deletePermission(
+                        DeletePermissionRequest.newBuilder().setTarget(file).setPermissionId(link[0]).build()));
+            }
+        }
+        if (groupId[0] == null) {
+            System.out.println(TAG + "| InviteRecipients, UpdatePermission | NOT TRIED, no directory group");
+            return;
+        }
+        String[] invited = new String[1];
+        row("InviteRecipients [a directory group, no mail]", () -> invited[0] = stub.inviteRecipients(
+                InviteRecipientsRequest.newBuilder().setItem(ref)
+                        .addRecipients(SharingRecipient.newBuilder().setObjectId(groupId[0])).addRoles("read")
+                        .setRequireSignIn(true).build()).getPermissions(0).getId());
+        if (invited[0] != null) {
+            row("UpdatePermission [read to write]", () -> invited[0] = stub.updatePermission(
+                    UpdatePermissionRequest.newBuilder().setTarget(file).setPermissionId(invited[0])
+                            .addRoles("write").build()).getPermission().getId());
+            row("DeletePermission [the invited group]", () -> stub.deletePermission(
+                    DeletePermissionRequest.newBuilder().setTarget(file).setPermissionId(invited[0]).build()));
+        }
+    }
+
     /** Prints one row for a call; anything but OK and PERMISSION_DENIED fails the run at its end. */
     private void row(String label, Callable<?> call) throws Exception {
+        row(label, call, Status.Code.PERMISSION_DENIED);
+    }
+
+    /** Prints one row; an answer other than OK, PERMISSION_DENIED and {@code alsoAnAnswer} fails the run. */
+    private void row(String label, Callable<?> call, Status.Code alsoAnAnswer) throws Exception {
         String outcome = "OK";
         try {
             call.call();
         } catch (io.grpc.StatusRuntimeException e) {
-            outcome = e.getStatus().getCode().name();
-            if (e.getStatus().getCode() != Status.Code.PERMISSION_DENIED) {
-                unexpected.add(label + " " + outcome + " " + e.getStatus().getDescription());
+            Status.Code code = e.getStatus().getCode();
+            outcome = code.name();
+            if (code != Status.Code.PERMISSION_DENIED) {
+                if (code != alsoAnAnswer) {
+                    unexpected.add(label + " " + outcome + " " + e.getStatus().getDescription());
+                }
+                outcome += " " + reason(e.getStatus().getDescription());
             }
         }
         System.out.println(TAG + "| " + label + " | " + outcome);
+    }
+
+    /** Which of the parts GrantLinkAccess needs Graph returned for a link. */
+    private static String linkFacts(Permission permission) {
+        return "link " + (permission.hasLink() ? "yes" : "no")
+                + ", address " + (permission.getLink().getWebUrl().isEmpty() ? "no" : "yes")
+                + ", share id " + (permission.getShareId().isEmpty() ? "no" : "yes");
+    }
+
+    /** What may be printed of a status description: Graph's status and code, or a text with no id or address in it. */
+    static String reason(String description) {
+        if (description == null || description.isEmpty()) {
+            return "(no detail)";
+        }
+        int colon = description.indexOf(':');
+        if (description.startsWith("Graph ") && colon > 0) {
+            return "(" + description.substring(0, colon) + ")";
+        }
+        boolean plain = description.length() <= 120 && description.chars()
+                .allMatch(c -> Character.isLetter(c) || c == ' ' || c == '_' || c == ',' || c == '.');
+        return plain ? "(" + description + ")" : "(detail withheld)";
     }
 
     /** Sends the ops in one Mutate call and prints one row for each. */

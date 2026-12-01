@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.protobuf.Timestamp;
+import io.grpc.Status;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
@@ -172,11 +173,29 @@ final class PermissionWriter {
         body.set("recipients", recipients(request.getRecipientsList(), "recipients"));
         body.set("roles", roles(request.getRolesList()));
         // Graph answers 501 to the action on the item's own route.
-        String shareId = graph.get(link(request.getItem(), request.getPermissionId())).path("shareId").asText("");
-        if (shareId.isEmpty()) {
+        String shareId = request.getShareId().isEmpty()
+                ? shareId(graph.get(link(request.getItem(), request.getPermissionId())))
+                : request.getShareId();
+        return graph.post("/shares/" + GraphPaths.segment(shareId, "share id") + "/permission/grant", body);
+    }
+
+    /**
+     * The id the shares API knows a link by.
+     *
+     * @param permission the link's permission as Graph answers it
+     * @return the share id
+     */
+    static String shareId(JsonNode permission) {
+        String shareId = permission.path("shareId").asText("");
+        if (!shareId.isEmpty()) {
+            return shareId;
+        }
+        if (!permission.path("link").isObject()) {
             throw new IllegalArgumentException("permission_id does not name a sharing link");
         }
-        return graph.post("/shares/" + GraphPaths.segment(shareId, "share id") + "/permission/grant", body);
+        throw Status.FAILED_PRECONDITION
+                .withDescription("Graph did not return the share id of this link, pass share_id")
+                .asRuntimeException();
     }
 
     /**

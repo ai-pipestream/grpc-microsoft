@@ -98,10 +98,10 @@
           "PrincipalId" : 5
         }, {
           "Member" : {
-            "Id" : 84,
+            "Id" : 99,
             "IsHiddenInUI" : false,
-            "LoginName" : "pipestream-live-write-20261130-055214-2f941e80-group",
-            "Title" : "pipestream-live-write-20261130-055214-2f941e80-group",
+            "LoginName" : "pipestream-live-write-20261130-234711-efb93273-group",
+            "Title" : "pipestream-live-write-20261130-234711-efb93273-group",
             "PrincipalType" : 8,
             "AllowMembersEditMembership" : false,
             "AllowRequestToJoinLeave" : false,
@@ -123,7 +123,7 @@
             "Order" : 128,
             "RoleTypeKind" : 2
           } ],
-          "PrincipalId" : 84
+          "PrincipalId" : 99
         } ]
       }
     }

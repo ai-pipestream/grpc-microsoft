@@ -8,14 +8,17 @@ is not named here.
 - **Proven**: passed, or was refused, in a live run against the test tenant.
 - **Assumed**: from Microsoft's documentation or by inference; never tried.
 
-Last checked against the test tenant: 2026-11-27. That day the test app's
+Last checked against the test tenant: 2026-11-30. On 2026-11-27 the test app's
 site grant was set to `read`, `write` and `manage` in turn for one read-only
 coverage run each, and to `manage` for one write run (`ci` workflow:
 `run_live_admin`, `live_admin_set_role`, `run_live_coverage` or
 `run_live_write`, `live_admin_restore_role`), then put back to
 `fullcontrol`. The test site keeps one sample file and one list item for
 these runs (`run_live_fixture`). Writes that need no new list were then
-tried next to that fixture with `read` and `write` (`run_live_grant_probe`).
+tried next to that fixture with `read` and `write` (`run_live_grant_probe`),
+and on 2026-11-29 the sharing rpcs that name people with `write`. On
+2026-11-30 the change rpcs were run with `write` and `read`
+(`run_live_changes`); such a run leaves out the writes its grant refuses.
 
 ## Identities
 
@@ -37,6 +40,9 @@ admin consent. No signed-in user.
 - Not needed: Graph `Sites.Read.All`, `Sites.ReadWrite.All`, `Files.Read.All`.
   They were removed from the test app on 2026-11-22 and every site-scoped rpc
   still passes (run 45031978792).
+- The test connector app's "configured permissions" list in the Entra portal
+  names the same application permissions as are granted (corrected
+  2026-11-29), so "Grant admin consent" there adds nothing.
 - Consenting to application permissions needs a Global Administrator or a
   Privileged Role Administrator (assumed).
 
@@ -56,12 +62,12 @@ the rpc calls SharePoint REST and also needs SharePoint Online
 | `ListSiteGroups`, `GetSiteRoleInheritance`, `ListSiteRoleDefinitions`, `ListSiteChanges` (REST) | `read` | Proven with `read` (run 46048663953) |
 | `ListSiteGroupMembers`, `ListSiteRoleAssignments`, `Sync` with `include_security` (REST) | `fullcontrol` | Proven: refused with `read`, `write` and `manage` (runs 46048663953, 46049284457, 46050146348), pass with `fullcontrol` (run 45038404991) |
 | `ListPermissions` on a site | `fullcontrol` | Proven: refused with `read`, `write` and `manage` (same runs), pass with `fullcontrol` (run 45065737777) |
-| `WatchChanges` with `site_changes` (REST) | `read` | Assumed below `fullcontrol`: it reads the change log that `ListSiteChanges` reads. Proven with `fullcontrol` |
+| `WatchChanges` with `site_changes` (REST) | `read` | Proven with `read`: the first pass took the end of the log and the pass since the cursor answered, with no change to read (run 46363065146). With `write` the pass since the cursor read the changes of a shared file (run 46358263259) |
 | `SetSiteRoleInheritance`, `CreateSiteGroup`, `DeleteSiteGroup`, `AddSiteGroupMember`, `RemoveSiteGroupMember`, `AddSiteRoleAssignment`, `RemoveSiteRoleAssignment` (REST) | `fullcontrol` | Proven: `SetSiteRoleInheritance` and `CreateSiteGroup` are refused with `manage` (run 46051076476), so the steps that build on them did not run there. The whole row passes with `fullcontrol` |
-| `CreateSharingLink`, `GetPermission`, `DeletePermission` | `write` | Proven: a view link for the organization is created, read and removed with `write` (run 46065040742); the create is refused with `read` (run 46064204864). `GetPermission` with `read` not tried. A link of scope anonymous is refused by the test site (`sharingDisabled`), so that case is not proven |
-| `InviteRecipients`, `UpdatePermission`, `GrantLinkAccess`, `RevokeLinkAccess` | `write` | Assumed for `write`: they change the same permissions as the row above. Proven with `fullcontrol` (write run 46054394305) |
-| `CreateSubscription`, `GetSubscription`, `ListSubscriptions`, `UpdateSubscription`, `ReauthorizeSubscription`, `DeleteSubscription` on a drive | `read` | Assumed below `fullcontrol`. Proven with `fullcontrol`, security notifications included. Microsoft documents `Files.ReadWrite.All`; the site grant was enough. A subscription on a list was not tried |
-| `WatchChanges` | What its `Sync` passes need (rows above) | Proven with `fullcontrol` |
+| `CreateSharingLink`, `GetPermission`, `DeletePermission` | `write` | Proven: a view link for the organization is created, read and removed with `write` (run 46065040742); the create is refused with `read` (run 46064204864). `GetPermission` on its own passes with `read` (run 46353503253). A link of scope anonymous is refused by the test site (`sharingDisabled`), so that case is not proven |
+| `InviteRecipients`, `UpdatePermission`, `GrantLinkAccess`, `RevokeLinkAccess` | `write` | Proven: a directory group is invited without mail, its role changed and removed, and a directory user is put on a link and taken off, all with `write` (runs 46319099057, 46340932016). `GrantLinkAccess` needs `share_id` from the create answer there: with `write` and with `manage` Graph returns a link's share id when the link is created but not when it is read, and without `share_id` the rpc answers `FAILED_PRECONDITION` (runs 46340932016, 46352370002). With `fullcontrol` the read returns it and the rpc passes with and without `share_id` (run 46339984458). With `read` not tried |
+| `CreateSubscription`, `GetSubscription`, `ListSubscriptions`, `UpdateSubscription`, `ReauthorizeSubscription`, `DeleteSubscription` on a drive | `read` | Proven with `read`: a subscription on a drive with security notifications is created, read, listed, renewed, reauthorized and deleted (run 46363065146). Its notifications were received with `write` (runs 46354153201, 46358263259); with `read` the run cannot change a file, so none was awaited. Microsoft documents `Files.ReadWrite.All`; the site grant was enough. A subscription on a list was not tried |
+| `WatchChanges` | What its `Sync` passes need (rows above) | Proven: the first pass of a drive with `read` (run 46363065146), a pass started by a notification with `write` (run 46358263259) |
 | `WatchNotifications`, `ListSubscriptionRenewals` | Nothing in Microsoft 365: they read the server's own state | By construction |
 
 Not tied to a site grant:
@@ -93,22 +99,15 @@ So the smallest working sets are:
 | `ListSiteAppGrants`, `EnsureSiteAppGrant`, `RevokeSiteAppGrant` | Graph `Sites.FullControl.All` | Proven: a grant was created, changed and revoked (runs 45037974601, 45043224505) |
 
 The admin app has no Entra permission and cannot list users or groups
-(proven). It runs as its own process and only when grants change.
+(proven). It needs no SharePoint Online role: the test admin app's was
+removed on 2026-11-29 and it changed a grant after that (run 46316051787).
+It runs as its own process and only when grants change.
 
 ## Open
 
-- `WatchChanges` and subscriptions below `fullcontrol`.
-- `InviteRecipients`, `UpdatePermission`, `GrantLinkAccess` and
-  `RevokeLinkAccess` below `fullcontrol`, `GetPermission` with `read`, and a
-  link of scope anonymous.
+- A notification received while the site grant is `read`: the run cannot
+  change a file with that grant, so it awaited none.
+- A link of scope anonymous: the test site refuses it.
 - `Group.ReadWrite.All` is tenant-wide: it lets the app change every group.
   Leave it out unless the Entra group writes are used.
 - `GetGroup` with `GroupMember.Read.All` alone.
-- The test admin app also holds SharePoint Online `Sites.FullControl.All`,
-  used once to read role assignments as the admin. The admin service does not
-  call SharePoint REST, so it should be removable (assumed).
-- The test connector app's "configured permissions" list in the Entra portal
-  does not match what is granted: it still names `Sites.Read.All`,
-  `Sites.ReadWrite.All` and `Files.Read.All`, which are not granted. Do not
-  press "Grant admin consent" there until the list is corrected; it would
-  grant those three.

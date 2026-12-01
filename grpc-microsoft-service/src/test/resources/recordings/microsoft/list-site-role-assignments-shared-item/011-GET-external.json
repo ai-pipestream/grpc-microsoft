@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000008')/items(391)/roleassignments?$expand=Member,RoleDefinitionBindings",
+    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000008')/items(425)/roleassignments?$expand=Member,RoleDefinitionBindings",
     "authorized" : true,
     "headers" : { }
   },
@@ -154,10 +154,10 @@
           "PrincipalId" : 41
         }, {
           "Member" : {
-            "Id" : 82,
+            "Id" : 97,
             "IsHiddenInUI" : false,
-            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000090.OrganizationView.permission-0005",
-            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000090.OrganizationView.permission-0005",
+            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000092.OrganizationView.permission-0005",
+            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000092.OrganizationView.permission-0005",
             "PrincipalType" : 8,
             "AllowMembersEditMembership" : false,
             "AllowRequestToJoinLeave" : false,
@@ -179,13 +179,13 @@
             "Order" : 128,
             "RoleTypeKind" : 2
           } ],
-          "PrincipalId" : 82
+          "PrincipalId" : 97
         }, {
           "Member" : {
-            "Id" : 83,
+            "Id" : 98,
             "IsHiddenInUI" : false,
-            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000090.Flexible.permission-0006",
-            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000090.Flexible.permission-0006",
+            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000092.Flexible.permission-0006",
+            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000092.Flexible.permission-0006",
             "PrincipalType" : 8,
             "AllowMembersEditMembership" : false,
             "AllowRequestToJoinLeave" : false,
@@ -207,7 +207,7 @@
             "Order" : 128,
             "RoleTypeKind" : 2
           } ],
-          "PrincipalId" : 83
+          "PrincipalId" : 98
         } ]
       }
     }
