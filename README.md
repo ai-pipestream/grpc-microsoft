@@ -147,7 +147,9 @@ certificate credential and the site grant `fullcontrol`.
 the organization, for anyone, or for named people) and `InviteRecipients`
 grants people or groups access to a drive item; neither sends mail unless
 asked. `GrantLinkAccess` and `RevokeLinkAccess` add people to and take them
-off a link, `GetPermission` reads one permission, `UpdatePermission` changes
+off a link; with the site grant `write`, `GrantLinkAccess` needs the
+`share_id` that `CreateSharingLink` answered, because Graph does not return
+it again. `GetPermission` reads one permission, `UpdatePermission` changes
 its roles or expiry and `DeletePermission` removes it. SharePoint keeps one
 hidden group for each link; `SiteGroup.sharing_link` and
 `SitePrincipal.sharing_link` say which item, kind of link and scope such a

@@ -258,6 +258,78 @@
               "reason" : "deleted"
             }
           } ]
+        }, {
+          "id" : "00000000-0000-4000-8000-000000000076",
+          "@removed" : {
+            "reason" : "changed"
+          },
+          "members@delta" : [ {
+            "@odata.type" : "#microsoft.graph.user",
+            "id" : "00000000-0000-4000-8000-000000000018",
+            "@removed" : {
+              "reason" : "deleted"
+            }
+          } ]
+        }, {
+          "id" : "00000000-0000-4000-8000-000000000077",
+          "@removed" : {
+            "reason" : "changed"
+          },
+          "members@delta" : [ {
+            "@odata.type" : "#microsoft.graph.user",
+            "id" : "00000000-0000-4000-8000-000000000018",
+            "@removed" : {
+              "reason" : "deleted"
+            }
+          } ]
+        }, {
+          "id" : "00000000-0000-4000-8000-000000000078",
+          "@removed" : {
+            "reason" : "changed"
+          },
+          "members@delta" : [ {
+            "@odata.type" : "#microsoft.graph.user",
+            "id" : "00000000-0000-4000-8000-000000000018",
+            "@removed" : {
+              "reason" : "deleted"
+            }
+          } ]
+        }, {
+          "id" : "00000000-0000-4000-8000-000000000079",
+          "@removed" : {
+            "reason" : "changed"
+          },
+          "members@delta" : [ {
+            "@odata.type" : "#microsoft.graph.user",
+            "id" : "00000000-0000-4000-8000-000000000018",
+            "@removed" : {
+              "reason" : "deleted"
+            }
+          } ]
+        }, {
+          "id" : "00000000-0000-4000-8000-000000000080",
+          "@removed" : {
+            "reason" : "changed"
+          },
+          "members@delta" : [ {
+            "@odata.type" : "#microsoft.graph.user",
+            "id" : "00000000-0000-4000-8000-000000000018",
+            "@removed" : {
+              "reason" : "deleted"
+            }
+          } ]
+        }, {
+          "id" : "00000000-0000-4000-8000-000000000081",
+          "@removed" : {
+            "reason" : "changed"
+          },
+          "members@delta" : [ {
+            "@odata.type" : "#microsoft.graph.user",
+            "id" : "00000000-0000-4000-8000-000000000018",
+            "@removed" : {
+              "reason" : "deleted"
+            }
+          } ]
         } ]
       }
     }

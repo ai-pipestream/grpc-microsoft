@@ -132,6 +132,31 @@ final class ChangeScenarios {
     record Scenario(String id, String rpc, String label, WriteScenarios.Step step) {
     }
 
+    /** The site grant a run was given; it decides which of its own writes the run makes. */
+    enum SiteGrant {
+        /** The run writes nothing to the site. */
+        READ,
+        /** The run writes files and links, no site group. */
+        WRITE,
+        /** The run makes every write. */
+        FULL_CONTROL;
+
+        /**
+         * Reads a role name as the {@code ci} workflow spells it.
+         *
+         * @param role {@code read}, {@code write}, {@code manage} or {@code full_control}; blank = full control
+         * @return the grant
+         */
+        static SiteGrant of(String role) {
+            return switch (role == null ? "" : role.trim()) {
+                case "read" -> READ;
+                case "write", "manage" -> WRITE;
+                case "", "full_control" -> FULL_CONTROL;
+                default -> throw new IllegalArgumentException("unknown site role " + role);
+            };
+        }
+    }
+
     private final MicrosoftChangeServiceGrpc.MicrosoftChangeServiceBlockingStub blocking;
     private final MicrosoftChangeServiceGrpc.MicrosoftChangeServiceStub async;
     private final MicrosoftServiceGrpc.MicrosoftServiceBlockingStub microsoft;
@@ -149,6 +174,7 @@ final class ChangeScenarios {
     private String shortLivedId;
     private long shortLivedCreated;
     private Duration lifecycleWait = LIFECYCLE_WAIT;
+    private SiteGrant siteGrant = SiteGrant.FULL_CONTROL;
     private String directoryCursor;
     private String userPrincipalName;
     private String fileId;
@@ -193,6 +219,15 @@ final class ChangeScenarios {
      */
     void lifecycleWait(Duration wait) {
         lifecycleWait = wait.compareTo(LONGEST_LIFECYCLE_WAIT) > 0 ? LONGEST_LIFECYCLE_WAIT : wait;
+    }
+
+    /**
+     * Sets the site grant the run was given.
+     *
+     * @param grant the grant
+     */
+    void siteGrant(SiteGrant grant) {
+        siteGrant = grant;
     }
 
     /** Every step, in run order. */
@@ -387,6 +422,10 @@ final class ChangeScenarios {
 
     private String writeFile() throws Exception {
         need(watch, "an open watch");
+        if (siteGrant == SiteGrant.READ) {
+            close();
+            throw new Skip("the site grant is read, so the run writes no file");
+        }
         byte[] content = ChangeRecordings.content(backend.suffix());
         JsonNode item = graph.putBytes("/drives/" + backend.driveId() + "/root:/"
                 + backend.fileName() + ":/content", content, "text/plain");
@@ -633,6 +672,16 @@ final class ChangeScenarios {
                 .getSiteChangeTokensOrDefault(backend.siteId(), "").isBlank(),
                 "the resume cursor holds no change token of the site");
 
+        if (siteGrant == SiteGrant.READ) {
+            List<WatchChangesResponse> next = firstPass(request.setResumeCursor(cursor).build());
+            SiteChangeSnapshot read = siteSnapshot(next);
+            long changes = next.stream().filter(WatchChangesResponse::hasSiteChange).count();
+            check(read.getSource() == ChangeSource.CHANGE_SOURCE_DELTA
+                    && read.getChangeCount() == changes, "the snapshot is " + read.getSource()
+                    + " with " + read.getChangeCount() + " for " + changes + " change(s)");
+            return "first pass took the end of the log; the pass since the cursor read " + changes
+                    + " change(s); the site grant is read, so the run wrote nothing";
+        }
         JsonNode item = graph.putBytes("/drives/" + backend.driveId() + "/root:/site-log-"
                 + backend.fileName() + ":/content", ChangeRecordings.content(backend.suffix()),
                 "text/plain");
@@ -649,6 +698,15 @@ final class ChangeScenarios {
             graph.delete("/drives/" + backend.driveId() + "/items/" + id);
         }
 
+        if (siteGrant == SiteGrant.WRITE) {
+            List<SiteChange> changes = sinceCursor(request, cursor);
+            java.util.Map<String, Integer> kinds = kinds(changes);
+            check(changes.stream().anyMatch(change -> change.getObject()
+                    == SiteChangeObject.SITE_CHANGE_OBJECT_ITEM && change.getSecurable().hasListItem()),
+                    "the log holds no list item change: " + kinds);
+            return "first pass took the end of the log; after a file was shared: " + kinds
+                    + "; the site grant is below full control, so the run made no site group";
+        }
         int groupId = microsoft.createSiteGroup(ai.pipestream.microsoft.v1.CreateSiteGroupRequest.newBuilder()
                 .setSiteId(backend.siteId()).setTitle("pipestream-live-change-" + backend.suffix() + "-group")
                 .setDescription("Created by a live test run; safe to delete.").build()).getGroup().getId();
@@ -663,17 +721,8 @@ final class ChangeScenarios {
                     .setSiteId(backend.siteId()).setGroupId(groupId).build());
         }
 
-        List<WatchChangesResponse> next = firstPass(request.setResumeCursor(cursor).build());
-        SiteChangeSnapshot read = siteSnapshot(next);
-        List<SiteChange> changes = next.stream().filter(WatchChangesResponse::hasSiteChange)
-                .map(WatchChangesResponse::getSiteChange).toList();
-        check(read.getSource() == ChangeSource.CHANGE_SOURCE_DELTA
-                && read.getChangeCount() == changes.size(), "the snapshot is " + read.getSource()
-                + " with " + read.getChangeCount() + " for " + changes.size() + " change(s)");
-        java.util.Map<String, Integer> kinds = new java.util.TreeMap<>();
-        changes.forEach(change -> kinds.merge(change.getObject().name().substring(
-                "SITE_CHANGE_OBJECT_".length()) + " " + change.getType().name().substring(
-                "SITE_CHANGE_TYPE_".length()), 1, Integer::sum));
+        List<SiteChange> changes = sinceCursor(request, cursor);
+        java.util.Map<String, Integer> kinds = kinds(changes);
         check(changes.stream().anyMatch(change -> change.getObject()
                 == SiteChangeObject.SITE_CHANGE_OBJECT_ITEM && change.getSecurable().hasListItem()),
                 "the log holds no list item change: " + kinds);
@@ -686,6 +735,28 @@ final class ChangeScenarios {
         }
         return "first pass took the end of the log; after a file was shared and a group got and lost "
                 + "a member: " + kinds;
+    }
+
+    /** Reads the site's change log since a cursor and checks the pass's snapshot against it. */
+    private List<SiteChange> sinceCursor(WatchChangesRequest.Builder request, String cursor)
+            throws Exception {
+        List<WatchChangesResponse> next = firstPass(request.setResumeCursor(cursor).build());
+        SiteChangeSnapshot read = siteSnapshot(next);
+        List<SiteChange> changes = next.stream().filter(WatchChangesResponse::hasSiteChange)
+                .map(WatchChangesResponse::getSiteChange).toList();
+        check(read.getSource() == ChangeSource.CHANGE_SOURCE_DELTA
+                && read.getChangeCount() == changes.size(), "the snapshot is " + read.getSource()
+                + " with " + read.getChangeCount() + " for " + changes.size() + " change(s)");
+        return changes;
+    }
+
+    /** Counts changes by object and type. */
+    private static java.util.Map<String, Integer> kinds(List<SiteChange> changes) {
+        java.util.Map<String, Integer> kinds = new java.util.TreeMap<>();
+        changes.forEach(change -> kinds.merge(change.getObject().name().substring(
+                "SITE_CHANGE_OBJECT_".length()) + " " + change.getType().name().substring(
+                "SITE_CHANGE_TYPE_".length()), 1, Integer::sum));
+        return kinds;
     }
 
     /** Reads the site's groups until none stands for the removed link; answers the number of reads. */

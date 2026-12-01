@@ -15,10 +15,10 @@
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000024')/items(id,name,webUrl,description,eTag,createdDateTime,lastModifiedDateTime,createdBy,lastModifiedBy,contentType,sharepointIds,parentReference,deleted,fields())/$entity",
         "@odata.etag" : "\"00000000-0000-4000-8000-000000000054,7\"",
-        "createdDateTime" : "2026-11-30T05:52:36Z",
+        "createdDateTime" : "2026-11-30T23:47:34Z",
         "eTag" : "\"00000000-0000-4000-8000-000000000054,7\"",
         "id" : "1",
-        "lastModifiedDateTime" : "2026-11-30T05:53:44Z",
+        "lastModifiedDateTime" : "2026-11-30T23:48:33Z",
         "webUrl" : "https://redacted.example/url/46",
         "createdBy" : {
           "user" : {
@@ -39,7 +39,7 @@
           "siteId" : "tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002"
         },
         "contentType" : {
-          "id" : "0x0100A56F0B8236F4894694E44D27C6DEA4B4",
+          "id" : "0x01005F98CD32E4CDCF4FAA46910C3ECDEF51",
           "name" : "Item"
         },
         "sharepointIds" : {
@@ -69,8 +69,8 @@
           "PsLookups" : [ ],
           "id" : "1",
           "ContentType" : "Item",
-          "Modified" : "2026-11-30T05:53:44Z",
-          "Created" : "2026-11-30T05:52:36Z",
+          "Modified" : "2026-11-30T23:48:33Z",
+          "Created" : "2026-11-30T23:47:34Z",
           "AuthorLookupId" : "1073741822",
           "EditorLookupId" : "1073741822",
           "_UIVersionString" : "7.0",

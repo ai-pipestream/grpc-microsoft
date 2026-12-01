@@ -8,7 +8,7 @@
     },
     "body" : {
       "json" : {
-        "displayName" : "pipestream-live-write-20261130-055214-2f941e80",
+        "displayName" : "pipestream-live-write-20261130-234711-efb93273",
         "description" : "Created by the live write test; safe to delete.",
         "list" : {
           "template" : "genericList"
@@ -28,13 +28,13 @@
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists/$entity",
         "@odata.etag" : "00000000-0000-4000-8000-000000000024,0",
         "eTag" : "00000000-0000-4000-8000-000000000024,0",
-        "lastModifiedDateTime" : "2026-11-30T05:52:34Z",
-        "createdDateTime" : "2026-11-30T05:52:34Z",
+        "lastModifiedDateTime" : "2026-11-30T23:47:32Z",
+        "createdDateTime" : "2026-11-30T23:47:32Z",
         "description" : "Created by the live write test; safe to delete.",
         "id" : "00000000-0000-4000-8000-000000000024",
-        "name" : "pipestreamlivewrite202611300552142f941e80",
+        "name" : "pipestreamlivewrite20261130234711efb93273",
         "webUrl" : "https://redacted.example/url/39",
-        "displayName" : "pipestream-live-write-20261130-055214-2f941e80",
+        "displayName" : "pipestream-live-write-20261130-234711-efb93273",
         "parentReference" : {
           "siteId" : "tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002"
         },

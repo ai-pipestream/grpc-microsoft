@@ -16,7 +16,7 @@
         "createdDateTime" : "2026-10-10T02:58:54Z",
         "description" : "",
         "id" : "b!drive-0001",
-        "lastModifiedDateTime" : "2026-11-30T05:52:15Z",
+        "lastModifiedDateTime" : "2026-11-30T23:47:12Z",
         "name" : "Documents",
         "webUrl" : "https://redacted.example/url/54",
         "driveType" : "documentLibrary",
@@ -33,11 +33,11 @@
           }
         },
         "quota" : {
-          "deleted" : 16369346,
-          "remaining" : 27487756749764,
+          "deleted" : 16576382,
+          "remaining" : 27487761393788,
           "state" : "normal",
           "total" : 27487790694400,
-          "used" : 17575290
+          "used" : 12724230
         },
         "sharePointIds" : {
           "listId" : "00000000-0000-4000-8000-000000000008",
