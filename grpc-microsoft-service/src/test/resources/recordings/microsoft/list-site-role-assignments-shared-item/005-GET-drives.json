@@ -16,9 +16,9 @@
         "createdDateTime" : "2026-10-10T02:58:54Z",
         "description" : "",
         "id" : "b!drive-0001",
-        "lastModifiedDateTime" : "2026-11-30T23:47:12Z",
+        "lastModifiedDateTime" : "2026-12-01T02:05:35Z",
         "name" : "Documents",
-        "webUrl" : "https://redacted.example/url/54",
+        "webUrl" : "https://redacted.example/url/55",
         "driveType" : "documentLibrary",
         "createdBy" : {
           "user" : {
@@ -28,16 +28,16 @@
         "owner" : {
           "user" : {
             "email" : "email-1@example.invalid",
-            "id" : "00000000-0000-4000-8000-000000000018",
+            "id" : "00000000-0000-4000-8000-000000000019",
             "displayName" : "Identity 6"
           }
         },
         "quota" : {
-          "deleted" : 16576382,
-          "remaining" : 27487761393788,
+          "deleted" : 16714375,
+          "remaining" : 27487747273405,
           "state" : "normal",
           "total" : 27487790694400,
-          "used" : 12724230
+          "used" : 26706620
         },
         "sharePointIds" : {
           "listId" : "00000000-0000-4000-8000-000000000008",

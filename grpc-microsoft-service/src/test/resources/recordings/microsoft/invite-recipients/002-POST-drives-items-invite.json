@@ -9,7 +9,7 @@
     "body" : {
       "json" : {
         "recipients" : [ {
-          "objectId" : "00000000-0000-4000-8000-000000000056"
+          "objectId" : "00000000-0000-4000-8000-000000000057"
         } ],
         "roles" : [ "read" ],
         "requireSignIn" : true,

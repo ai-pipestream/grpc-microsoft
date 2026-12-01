@@ -1,14 +1,14 @@
 {
   "request" : {
     "method" : "POST",
-    "url" : "https://graph.microsoft.com/v1.0/groups/00000000-0000-4000-8000-000000000086/members/$ref",
+    "url" : "https://graph.microsoft.com/v1.0/groups/00000000-0000-4000-8000-000000000089/members/$ref",
     "authorized" : true,
     "headers" : {
       "content-type" : "application/json"
     },
     "body" : {
       "json" : {
-        "@odata.id" : "https://graph.microsoft.com/v1.0/directoryObjects/00000000-0000-4000-8000-000000000018"
+        "@odata.id" : "https://graph.microsoft.com/v1.0/directoryObjects/00000000-0000-4000-8000-000000000019"
       }
     }
   },

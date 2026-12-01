@@ -118,7 +118,40 @@ final class UploadHandler implements StreamObserver<UploadItemRequest> {
     private void fail(Throwable t) {
         closed = true;
         discardSpool();
-        responses.onError(GraphErrors.toException(t));
+        io.grpc.StatusRuntimeException error = GraphErrors.toException(t);
+        if (upload != null && !upload.finished && ENDS_SESSION.contains(error.getStatus().getCode())) {
+            cancel(upload.uploadUrl, error.getStatus().getCode());
+        }
+        responses.onError(error);
+    }
+
+    /**
+     * The codes of a failure after which the upload session cannot be
+     * resumed to a stored file: the content, its size or hash, or the
+     * destination is wrong, or Graph refused the session. A failure with any
+     * other code (Graph unavailable or throttling, a deadline, a broken
+     * stream, a wrong offset) keeps the session so the caller can resume it
+     * with the resume token it was sent.
+     */
+    static final java.util.Set<Status.Code> ENDS_SESSION = java.util.EnumSet.of(
+            Status.Code.INVALID_ARGUMENT, Status.Code.DATA_LOSS, Status.Code.FAILED_PRECONDITION,
+            Status.Code.PERMISSION_DENIED, Status.Code.NOT_FOUND, Status.Code.ALREADY_EXISTS,
+            Status.Code.ABORTED);
+
+    /** Deletes the upload session at {@code uploadUrl}; a failure to delete it is logged. */
+    private void cancel(String uploadUrl, Status.Code why) {
+        try {
+            session.files().cancelUploadSession(uploadUrl);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LOG.log(System.Logger.Level.WARNING,
+                    "an upload failed ({0}) and its upload session was not cancelled: interrupted",
+                    why);
+        } catch (Exception e) {
+            LOG.log(System.Logger.Level.WARNING,
+                    "an upload failed ({0}) and its upload session was not cancelled: {1}", why,
+                    e.toString());
+        }
     }
 
     private void start(UploadItemHeader first) throws Exception {
@@ -251,9 +284,6 @@ final class UploadHandler implements StreamObserver<UploadItemRequest> {
             }
             String actual = HexFormat.of().formatHex(digest.digest());
             if (!actual.equalsIgnoreCase(expected)) {
-                if (upload != null) {
-                    session.files().cancelUploadSession(upload.uploadUrl);
-                }
                 throw Status.DATA_LOSS
                         .withDescription("sha256 of the received content is " + actual)
                         .asRuntimeException();
@@ -409,6 +439,8 @@ final class UploadHandler implements StreamObserver<UploadItemRequest> {
         private final byte[] buffer;
         private long committed;
         private int filled;
+        /** Whether Graph stored the file, which ends the session. */
+        private boolean finished;
 
         SessionUpload(String uploadUrl, long total, long committed) {
             this.uploadUrl = uploadUrl;
@@ -439,6 +471,7 @@ final class UploadHandler implements StreamObserver<UploadItemRequest> {
         /** Sends what is left and returns the stored driveItem. */
         JsonNode finish() throws Exception {
             JsonNode stored = send();
+            finished = true;
             progress(total, uploadUrl);
             return stored;
         }

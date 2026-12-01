@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000024')/items(1)/roleassignments?$expand=Member,RoleDefinitionBindings",
+    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000025')/items(1)/roleassignments?$expand=Member,RoleDefinitionBindings",
     "authorized" : true,
     "headers" : { }
   },
@@ -98,10 +98,10 @@
           "PrincipalId" : 5
         }, {
           "Member" : {
-            "Id" : 99,
+            "Id" : 107,
             "IsHiddenInUI" : false,
-            "LoginName" : "pipestream-live-write-20261130-234711-efb93273-group",
-            "Title" : "pipestream-live-write-20261130-234711-efb93273-group",
+            "LoginName" : "pipestream-live-write-20261201-020534-ddfa05e0-group",
+            "Title" : "pipestream-live-write-20261201-020534-ddfa05e0-group",
             "PrincipalType" : 8,
             "AllowMembersEditMembership" : false,
             "AllowRequestToJoinLeave" : false,
@@ -123,7 +123,7 @@
             "Order" : 128,
             "RoleTypeKind" : 2
           } ],
-          "PrincipalId" : 99
+          "PrincipalId" : 107
         } ]
       }
     }

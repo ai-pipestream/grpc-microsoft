@@ -1,18 +1,18 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://redacted.example/url/23",
+    "url" : "https://redacted.example/url/24",
     "authorized" : false,
     "headers" : { }
   },
   "response" : {
     "status" : 200,
     "headers" : {
-      "etag" : "\"{00000000-0000-4000-8000-000000000017},2\"",
+      "etag" : "\"{00000000-0000-4000-8000-000000000018},2\"",
       "content-type" : "application/octet-stream"
     },
     "body" : {
-      "blob" : "2ee65170a1180b45c310aadcd9f3dca4f1e17c0cbcf938e75eb04b480c9a250e",
+      "blob" : "d49cb86f6415920b612acfeeeee8c88e10e8ec7d41b0cb7aff3c7198fef00055",
       "length" : 4522305
     }
   }

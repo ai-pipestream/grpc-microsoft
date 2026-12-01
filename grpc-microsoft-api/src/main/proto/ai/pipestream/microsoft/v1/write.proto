@@ -425,7 +425,11 @@ message UploadItemRequest {
 message UploadProgress {
   // Bytes stored so far.
   int64 committed_bytes = 1;
-  // Token that continues this upload in a later call.
+  // Token that continues this upload in a later call. It stays valid when
+  // the call breaks, Graph is unavailable or throttles, or a deadline
+  // passes; a call refused for its content, size, hash or destination
+  // (INVALID_ARGUMENT, DATA_LOSS, FAILED_PRECONDITION, PERMISSION_DENIED,
+  // NOT_FOUND, ALREADY_EXISTS, ABORTED) cancels the upload session.
   string resume_token = 2;
 }
 

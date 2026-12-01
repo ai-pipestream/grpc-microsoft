@@ -1,12 +1,27 @@
 {
   "request" : {
     "method" : "DELETE",
-    "url" : "https://graph.microsoft.com/v1.0/groups/00000000-0000-4000-8000-000000000086/members/00000000-0000-4000-8000-000000000018/$ref",
+    "url" : "https://graph.microsoft.com/v1.0/groups/00000000-0000-4000-8000-000000000089/members/00000000-0000-4000-8000-000000000019/$ref",
     "authorized" : true,
     "headers" : { }
   },
   "response" : {
-    "status" : 204,
-    "headers" : { }
+    "status" : 404,
+    "headers" : {
+      "content-type" : "application/json"
+    },
+    "body" : {
+      "json" : {
+        "error" : {
+          "code" : "Request_ResourceNotFound",
+          "message" : "Resource '00000000-0000-4000-8000-000000000089' does not exist or one of its queried reference-property objects are not present.",
+          "innerError" : {
+            "date" : "2026-12-01T02:06:38",
+            "request-id" : "00000000-0000-4000-8000-000000000092",
+            "client-request-id" : "00000000-0000-4000-8000-000000000092"
+          }
+        }
+      }
+    }
   }
 }

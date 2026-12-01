@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://redacted.example/url/3/_api/web/sitegroups/getbyid(97)/users",
+    "url" : "https://redacted.example/url/3/_api/web/sitegroups/getbyid(105)/users",
     "authorized" : true,
     "headers" : { }
   },

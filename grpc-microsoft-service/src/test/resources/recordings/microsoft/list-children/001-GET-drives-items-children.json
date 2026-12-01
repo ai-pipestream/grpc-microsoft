@@ -24,7 +24,7 @@
               "displayName" : "Identity 2"
             }
           },
-          "createdDateTime" : "2026-11-30T23:47:14Z",
+          "createdDateTime" : "2026-12-01T02:05:37Z",
           "eTag" : "\"{00000000-0000-4000-8000-000000000013},2\"",
           "id" : "item-0004",
           "lastModifiedBy" : {
@@ -36,14 +36,14 @@
               "displayName" : "Identity 2"
             }
           },
-          "lastModifiedDateTime" : "2026-11-30T23:47:18Z",
+          "lastModifiedDateTime" : "2026-12-01T02:05:39Z",
           "name" : "large.bin",
           "parentReference" : {
             "driveType" : "documentLibrary",
             "driveId" : "b!drive-0001",
             "id" : "item-0001",
-            "name" : "pipestream-live-write-20261130-234711-efb93273",
-            "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261130-234711-efb93273",
+            "name" : "pipestream-live-write-20261201-020534-ddfa05e0",
+            "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261201-020534-ddfa05e0",
             "sharepointIds" : {
               "listId" : "00000000-0000-4000-8000-000000000008",
               "listItemUniqueId" : "00000000-0000-4000-8000-000000000006",
@@ -58,20 +58,20 @@
           "file" : {
             "fileExtension" : ".bin",
             "hashes" : {
-              "quickXorHash" : "N3TpzbxZrnLBOt0sSnEePxySj0k="
+              "quickXorHash" : "QiJCzk3YEApy+szv/qxlGfnCodE="
             },
             "mimeType" : "application/octet-stream"
           },
           "fileSystemInfo" : {
-            "createdDateTime" : "2026-11-30T23:47:14Z",
-            "lastModifiedDateTime" : "2026-11-30T23:47:18Z"
+            "createdDateTime" : "2026-12-01T02:05:37Z",
+            "lastModifiedDateTime" : "2026-12-01T02:05:39Z"
           },
           "shared" : {
             "scope" : "users"
           },
           "sharepointIds" : {
             "listId" : "00000000-0000-4000-8000-000000000008",
-            "listItemId" : "420",
+            "listItemId" : "441",
             "listItemUniqueId" : "00000000-0000-4000-8000-000000000013",
             "siteId" : "00000000-0000-4000-8000-000000000001",
             "siteUrl" : "https://redacted.example/url/3",
@@ -81,7 +81,7 @@
           "size" : 4849787,
           "webDavUrl" : "https://redacted.example/url/12"
         }, {
-          "@odata.etag" : "\"{00000000-0000-4000-8000-000000000017},2\"",
+          "@odata.etag" : "\"{00000000-0000-4000-8000-000000000018},2\"",
           "createdBy" : {
             "application" : {
               "id" : "00000000-0000-4000-8000-000000000007",
@@ -91,8 +91,8 @@
               "displayName" : "Identity 2"
             }
           },
-          "createdDateTime" : "2026-11-30T23:47:22Z",
-          "eTag" : "\"{00000000-0000-4000-8000-000000000017},2\"",
+          "createdDateTime" : "2026-12-01T02:05:48Z",
+          "eTag" : "\"{00000000-0000-4000-8000-000000000018},2\"",
           "id" : "item-0006",
           "lastModifiedBy" : {
             "application" : {
@@ -103,14 +103,14 @@
               "displayName" : "Identity 2"
             }
           },
-          "lastModifiedDateTime" : "2026-11-30T23:47:24Z",
+          "lastModifiedDateTime" : "2026-12-01T02:05:51Z",
           "name" : "no-size.bin",
           "parentReference" : {
             "driveType" : "documentLibrary",
             "driveId" : "b!drive-0001",
             "id" : "item-0001",
-            "name" : "pipestream-live-write-20261130-234711-efb93273",
-            "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261130-234711-efb93273",
+            "name" : "pipestream-live-write-20261201-020534-ddfa05e0",
+            "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261201-020534-ddfa05e0",
             "sharepointIds" : {
               "listId" : "00000000-0000-4000-8000-000000000008",
               "listItemUniqueId" : "00000000-0000-4000-8000-000000000006",
@@ -120,33 +120,33 @@
             },
             "siteId" : "00000000-0000-4000-8000-000000000001"
           },
-          "webUrl" : "https://redacted.example/url/22",
-          "cTag" : "\"c:{00000000-0000-4000-8000-000000000017},2\"",
+          "webUrl" : "https://redacted.example/url/23",
+          "cTag" : "\"c:{00000000-0000-4000-8000-000000000018},2\"",
           "file" : {
             "fileExtension" : ".bin",
             "hashes" : {
-              "quickXorHash" : "zMfkvVNgUwVnsKQ8J9d5Zp6Uhu0="
+              "quickXorHash" : "czgCuqzyZhcfU9zL2974+tdgaRM="
             },
             "mimeType" : "application/octet-stream"
           },
           "fileSystemInfo" : {
-            "createdDateTime" : "2026-11-30T23:47:22Z",
-            "lastModifiedDateTime" : "2026-11-30T23:47:24Z"
+            "createdDateTime" : "2026-12-01T02:05:48Z",
+            "lastModifiedDateTime" : "2026-12-01T02:05:51Z"
           },
           "shared" : {
             "scope" : "users"
           },
           "sharepointIds" : {
             "listId" : "00000000-0000-4000-8000-000000000008",
-            "listItemId" : "422",
-            "listItemUniqueId" : "00000000-0000-4000-8000-000000000017",
+            "listItemId" : "444",
+            "listItemUniqueId" : "00000000-0000-4000-8000-000000000018",
             "siteId" : "00000000-0000-4000-8000-000000000001",
             "siteUrl" : "https://redacted.example/url/3",
             "tenantId" : "00000000-0000-4000-8000-000000000010",
             "webId" : "00000000-0000-4000-8000-000000000002"
           },
           "size" : 4522305,
-          "webDavUrl" : "https://redacted.example/url/22"
+          "webDavUrl" : "https://redacted.example/url/23"
         }, {
           "@odata.etag" : "\"{00000000-0000-4000-8000-000000000015},2\"",
           "createdBy" : {
@@ -158,7 +158,7 @@
               "displayName" : "Identity 2"
             }
           },
-          "createdDateTime" : "2026-11-30T23:47:19Z",
+          "createdDateTime" : "2026-12-01T02:05:41Z",
           "eTag" : "\"{00000000-0000-4000-8000-000000000015},2\"",
           "id" : "item-0005",
           "lastModifiedBy" : {
@@ -170,14 +170,14 @@
               "displayName" : "Identity 2"
             }
           },
-          "lastModifiedDateTime" : "2026-11-30T23:47:22Z",
+          "lastModifiedDateTime" : "2026-12-01T02:05:43Z",
           "name" : "resumed.bin",
           "parentReference" : {
             "driveType" : "documentLibrary",
             "driveId" : "b!drive-0001",
             "id" : "item-0001",
-            "name" : "pipestream-live-write-20261130-234711-efb93273",
-            "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261130-234711-efb93273",
+            "name" : "pipestream-live-write-20261201-020534-ddfa05e0",
+            "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261201-020534-ddfa05e0",
             "sharepointIds" : {
               "listId" : "00000000-0000-4000-8000-000000000008",
               "listItemUniqueId" : "00000000-0000-4000-8000-000000000006",
@@ -192,20 +192,20 @@
           "file" : {
             "fileExtension" : ".bin",
             "hashes" : {
-              "quickXorHash" : "YKa5OYHtuUQbEjDZ7710CwrwjTo="
+              "quickXorHash" : "AZ/K5+jNmNebq2K7ezayXrOhW68="
             },
             "mimeType" : "application/octet-stream"
           },
           "fileSystemInfo" : {
-            "createdDateTime" : "2026-11-30T23:47:19Z",
-            "lastModifiedDateTime" : "2026-11-30T23:47:22Z"
+            "createdDateTime" : "2026-12-01T02:05:41Z",
+            "lastModifiedDateTime" : "2026-12-01T02:05:43Z"
           },
           "shared" : {
             "scope" : "users"
           },
           "sharepointIds" : {
             "listId" : "00000000-0000-4000-8000-000000000008",
-            "listItemId" : "421",
+            "listItemId" : "442",
             "listItemUniqueId" : "00000000-0000-4000-8000-000000000015",
             "siteId" : "00000000-0000-4000-8000-000000000001",
             "siteUrl" : "https://redacted.example/url/3",
@@ -225,7 +225,7 @@
               "displayName" : "Identity 2"
             }
           },
-          "createdDateTime" : "2026-11-30T23:47:13Z",
+          "createdDateTime" : "2026-12-01T02:05:36Z",
           "eTag" : "\"{00000000-0000-4000-8000-000000000011},1\"",
           "id" : "item-0003",
           "lastModifiedBy" : {
@@ -237,14 +237,14 @@
               "displayName" : "Identity 2"
             }
           },
-          "lastModifiedDateTime" : "2026-11-30T23:47:13Z",
+          "lastModifiedDateTime" : "2026-12-01T02:05:36Z",
           "name" : "small.txt",
           "parentReference" : {
             "driveType" : "documentLibrary",
             "driveId" : "b!drive-0001",
             "id" : "item-0001",
-            "name" : "pipestream-live-write-20261130-234711-efb93273",
-            "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261130-234711-efb93273",
+            "name" : "pipestream-live-write-20261201-020534-ddfa05e0",
+            "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261201-020534-ddfa05e0",
             "sharepointIds" : {
               "listId" : "00000000-0000-4000-8000-000000000008",
               "listItemUniqueId" : "00000000-0000-4000-8000-000000000006",
@@ -259,20 +259,20 @@
           "file" : {
             "fileExtension" : ".txt",
             "hashes" : {
-              "quickXorHash" : "eRVNRYSPbM+pTvrdWAzuc/VaRHU="
+              "quickXorHash" : "ORVMTSSPbMcpTvJd0W3yMv/ZRHc="
             },
             "mimeType" : "text/plain"
           },
           "fileSystemInfo" : {
-            "createdDateTime" : "2026-11-30T23:47:13Z",
-            "lastModifiedDateTime" : "2026-11-30T23:47:13Z"
+            "createdDateTime" : "2026-12-01T02:05:36Z",
+            "lastModifiedDateTime" : "2026-12-01T02:05:36Z"
           },
           "shared" : {
             "scope" : "users"
           },
           "sharepointIds" : {
             "listId" : "00000000-0000-4000-8000-000000000008",
-            "listItemId" : "419",
+            "listItemId" : "440",
             "listItemUniqueId" : "00000000-0000-4000-8000-000000000011",
             "siteId" : "00000000-0000-4000-8000-000000000001",
             "siteUrl" : "https://redacted.example/url/3",

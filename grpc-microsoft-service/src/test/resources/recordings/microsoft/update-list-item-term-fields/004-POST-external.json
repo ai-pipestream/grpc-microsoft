@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "POST",
-    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000024')/fields/CreateFieldAsXml",
+    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000025')/fields/CreateFieldAsXml",
     "authorized" : true,
     "headers" : {
       "content-type" : "application/json"
@@ -25,7 +25,7 @@
         "AutofillInfo" : null,
         "AutoIndexed" : false,
         "CanBeDeleted" : true,
-        "ClientSideComponentId" : "00000000-0000-4000-8000-000000000271",
+        "ClientSideComponentId" : "00000000-0000-4000-8000-000000000273",
         "ClientSideComponentProperties" : null,
         "ClientValidationFormula" : null,
         "ClientValidationMessage" : null,
@@ -40,7 +40,7 @@
         "FromBaseType" : false,
         "Group" : "Custom Columns",
         "Hidden" : true,
-        "Id" : "00000000-0000-4000-8000-000000000280",
+        "Id" : "00000000-0000-4000-8000-000000000282",
         "Indexed" : false,
         "IndexStatus" : 0,
         "InternalName" : "PsTerm_0",
@@ -49,8 +49,8 @@
         "PinnedToFiltersPane" : false,
         "ReadOnlyField" : false,
         "Required" : false,
-        "SchemaXml" : "<Field Type=\"Note\" Hidden=\"TRUE\" CanToggleHidden=\"TRUE\" ShowInViewForms=\"FALSE\" Name=\"PsTerm_0\" StaticName=\"PsTerm_0\" DisplayName=\"PsTerm_0\" ID=\"{00000000-0000-4000-8000-000000000280}\" SourceID=\"{00000000-0000-4000-8000-000000000024}\" ColName=\"ntext4\" RowOrdinal=\"0\" />",
-        "Scope" : "/sites/WelcomeToPipestream/Lists/pipestreamlivewrite20261130234711efb93273",
+        "SchemaXml" : "<Field Type=\"Note\" Hidden=\"TRUE\" CanToggleHidden=\"TRUE\" ShowInViewForms=\"FALSE\" Name=\"PsTerm_0\" StaticName=\"PsTerm_0\" DisplayName=\"PsTerm_0\" ID=\"{00000000-0000-4000-8000-000000000282}\" SourceID=\"{00000000-0000-4000-8000-000000000025}\" ColName=\"ntext4\" RowOrdinal=\"0\" />",
+        "Scope" : "/sites/WelcomeToPipestream/Lists/pipestreamlivewrite20261201020534ddfa05e0",
         "Sealed" : false,
         "ShowInFiltersPane" : 0,
         "Sortable" : false,
