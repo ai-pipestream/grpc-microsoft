@@ -1,14 +1,14 @@
 {
   "request" : {
     "method" : "PUT",
-    "url" : "https://redacted.example/url/19",
+    "url" : "https://redacted.example/url/20",
     "authorized" : false,
     "headers" : {
       "content-range" : "bytes 3276800-4522304/4522305",
       "content-type" : "application/octet-stream"
     },
     "body" : {
-      "sha256" : "ede3958831292573b7c41ee1c59ca9a85d8f2fcb3b19791dd5ee554fd1155024",
+      "sha256" : "3b69321e9ab37c03e8133f58989aff7c8cf4b0bf69221c6f740e531d4d74e75d",
       "length" : 1245505
     }
   },
@@ -20,8 +20,8 @@
     "body" : {
       "json" : {
         "@odata.context" : "https://redacted.example/url/9",
-        "@content.downloadUrl" : "https://redacted.example/url/20",
-        "@content.downloadUrlNoAuth" : "https://redacted.example/url/21",
+        "@content.downloadUrl" : "https://redacted.example/url/21",
+        "@content.downloadUrlNoAuth" : "https://redacted.example/url/22",
         "createdBy" : {
           "application" : {
             "id" : "00000000-0000-4000-8000-000000000007",
@@ -31,8 +31,8 @@
             "displayName" : "Identity 2"
           }
         },
-        "createdDateTime" : "2026-11-30T23:47:22Z",
-        "eTag" : "\"{00000000-0000-4000-8000-000000000017},2\"",
+        "createdDateTime" : "2026-12-01T02:05:48Z",
+        "eTag" : "\"{00000000-0000-4000-8000-000000000018},2\"",
         "id" : "item-0006",
         "lastModifiedBy" : {
           "application" : {
@@ -43,30 +43,30 @@
             "displayName" : "Identity 2"
           }
         },
-        "lastModifiedDateTime" : "2026-11-30T23:47:24Z",
+        "lastModifiedDateTime" : "2026-12-01T02:05:51Z",
         "name" : "no-size.bin",
         "parentReference" : {
           "driveType" : "documentLibrary",
           "driveId" : "b!drive-0001",
           "id" : "item-0001",
-          "name" : "pipestream-live-write-20261130-234711-efb93273",
-          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261130-234711-efb93273",
+          "name" : "pipestream-live-write-20261201-020534-ddfa05e0",
+          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261201-020534-ddfa05e0",
           "siteId" : "00000000-0000-4000-8000-000000000001"
         },
-        "webUrl" : "https://redacted.example/url/22",
-        "cTag" : "\"c:{00000000-0000-4000-8000-000000000017},2\"",
+        "webUrl" : "https://redacted.example/url/23",
+        "cTag" : "\"c:{00000000-0000-4000-8000-000000000018},2\"",
         "file" : {
           "fileExtension" : ".bin",
           "hashes" : {
-            "quickXorHash" : "zMfkvVNgUwVnsKQ8J9d5Zp6Uhu0="
+            "quickXorHash" : "czgCuqzyZhcfU9zL2974+tdgaRM="
           },
           "irmEffectivelyEnabled" : false,
           "irmEnabled" : false,
           "mimeType" : "application/octet-stream"
         },
         "fileSystemInfo" : {
-          "createdDateTime" : "2026-11-30T23:47:22Z",
-          "lastModifiedDateTime" : "2026-11-30T23:47:24Z"
+          "createdDateTime" : "2026-12-01T02:05:48Z",
+          "lastModifiedDateTime" : "2026-12-01T02:05:51Z"
         },
         "isAuthoritative" : false,
         "shared" : {

@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://graph.microsoft.com/v1.0/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000112/items/delta?$select=id%2cname%2cwebUrl%2cdescription%2ceTag%2ccreatedDateTime%2clastModifiedDateTime%2ccreatedBy%2clastModifiedBy%2ccontentType%2csharepointIds%2cparentReference%2cdeleted&$expand=fields&token=NDslMjM0OyUyMzE7MztmZjE2NWM1Yi03ZDM4LTRmZWYtYTU5NC00ZjY4ZGQ1NTk2ODg7NjM5MzE2NzkyOTQ3ODAwMDAwOzE2NzY5OTkzMDA7JTIzOyUyMzslMjMwOyUyMw",
+    "url" : "https://graph.microsoft.com/v1.0/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000025/items/delta?$select=id%2cname%2cwebUrl%2cdescription%2ceTag%2ccreatedDateTime%2clastModifiedDateTime%2ccreatedBy%2clastModifiedBy%2ccontentType%2csharepointIds%2cparentReference%2cdeleted&$expand=fields&token=NDslMjM0OyUyMzE7Mzs4OWU0OWE3NC1lODY3LTQ5YTUtODE3Yi0yMzI1NDA1MTk3NzU7NjM5MzE2ODc2MTQ4NjAwMDAwOzE2NzcwMjg1OTc7JTIzOyUyMzslMjMyOyUyMw",
     "authorized" : true,
     "headers" : { }
   },
@@ -13,7 +13,7 @@
     "body" : {
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#Collection(microsoft.graph.listItem)",
-        "@odata.deltaLink" : "https://graph.microsoft.com/v1.0/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000112/items/delta?$select=id%2cname%2cwebUrl%2cdescription%2ceTag%2ccreatedDateTime%2clastModifiedDateTime%2ccreatedBy%2clastModifiedBy%2ccontentType%2csharepointIds%2cparentReference%2cdeleted&$expand=fields&token=NDslMjM0OyUyMzE7MztmZjE2NWM1Yi03ZDM4LTRmZWYtYTU5NC00ZjY4ZGQ1NTk2ODg7NjM5MzE2NzkzMDQwODcwMDAwOzE2NzY5OTkzNDA7JTIzOyUyMzslMjMwOyUyMw",
+        "@odata.deltaLink" : "https://graph.microsoft.com/v1.0/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000025/items/delta?$select=id%2cname%2cwebUrl%2cdescription%2ceTag%2ccreatedDateTime%2clastModifiedDateTime%2ccreatedBy%2clastModifiedBy%2ccontentType%2csharepointIds%2cparentReference%2cdeleted&$expand=fields&token=NDslMjM0OyUyMzE7Mzs4OWU0OWE3NC1lODY3LTQ5YTUtODE3Yi0yMzI1NDA1MTk3NzU7NjM5MzE2ODc2MzE2MTMwMDAwOzE2NzcwMjg2MzA7JTIzOyUyMzslMjMyOyUyMw",
         "value" : [ ]
       }
     }

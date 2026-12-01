@@ -1,0 +1,12 @@
+{
+  "request" : {
+    "method" : "DELETE",
+    "url" : "https://redacted.example/url/19",
+    "authorized" : false,
+    "headers" : { }
+  },
+  "response" : {
+    "status" : 204,
+    "headers" : { }
+  }
+}

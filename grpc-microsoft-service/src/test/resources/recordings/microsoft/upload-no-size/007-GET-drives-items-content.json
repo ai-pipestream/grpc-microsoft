@@ -8,7 +8,7 @@
   "response" : {
     "status" : 302,
     "headers" : {
-      "location" : "https://redacted.example/url/23",
+      "location" : "https://redacted.example/url/24",
       "content-type" : "application/octet-stream"
     }
   }

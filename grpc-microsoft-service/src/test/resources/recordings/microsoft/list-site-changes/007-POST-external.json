@@ -38,7 +38,7 @@
           "SystemUpdate" : true,
           "Navigation" : true,
           "ChangeTokenStart" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792813800000;1676999270"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876052700000;1677028570"
           }
         }
       }
@@ -51,338 +51,338 @@
     },
     "body" : {
       "json" : {
-        "odata.metadata" : "https://redacted.example/url/78",
+        "odata.metadata" : "https://redacted.example/url/79",
         "value" : [ {
           "odata.type" : "SP.ChangeItem",
-          "odata.id" : "https://redacted.example/url/127",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000170",
+          "odata.id" : "https://redacted.example/url/128",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000172",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792840730000;1676999271"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876060670000;1677028573"
           },
           "ChangeType" : 1,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:04Z",
+          "Time" : "2026-12-01T02:06:46Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 425,
+          "ItemId" : 447,
           "ListId" : "00000000-0000-4000-8000-000000000008",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000092",
+          "UniqueId" : "00000000-0000-4000-8000-000000000094",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeGroup",
-          "odata.id" : "https://redacted.example/url/128",
-          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000171",
-          "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792843670000;1676999273"
-          },
-          "ChangeType" : 1,
-          "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:04.367Z",
-          "GroupId" : 97
-        }, {
-          "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/129",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000172",
+          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000173",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792843770000;1676999274"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876063370000;1677028574"
           },
           "ChangeType" : 1,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:04Z",
-          "Editor" : "",
-          "EditorEmailHint" : null,
-          "ItemId" : 97,
-          "ListId" : "00000000-0000-4000-8000-000000000115",
-          "ServerRelativeUrl" : "",
-          "SharedByUser" : null,
-          "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000124",
-          "WebId" : "00000000-0000-4000-8000-000000000002"
+          "Time" : "2026-12-01T02:06:46.337Z",
+          "GroupId" : 105
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/130",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000173",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000174",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792844200000;1676999275"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876063500000;1677028575"
           },
-          "ChangeType" : 11,
+          "ChangeType" : 1,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:04.42Z",
+          "Time" : "2026-12-01T02:06:46Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 425,
-          "ListId" : "00000000-0000-4000-8000-000000000008",
+          "ItemId" : 105,
+          "ListId" : "00000000-0000-4000-8000-000000000117",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000092",
+          "UniqueId" : "00000000-0000-4000-8000-000000000126",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/131",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000174",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000175",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792844200000;1676999276"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876063970000;1677028576"
           },
-          "ChangeType" : 17,
+          "ChangeType" : 11,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:04.42Z",
+          "Time" : "2026-12-01T02:06:46.397Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 425,
+          "ItemId" : 447,
           "ListId" : "00000000-0000-4000-8000-000000000008",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000092",
+          "UniqueId" : "00000000-0000-4000-8000-000000000094",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/132",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000175",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000176",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792844530000;1676999277"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876063970000;1677028577"
           },
-          "ChangeType" : 11,
+          "ChangeType" : 17,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:04.453Z",
+          "Time" : "2026-12-01T02:06:46.397Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 425,
+          "ItemId" : 447,
           "ListId" : "00000000-0000-4000-8000-000000000008",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000092",
+          "UniqueId" : "00000000-0000-4000-8000-000000000094",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/133",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000176",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000177",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792844670000;1676999278"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876064670000;1677028578"
           },
           "ChangeType" : 11,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:04.467Z",
+          "Time" : "2026-12-01T02:06:46.467Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 425,
+          "ItemId" : 447,
           "ListId" : "00000000-0000-4000-8000-000000000008",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000092",
+          "UniqueId" : "00000000-0000-4000-8000-000000000094",
+          "WebId" : "00000000-0000-4000-8000-000000000002"
+        }, {
+          "odata.type" : "SP.ChangeItem",
+          "odata.id" : "https://redacted.example/url/134",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000178",
+          "ChangeToken" : {
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876064870000;1677028579"
+          },
+          "ChangeType" : 11,
+          "SiteId" : "00000000-0000-4000-8000-000000000001",
+          "Time" : "2026-12-01T02:06:46.487Z",
+          "Editor" : "",
+          "EditorEmailHint" : null,
+          "ItemId" : 447,
+          "ListId" : "00000000-0000-4000-8000-000000000008",
+          "ServerRelativeUrl" : "",
+          "SharedByUser" : null,
+          "SharedWithUsers" : null,
+          "UniqueId" : "00000000-0000-4000-8000-000000000094",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeGroup",
-          "odata.id" : "https://redacted.example/url/134",
-          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000177",
-          "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792852700000;1676999279"
-          },
-          "ChangeType" : 1,
-          "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:05.27Z",
-          "GroupId" : 98
-        }, {
-          "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/135",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000178",
+          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000179",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792852830000;1676999280"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876074300000;1677028581"
           },
           "ChangeType" : 1,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:05Z",
-          "Editor" : "",
-          "EditorEmailHint" : null,
-          "ItemId" : 98,
-          "ListId" : "00000000-0000-4000-8000-000000000115",
-          "ServerRelativeUrl" : "",
-          "SharedByUser" : null,
-          "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000121",
-          "WebId" : "00000000-0000-4000-8000-000000000002"
+          "Time" : "2026-12-01T02:06:47.43Z",
+          "GroupId" : 106
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/136",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000179",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000180",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792853600000;1676999281"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876074400000;1677028582"
           },
-          "ChangeType" : 11,
+          "ChangeType" : 1,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:05.36Z",
+          "Time" : "2026-12-01T02:06:47Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 425,
-          "ListId" : "00000000-0000-4000-8000-000000000008",
+          "ItemId" : 106,
+          "ListId" : "00000000-0000-4000-8000-000000000117",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000092",
+          "UniqueId" : "00000000-0000-4000-8000-000000000123",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/137",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000180",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000181",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792853830000;1676999282"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876074930000;1677028583"
           },
           "ChangeType" : 11,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:05.383Z",
+          "Time" : "2026-12-01T02:06:47.493Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 425,
+          "ItemId" : 447,
           "ListId" : "00000000-0000-4000-8000-000000000008",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000092",
+          "UniqueId" : "00000000-0000-4000-8000-000000000094",
+          "WebId" : "00000000-0000-4000-8000-000000000002"
+        }, {
+          "odata.type" : "SP.ChangeItem",
+          "odata.id" : "https://redacted.example/url/138",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000182",
+          "ChangeToken" : {
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876075130000;1677028584"
+          },
+          "ChangeType" : 11,
+          "SiteId" : "00000000-0000-4000-8000-000000000001",
+          "Time" : "2026-12-01T02:06:47.513Z",
+          "Editor" : "",
+          "EditorEmailHint" : null,
+          "ItemId" : 447,
+          "ListId" : "00000000-0000-4000-8000-000000000008",
+          "ServerRelativeUrl" : "",
+          "SharedByUser" : null,
+          "SharedWithUsers" : null,
+          "UniqueId" : "00000000-0000-4000-8000-000000000094",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeGroup",
-          "odata.id" : "https://redacted.example/url/138",
-          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000181",
+          "odata.id" : "https://redacted.example/url/139",
+          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000183",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792864070000;1676999284"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876089900000;1677028585"
           },
           "ChangeType" : 13,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:06.407Z",
-          "GroupId" : 98
-        }, {
-          "odata.type" : "SP.ChangeItem",
-          "odata.id" : "https://redacted.example/url/139",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000182",
-          "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792878730000;1676999287"
-          },
-          "ChangeType" : 11,
-          "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:07.873Z",
-          "Editor" : "",
-          "EditorEmailHint" : null,
-          "ItemId" : 425,
-          "ListId" : "00000000-0000-4000-8000-000000000008",
-          "ServerRelativeUrl" : "",
-          "SharedByUser" : null,
-          "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000092",
-          "WebId" : "00000000-0000-4000-8000-000000000002"
+          "Time" : "2026-12-01T02:06:48.99Z",
+          "GroupId" : 106
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/140",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000183",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000184",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792882530000;1676999289"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876105900000;1677028586"
           },
-          "ChangeType" : 12,
+          "ChangeType" : 11,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:08.253Z",
+          "Time" : "2026-12-01T02:06:50.59Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 425,
+          "ItemId" : 447,
           "ListId" : "00000000-0000-4000-8000-000000000008",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000092",
+          "UniqueId" : "00000000-0000-4000-8000-000000000094",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/141",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000184",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000185",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792882800000;1676999290"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876112030000;1677028587"
           },
-          "ChangeType" : 11,
+          "ChangeType" : 12,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:08.28Z",
+          "Time" : "2026-12-01T02:06:51.203Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 425,
+          "ItemId" : 447,
           "ListId" : "00000000-0000-4000-8000-000000000008",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000092",
+          "UniqueId" : "00000000-0000-4000-8000-000000000094",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/142",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000185",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000186",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792911330000;1676999294"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876112830000;1677028588"
           },
           "ChangeType" : 11,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:11.133Z",
+          "Time" : "2026-12-01T02:06:51.283Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 1,
-          "ListId" : "00000000-0000-4000-8000-000000000024",
+          "ItemId" : 447,
+          "ListId" : "00000000-0000-4000-8000-000000000008",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000054",
+          "UniqueId" : "00000000-0000-4000-8000-000000000094",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/143",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000186",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000187",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792911330000;1676999295"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876143100000;1677028594"
           },
-          "ChangeType" : 17,
+          "ChangeType" : 11,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:11.133Z",
+          "Time" : "2026-12-01T02:06:54.31Z",
           "Editor" : "",
           "EditorEmailHint" : null,
           "ItemId" : 1,
-          "ListId" : "00000000-0000-4000-8000-000000000024",
+          "ListId" : "00000000-0000-4000-8000-000000000025",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000054",
+          "UniqueId" : "00000000-0000-4000-8000-000000000055",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/144",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000187",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000188",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792916270000;1676999297"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876143100000;1677028595"
           },
-          "ChangeType" : 11,
+          "ChangeType" : 17,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:11.627Z",
+          "Time" : "2026-12-01T02:06:54.31Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 418,
-          "ListId" : "00000000-0000-4000-8000-000000000008",
+          "ItemId" : 1,
+          "ListId" : "00000000-0000-4000-8000-000000000025",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000006",
+          "UniqueId" : "00000000-0000-4000-8000-000000000055",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/145",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000188",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000189",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792916270000;1676999298"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876148600000;1677028596"
+          },
+          "ChangeType" : 11,
+          "SiteId" : "00000000-0000-4000-8000-000000000001",
+          "Time" : "2026-12-01T02:06:54.86Z",
+          "Editor" : "",
+          "EditorEmailHint" : null,
+          "ItemId" : 439,
+          "ListId" : "00000000-0000-4000-8000-000000000008",
+          "ServerRelativeUrl" : "",
+          "SharedByUser" : null,
+          "SharedWithUsers" : null,
+          "UniqueId" : "00000000-0000-4000-8000-000000000006",
+          "WebId" : "00000000-0000-4000-8000-000000000002"
+        }, {
+          "odata.type" : "SP.ChangeItem",
+          "odata.id" : "https://redacted.example/url/146",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000190",
+          "ChangeToken" : {
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876148600000;1677028597"
           },
           "ChangeType" : 17,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:11.627Z",
+          "Time" : "2026-12-01T02:06:54.86Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 418,
+          "ItemId" : 439,
           "ListId" : "00000000-0000-4000-8000-000000000008",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
@@ -391,395 +391,395 @@
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeGroup",
-          "odata.id" : "https://redacted.example/url/146",
-          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000189",
+          "odata.id" : "https://redacted.example/url/147",
+          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000191",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792957600000;1676999301"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876190800000;1677028599"
           },
           "ChangeType" : 14,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:15.76Z",
-          "GroupId" : 98
-        }, {
-          "odata.type" : "SP.ChangeItem",
-          "odata.id" : "https://redacted.example/url/147",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000190",
-          "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792962670000;1676999303"
-          },
-          "ChangeType" : 12,
-          "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:16.267Z",
-          "Editor" : "",
-          "EditorEmailHint" : null,
-          "ItemId" : 425,
-          "ListId" : "00000000-0000-4000-8000-000000000008",
-          "ServerRelativeUrl" : "",
-          "SharedByUser" : null,
-          "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000092",
-          "WebId" : "00000000-0000-4000-8000-000000000002"
+          "Time" : "2026-12-01T02:06:59.08Z",
+          "GroupId" : 106
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/148",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000191",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000192",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792965070000;1676999304"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876219170000;1677028601"
           },
           "ChangeType" : 12,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:16.507Z",
+          "Time" : "2026-12-01T02:07:01.917Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 425,
+          "ItemId" : 447,
           "ListId" : "00000000-0000-4000-8000-000000000008",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000092",
+          "UniqueId" : "00000000-0000-4000-8000-000000000094",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/149",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000192",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000193",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792965900000;1676999305"
-          },
-          "ChangeType" : 3,
-          "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:17Z",
-          "Editor" : "",
-          "EditorEmailHint" : null,
-          "ItemId" : 98,
-          "ListId" : "00000000-0000-4000-8000-000000000115",
-          "ServerRelativeUrl" : "",
-          "SharedByUser" : null,
-          "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000121",
-          "WebId" : "00000000-0000-4000-8000-000000000002"
-        }, {
-          "odata.type" : "SP.ChangeGroup",
-          "odata.id" : "https://redacted.example/url/150",
-          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000193",
-          "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792966070000;1676999306"
-          },
-          "ChangeType" : 3,
-          "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:16.607Z",
-          "GroupId" : 98
-        }, {
-          "odata.type" : "SP.ChangeItem",
-          "odata.id" : "https://redacted.example/url/151",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000194",
-          "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792969370000;1676999307"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876221670000;1677028602"
           },
           "ChangeType" : 12,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:16.937Z",
+          "Time" : "2026-12-01T02:07:02.167Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 425,
+          "ItemId" : 447,
           "ListId" : "00000000-0000-4000-8000-000000000008",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000092",
+          "UniqueId" : "00000000-0000-4000-8000-000000000094",
           "WebId" : "00000000-0000-4000-8000-000000000002"
+        }, {
+          "odata.type" : "SP.ChangeItem",
+          "odata.id" : "https://redacted.example/url/150",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000194",
+          "ChangeToken" : {
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876222330000;1677028603"
+          },
+          "ChangeType" : 3,
+          "SiteId" : "00000000-0000-4000-8000-000000000001",
+          "Time" : "2026-12-01T02:07:02Z",
+          "Editor" : "",
+          "EditorEmailHint" : null,
+          "ItemId" : 106,
+          "ListId" : "00000000-0000-4000-8000-000000000117",
+          "ServerRelativeUrl" : "",
+          "SharedByUser" : null,
+          "SharedWithUsers" : null,
+          "UniqueId" : "00000000-0000-4000-8000-000000000123",
+          "WebId" : "00000000-0000-4000-8000-000000000002"
+        }, {
+          "odata.type" : "SP.ChangeGroup",
+          "odata.id" : "https://redacted.example/url/151",
+          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000195",
+          "ChangeToken" : {
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876222600000;1677028604"
+          },
+          "ChangeType" : 3,
+          "SiteId" : "00000000-0000-4000-8000-000000000001",
+          "Time" : "2026-12-01T02:07:02.26Z",
+          "GroupId" : 106
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/152",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000195",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000196",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792969800000;1676999308"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876227230000;1677028605"
           },
-          "ChangeType" : 3,
+          "ChangeType" : 12,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:17Z",
+          "Time" : "2026-12-01T02:07:02.723Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 97,
-          "ListId" : "00000000-0000-4000-8000-000000000115",
+          "ItemId" : 447,
+          "ListId" : "00000000-0000-4000-8000-000000000008",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000124",
+          "UniqueId" : "00000000-0000-4000-8000-000000000094",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
-          "odata.type" : "SP.ChangeGroup",
+          "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/153",
-          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000196",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000197",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792969900000;1676999309"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876227800000;1677028606"
           },
           "ChangeType" : 3,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:16.99Z",
-          "GroupId" : 97
+          "Time" : "2026-12-01T02:07:03Z",
+          "Editor" : "",
+          "EditorEmailHint" : null,
+          "ItemId" : 105,
+          "ListId" : "00000000-0000-4000-8000-000000000117",
+          "ServerRelativeUrl" : "",
+          "SharedByUser" : null,
+          "SharedWithUsers" : null,
+          "UniqueId" : "00000000-0000-4000-8000-000000000126",
+          "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeGroup",
           "odata.id" : "https://redacted.example/url/154",
-          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000197",
+          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000198",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792976270000;1676999312"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876227900000;1677028607"
+          },
+          "ChangeType" : 3,
+          "SiteId" : "00000000-0000-4000-8000-000000000001",
+          "Time" : "2026-12-01T02:07:02.79Z",
+          "GroupId" : 105
+        }, {
+          "odata.type" : "SP.ChangeGroup",
+          "odata.id" : "https://redacted.example/url/155",
+          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000199",
+          "ChangeToken" : {
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876235700000;1677028608"
           },
           "ChangeType" : 1,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:17.627Z",
-          "GroupId" : 99
+          "Time" : "2026-12-01T02:07:03.57Z",
+          "GroupId" : 107
         }, {
           "odata.type" : "SP.ChangeItem",
-          "odata.id" : "https://redacted.example/url/155",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000198",
+          "odata.id" : "https://redacted.example/url/156",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000200",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792976400000;1676999313"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876235800000;1677028609"
           },
           "ChangeType" : 1,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:18Z",
+          "Time" : "2026-12-01T02:07:03Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 99,
-          "ListId" : "00000000-0000-4000-8000-000000000115",
+          "ItemId" : 107,
+          "ListId" : "00000000-0000-4000-8000-000000000117",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000126",
+          "UniqueId" : "00000000-0000-4000-8000-000000000128",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeGroup",
-          "odata.id" : "https://redacted.example/url/156",
-          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000199",
+          "odata.id" : "https://redacted.example/url/157",
+          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000201",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792977130000;1676999314"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876236670000;1677028610"
           },
           "ChangeType" : 2,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:17.713Z",
-          "GroupId" : 99
+          "Time" : "2026-12-01T02:07:03.667Z",
+          "GroupId" : 107
         }, {
           "odata.type" : "SP.ChangeItem",
-          "odata.id" : "https://redacted.example/url/157",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000200",
+          "odata.id" : "https://redacted.example/url/158",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000202",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792977170000;1676999315"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876236730000;1677028611"
           },
           "ChangeType" : 15,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:18Z",
+          "Time" : "2026-12-01T02:07:03Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 99,
-          "ListId" : "00000000-0000-4000-8000-000000000115",
+          "ItemId" : 107,
+          "ListId" : "00000000-0000-4000-8000-000000000117",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000126",
+          "UniqueId" : "00000000-0000-4000-8000-000000000128",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeUser",
-          "odata.id" : "https://redacted.example/url/158",
-          "odata.editLink" : "SP.ChangeUser00000000-0000-4000-8000-000000000201",
+          "odata.id" : "https://redacted.example/url/159",
+          "odata.editLink" : "SP.ChangeUser00000000-0000-4000-8000-000000000203",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792982670000;1676999316"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876243900000;1677028612"
           },
           "ChangeType" : 2,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:18.267Z",
+          "Time" : "2026-12-01T02:07:04.39Z",
           "Activate" : false,
           "UserId" : 6
         }, {
           "odata.type" : "SP.ChangeItem",
-          "odata.id" : "https://redacted.example/url/159",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000202",
+          "odata.id" : "https://redacted.example/url/160",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000204",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792982870000;1676999317"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876244030000;1677028613"
           },
           "ChangeType" : 15,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:18Z",
+          "Time" : "2026-12-01T02:07:04Z",
           "Editor" : "",
           "EditorEmailHint" : null,
           "ItemId" : 6,
-          "ListId" : "00000000-0000-4000-8000-000000000115",
+          "ListId" : "00000000-0000-4000-8000-000000000117",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000129",
+          "UniqueId" : "00000000-0000-4000-8000-000000000131",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeGroup",
-          "odata.id" : "https://redacted.example/url/160",
-          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000203",
+          "odata.id" : "https://redacted.example/url/161",
+          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000205",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792983070000;1676999318"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876244200000;1677028614"
           },
           "ChangeType" : 13,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:18.307Z",
-          "GroupId" : 99
+          "Time" : "2026-12-01T02:07:04.42Z",
+          "GroupId" : 107
         }, {
           "odata.type" : "SP.ChangeUser",
-          "odata.id" : "https://redacted.example/url/161",
-          "odata.editLink" : "SP.ChangeUser00000000-0000-4000-8000-000000000204",
+          "odata.id" : "https://redacted.example/url/162",
+          "odata.editLink" : "SP.ChangeUser00000000-0000-4000-8000-000000000206",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792983530000;1676999319"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876244770000;1677028615"
           },
           "ChangeType" : 2,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:18.353Z",
+          "Time" : "2026-12-01T02:07:04.477Z",
           "Activate" : false,
           "UserId" : 6
         }, {
           "odata.type" : "SP.ChangeItem",
-          "odata.id" : "https://redacted.example/url/162",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000205",
+          "odata.id" : "https://redacted.example/url/163",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000207",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792983600000;1676999320"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876244830000;1677028616"
           },
           "ChangeType" : 15,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:18Z",
+          "Time" : "2026-12-01T02:07:04Z",
           "Editor" : "",
           "EditorEmailHint" : null,
           "ItemId" : 6,
-          "ListId" : "00000000-0000-4000-8000-000000000115",
+          "ListId" : "00000000-0000-4000-8000-000000000117",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000129",
-          "WebId" : "00000000-0000-4000-8000-000000000002"
-        }, {
-          "odata.type" : "SP.ChangeItem",
-          "odata.id" : "https://redacted.example/url/163",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000206",
-          "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792988000000;1676999321"
-          },
-          "ChangeType" : 11,
-          "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:18.8Z",
-          "Editor" : "",
-          "EditorEmailHint" : null,
-          "ItemId" : 1,
-          "ListId" : "00000000-0000-4000-8000-000000000024",
-          "ServerRelativeUrl" : "",
-          "SharedByUser" : null,
-          "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000054",
+          "UniqueId" : "00000000-0000-4000-8000-000000000131",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/164",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000207",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000208",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792992270000;1676999322"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876249970000;1677028617"
           },
-          "ChangeType" : 12,
+          "ChangeType" : 11,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:19.227Z",
+          "Time" : "2026-12-01T02:07:04.997Z",
           "Editor" : "",
           "EditorEmailHint" : null,
           "ItemId" : 1,
-          "ListId" : "00000000-0000-4000-8000-000000000024",
+          "ListId" : "00000000-0000-4000-8000-000000000025",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000054",
+          "UniqueId" : "00000000-0000-4000-8000-000000000055",
+          "WebId" : "00000000-0000-4000-8000-000000000002"
+        }, {
+          "odata.type" : "SP.ChangeItem",
+          "odata.id" : "https://redacted.example/url/165",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000209",
+          "ChangeToken" : {
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876254870000;1677028618"
+          },
+          "ChangeType" : 12,
+          "SiteId" : "00000000-0000-4000-8000-000000000001",
+          "Time" : "2026-12-01T02:07:05.487Z",
+          "Editor" : "",
+          "EditorEmailHint" : null,
+          "ItemId" : 1,
+          "ListId" : "00000000-0000-4000-8000-000000000025",
+          "ServerRelativeUrl" : "",
+          "SharedByUser" : null,
+          "SharedWithUsers" : null,
+          "UniqueId" : "00000000-0000-4000-8000-000000000055",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeGroup",
-          "odata.id" : "https://redacted.example/url/165",
-          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000208",
+          "odata.id" : "https://redacted.example/url/166",
+          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000210",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316792996630000;1676999323"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876259300000;1677028619"
           },
           "ChangeType" : 14,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:19.663Z",
-          "GroupId" : 99
+          "Time" : "2026-12-01T02:07:05.93Z",
+          "GroupId" : 107
         }, {
           "odata.type" : "SP.ChangeItem",
-          "odata.id" : "https://redacted.example/url/166",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000209",
+          "odata.id" : "https://redacted.example/url/167",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000211",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316793000200000;1676999326"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876263530000;1677028620"
           },
           "ChangeType" : 3,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:20Z",
+          "Time" : "2026-12-01T02:07:06Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 99,
-          "ListId" : "00000000-0000-4000-8000-000000000115",
+          "ItemId" : 107,
+          "ListId" : "00000000-0000-4000-8000-000000000117",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000126",
+          "UniqueId" : "00000000-0000-4000-8000-000000000128",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeGroup",
-          "odata.id" : "https://redacted.example/url/167",
-          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000210",
+          "odata.id" : "https://redacted.example/url/168",
+          "odata.editLink" : "SP.ChangeGroup00000000-0000-4000-8000-000000000212",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316793000370000;1676999327"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876263900000;1677028621"
           },
           "ChangeType" : 3,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:20.037Z",
-          "GroupId" : 99
-        }, {
-          "odata.type" : "SP.ChangeItem",
-          "odata.id" : "https://redacted.example/url/168",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000211",
-          "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316793004500000;1676999328"
-          },
-          "ChangeType" : 12,
-          "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:20.45Z",
-          "Editor" : "",
-          "EditorEmailHint" : null,
-          "ItemId" : 1,
-          "ListId" : "00000000-0000-4000-8000-000000000024",
-          "ServerRelativeUrl" : "",
-          "SharedByUser" : null,
-          "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000054",
-          "WebId" : "00000000-0000-4000-8000-000000000002"
+          "Time" : "2026-12-01T02:07:06.39Z",
+          "GroupId" : 107
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/169",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000212",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000213",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316793004500000;1676999329"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876268500000;1677028622"
           },
-          "ChangeType" : 18,
+          "ChangeType" : 12,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:20.45Z",
+          "Time" : "2026-12-01T02:07:06.85Z",
           "Editor" : "",
           "EditorEmailHint" : null,
           "ItemId" : 1,
-          "ListId" : "00000000-0000-4000-8000-000000000024",
+          "ListId" : "00000000-0000-4000-8000-000000000025",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
           "SharedWithUsers" : null,
-          "UniqueId" : "00000000-0000-4000-8000-000000000054",
+          "UniqueId" : "00000000-0000-4000-8000-000000000055",
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeItem",
           "odata.id" : "https://redacted.example/url/170",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000213",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000214",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316793007800000;1676999330"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876268500000;1677028623"
+          },
+          "ChangeType" : 18,
+          "SiteId" : "00000000-0000-4000-8000-000000000001",
+          "Time" : "2026-12-01T02:07:06.85Z",
+          "Editor" : "",
+          "EditorEmailHint" : null,
+          "ItemId" : 1,
+          "ListId" : "00000000-0000-4000-8000-000000000025",
+          "ServerRelativeUrl" : "",
+          "SharedByUser" : null,
+          "SharedWithUsers" : null,
+          "UniqueId" : "00000000-0000-4000-8000-000000000055",
+          "WebId" : "00000000-0000-4000-8000-000000000002"
+        }, {
+          "odata.type" : "SP.ChangeItem",
+          "odata.id" : "https://redacted.example/url/171",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000215",
+          "ChangeToken" : {
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876272000000;1677028624"
           },
           "ChangeType" : 12,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:20.78Z",
+          "Time" : "2026-12-01T02:07:07.2Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 418,
+          "ItemId" : 439,
           "ListId" : "00000000-0000-4000-8000-000000000008",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,
@@ -788,17 +788,17 @@
           "WebId" : "00000000-0000-4000-8000-000000000002"
         }, {
           "odata.type" : "SP.ChangeItem",
-          "odata.id" : "https://redacted.example/url/171",
-          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000214",
+          "odata.id" : "https://redacted.example/url/172",
+          "odata.editLink" : "SP.ChangeItem00000000-0000-4000-8000-000000000216",
           "ChangeToken" : {
-            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316793007800000;1676999331"
+            "StringValue" : "1;1;00000000-0000-4000-8000-000000000001;639316876272000000;1677028625"
           },
           "ChangeType" : 18,
           "SiteId" : "00000000-0000-4000-8000-000000000001",
-          "Time" : "2026-11-30T23:48:20.78Z",
+          "Time" : "2026-12-01T02:07:07.2Z",
           "Editor" : "",
           "EditorEmailHint" : null,
-          "ItemId" : 418,
+          "ItemId" : 439,
           "ListId" : "00000000-0000-4000-8000-000000000008",
           "ServerRelativeUrl" : "",
           "SharedByUser" : null,

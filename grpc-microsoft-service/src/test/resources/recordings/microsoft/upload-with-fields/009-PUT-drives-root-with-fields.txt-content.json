@@ -7,7 +7,7 @@
       "content-type" : "application/octet-stream"
     },
     "body" : {
-      "sha256" : "65760d4819f41ab29be1fdba27c39b84a3ead36097574ba7a56a5f6aa9a285f3",
+      "sha256" : "33aea2b15ad3943f120199cd52e717f3058ce565c1dbb547a305085d52aaebef",
       "length" : 59
     }
   },
@@ -19,14 +19,14 @@
     "body" : {
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0013')/root/$entity",
-        "@microsoft.graph.downloadUrl" : "https://redacted.example/url/244",
-        "createdDateTime" : "2026-11-30T23:48:50Z",
-        "eTag" : "\"{00000000-0000-4000-8000-000000000317},1\"",
+        "@microsoft.graph.downloadUrl" : "https://redacted.example/url/245",
+        "createdDateTime" : "2026-12-01T02:07:38Z",
+        "eTag" : "\"{00000000-0000-4000-8000-000000000319},1\"",
         "id" : "item-0013",
-        "lastModifiedDateTime" : "2026-11-30T23:48:50Z",
+        "lastModifiedDateTime" : "2026-12-01T02:07:38Z",
         "name" : "with-fields.txt",
-        "webUrl" : "https://redacted.example/url/245",
-        "cTag" : "\"c:{00000000-0000-4000-8000-000000000317},1\"",
+        "webUrl" : "https://redacted.example/url/246",
+        "cTag" : "\"c:{00000000-0000-4000-8000-000000000319},1\"",
         "isAuthoritative" : false,
         "size" : 59,
         "createdBy" : {
@@ -51,19 +51,19 @@
           "driveType" : "documentLibrary",
           "driveId" : "b!drive-0013",
           "id" : "item-0002",
-          "name" : "pipestreamlivewrite20261130234711efb93273lib",
+          "name" : "pipestreamlivewrite20261201020534ddfa05e0lib",
           "path" : "/drives/b!drive-0013/root:",
           "siteId" : "00000000-0000-4000-8000-000000000001"
         },
         "file" : {
           "mimeType" : "text/plain",
           "hashes" : {
-            "quickXorHash" : "3ePrbxZyeEcDrnfXVJZmcJ+r1yI="
+            "quickXorHash" : "zePpZ1ZyfUdDrnOXVNpqk5f5zyY="
           }
         },
         "fileSystemInfo" : {
-          "createdDateTime" : "2026-11-30T23:48:50Z",
-          "lastModifiedDateTime" : "2026-11-30T23:48:50Z"
+          "createdDateTime" : "2026-12-01T02:07:38Z",
+          "lastModifiedDateTime" : "2026-12-01T02:07:38Z"
         },
         "shared" : {
           "scope" : "users"

@@ -8,18 +8,18 @@
   "response" : {
     "status" : 200,
     "headers" : {
-      "etag" : "\"00000000-0000-4000-8000-000000000021,3\"",
+      "etag" : "\"00000000-0000-4000-8000-000000000022,3\"",
       "content-type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8"
     },
     "body" : {
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0008')/listItem(fields())/$entity",
-        "@odata.etag" : "\"00000000-0000-4000-8000-000000000021,3\"",
-        "createdDateTime" : "2026-11-30T23:47:30Z",
-        "eTag" : "\"00000000-0000-4000-8000-000000000021,3\"",
-        "id" : "424",
-        "lastModifiedDateTime" : "2026-11-30T23:47:30Z",
-        "webUrl" : "https://redacted.example/url/33",
+        "@odata.etag" : "\"00000000-0000-4000-8000-000000000022,3\"",
+        "createdDateTime" : "2026-12-01T02:05:56Z",
+        "eTag" : "\"00000000-0000-4000-8000-000000000022,3\"",
+        "id" : "446",
+        "lastModifiedDateTime" : "2026-12-01T02:05:57Z",
+        "webUrl" : "https://redacted.example/url/34",
         "createdBy" : {
           "user" : {
             "displayName" : "Identity 2"
@@ -44,12 +44,12 @@
         },
         "fields@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0008')/listItem/fields/$entity",
         "fields" : {
-          "@odata.etag" : "\"00000000-0000-4000-8000-000000000021,3\"",
-          "id" : "424",
+          "@odata.etag" : "\"00000000-0000-4000-8000-000000000022,3\"",
+          "id" : "446",
           "ContentType" : "Document",
-          "Created" : "2026-11-30T23:47:30Z",
+          "Created" : "2026-12-01T02:05:56Z",
           "AuthorLookupId" : "1073741822",
-          "Modified" : "2026-11-30T23:47:30Z",
+          "Modified" : "2026-12-01T02:05:57Z",
           "EditorLookupId" : "1073741822",
           "FileLeafRef" : "versioned.txt",
           "_CheckinComment" : "",
@@ -70,8 +70,8 @@
           "AppEditorLookupId" : "4",
           "Edit" : "0",
           "_UIVersionString" : "3.0",
-          "ParentVersionStringLookupId" : "424",
-          "ParentLeafNameLookupId" : "424"
+          "ParentVersionStringLookupId" : "446",
+          "ParentLeafNameLookupId" : "446"
         }
       }
     }

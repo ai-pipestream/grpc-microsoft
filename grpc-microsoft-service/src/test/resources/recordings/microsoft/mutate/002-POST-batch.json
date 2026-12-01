@@ -22,7 +22,7 @@
         }, {
           "id" : "1",
           "method" : "POST",
-          "url" : "/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000024/items",
+          "url" : "/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000025/items",
           "body" : {
             "fields" : {
               "Title" : "from batch"
@@ -34,7 +34,7 @@
         }, {
           "id" : "2",
           "method" : "PATCH",
-          "url" : "/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000024/items/1/fields",
+          "url" : "/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000025/items/1/fields",
           "body" : {
             "Title" : "retitled in batch"
           },
@@ -44,7 +44,7 @@
         }, {
           "id" : "3",
           "method" : "DELETE",
-          "url" : "/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000024/items/2"
+          "url" : "/sites/tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002/lists/00000000-0000-4000-8000-000000000025/items/2"
         }, {
           "id" : "4",
           "method" : "PATCH",
@@ -70,24 +70,24 @@
           "id" : "0",
           "status" : 201,
           "headers" : {
-            "Location" : "https://redacted.example/url/229",
+            "Location" : "https://redacted.example/url/230",
             "Cache-Control" : "no-store, no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000285",
-            "SPRequestDuration" : "234",
+            "SPLogId" : "00000000-0000-4000-8000-000000000287",
+            "SPRequestDuration" : "182",
             "OData-Version" : "4.0",
             "Content-Type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8",
-            "ETag" : "\"{00000000-0000-4000-8000-000000000286},1\""
+            "ETag" : "\"{00000000-0000-4000-8000-000000000288},1\""
           },
           "body" : {
             "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0001')/children/$entity",
-            "@odata.etag" : "\"{00000000-0000-4000-8000-000000000286},1\"",
-            "eTag" : "\"{00000000-0000-4000-8000-000000000286},1\"",
-            "lastModifiedDateTime" : "2026-11-30T23:48:44Z",
-            "createdDateTime" : "2026-11-30T23:48:44Z",
+            "@odata.etag" : "\"{00000000-0000-4000-8000-000000000288},1\"",
+            "eTag" : "\"{00000000-0000-4000-8000-000000000288},1\"",
+            "lastModifiedDateTime" : "2026-12-01T02:07:32Z",
+            "createdDateTime" : "2026-12-01T02:07:32Z",
             "id" : "item-0011",
             "name" : "batch-a",
             "size" : 0,
-            "webUrl" : "https://redacted.example/url/230",
+            "webUrl" : "https://redacted.example/url/231",
             "commentSettings" : {
               "commentingDisabled" : {
                 "isDisabled" : false
@@ -115,7 +115,7 @@
               "driveId" : "b!drive-0001",
               "driveType" : "documentLibrary",
               "id" : "item-0001",
-              "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261130-234711-efb93273",
+              "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261201-020534-ddfa05e0",
               "sharepointIds" : {
                 "listId" : "00000000-0000-4000-8000-000000000008",
                 "listItemUniqueId" : "00000000-0000-4000-8000-000000000006",
@@ -126,8 +126,8 @@
               }
             },
             "fileSystemInfo" : {
-              "createdDateTime" : "2026-11-30T23:48:44Z",
-              "lastModifiedDateTime" : "2026-11-30T23:48:44Z"
+              "createdDateTime" : "2026-12-01T02:07:32Z",
+              "lastModifiedDateTime" : "2026-12-01T02:07:32Z"
             },
             "folder" : {
               "childCount" : 0
@@ -137,56 +137,71 @@
             }
           }
         }, {
-          "id" : "4",
-          "status" : 200,
+          "id" : "1",
+          "status" : 201,
           "headers" : {
-            "Cache-Control" : "no-store, no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000287",
+            "Location" : "https://redacted.example/url/232",
+            "Cache-Control" : "no-cache",
+            "SPLogId" : "00000000-0000-4000-8000-000000000289",
             "OData-Version" : "4.0",
-            "Content-Type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8"
+            "Content-Type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8",
+            "ETag" : "\"00000000-0000-4000-8000-000000000290,1\""
           },
           "body" : {
-            "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items/$entity",
-            "@microsoft.graph.downloadUrl" : "https://redacted.example/url/231",
-            "createdDateTime" : "2026-11-30T23:47:13Z",
-            "eTag" : "\"{00000000-0000-4000-8000-000000000020},2\"",
-            "id" : "item-0007",
-            "lastModifiedDateTime" : "2026-11-30T23:48:44Z",
-            "name" : "renamed-in-batch.txt",
-            "webUrl" : "https://redacted.example/url/232",
-            "cTag" : "\"c:{00000000-0000-4000-8000-000000000020},1\"",
-            "isAuthoritative" : false,
-            "size" : 58,
+            "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000025')/items/$entity",
+            "@odata.etag" : "\"00000000-0000-4000-8000-000000000290,1\"",
+            "createdDateTime" : "2026-12-01T02:07:32Z",
+            "eTag" : "\"00000000-0000-4000-8000-000000000290,1\"",
+            "id" : "3",
+            "lastModifiedDateTime" : "2026-12-01T02:07:32Z",
+            "webUrl" : "https://redacted.example/url/233",
             "createdBy" : {
               "user" : {
                 "displayName" : "Identity 2"
               }
             },
             "lastModifiedBy" : {
+              "application" : {
+                "id" : "00000000-0000-4000-8000-000000000007",
+                "displayName" : "Identity 1"
+              },
               "user" : {
                 "displayName" : "Identity 2"
               }
             },
             "parentReference" : {
-              "driveType" : "documentLibrary",
-              "driveId" : "b!drive-0001",
-              "id" : "item-0001",
-              "name" : "pipestream-live-write-20261130-234711-efb93273",
-              "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261130-234711-efb93273",
-              "siteId" : "00000000-0000-4000-8000-000000000001"
+              "id" : "00000000-0000-4000-8000-000000000056",
+              "siteId" : "tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002"
             },
-            "file" : {
-              "mimeType" : "text/plain",
-              "hashes" : {
-                "quickXorHash" : "eRVNRYSPbM+pTvrdWAzuc/VaRHU="
-              }
+            "contentType" : {
+              "id" : "0x01009071366556B3B14BB7E1220A7A8E3E02",
+              "name" : "Item"
             },
-            "fileSystemInfo" : {
-              "createdDateTime" : "2026-11-30T23:47:13Z",
-              "lastModifiedDateTime" : "2026-11-30T23:48:44Z"
-            },
-            "shared" : {
-              "scope" : "users"
+            "fields@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000025')/items('3')/fields/$entity",
+            "fields" : {
+              "@odata.etag" : "\"00000000-0000-4000-8000-000000000290,1\"",
+              "Title" : "from batch",
+              "PsLookups" : [ ],
+              "PsTerms" : [ ],
+              "id" : "3",
+              "ContentType" : "Item",
+              "Modified" : "2026-12-01T02:07:32Z",
+              "Created" : "2026-12-01T02:07:32Z",
+              "AuthorLookupId" : "1073741822",
+              "EditorLookupId" : "1073741822",
+              "_UIVersionString" : "1.0",
+              "Attachments" : false,
+              "Edit" : "",
+              "LinkTitleNoMenu" : "from batch",
+              "LinkTitle" : "from batch",
+              "ItemChildCount" : "0",
+              "FolderChildCount" : "0",
+              "_ComplianceFlags" : "",
+              "_ComplianceTag" : "",
+              "_ComplianceTagWrittenTime" : "",
+              "_ComplianceTagUserId" : "",
+              "AppAuthorLookupId" : "4",
+              "AppEditorLookupId" : "4"
             }
           }
         }, {
@@ -194,14 +209,14 @@
           "status" : 200,
           "headers" : {
             "Cache-Control" : "no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000288",
+            "SPLogId" : "00000000-0000-4000-8000-000000000291",
             "OData-Version" : "4.0",
             "Content-Type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8",
-            "ETag" : "\"00000000-0000-4000-8000-000000000054,15\""
+            "ETag" : "\"00000000-0000-4000-8000-000000000055,15\""
           },
           "body" : {
-            "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000024')/items('1')/fields/$entity",
-            "@odata.etag" : "\"00000000-0000-4000-8000-000000000054,15\"",
+            "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000025')/items('1')/fields/$entity",
+            "@odata.etag" : "\"00000000-0000-4000-8000-000000000055,15\"",
             "Title" : "retitled in batch",
             "PsText" : "hello",
             "PsNumber" : 4.5,
@@ -242,8 +257,8 @@
             } ],
             "id" : "1",
             "ContentType" : "Item",
-            "Modified" : "2026-11-30T23:48:45Z",
-            "Created" : "2026-11-30T23:47:34Z",
+            "Modified" : "2026-12-01T02:07:33Z",
+            "Created" : "2026-12-01T02:06:02Z",
             "AuthorLookupId" : "1073741822",
             "EditorLookupId" : "1073741822",
             "_UIVersionString" : "15.0",
@@ -261,71 +276,56 @@
             "AppEditorLookupId" : "4"
           }
         }, {
-          "id" : "1",
-          "status" : 201,
+          "id" : "4",
+          "status" : 200,
           "headers" : {
-            "Location" : "https://redacted.example/url/233",
-            "Cache-Control" : "no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000289",
+            "Cache-Control" : "no-store, no-cache",
+            "SPLogId" : "00000000-0000-4000-8000-000000000292",
             "OData-Version" : "4.0",
-            "Content-Type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8",
-            "ETag" : "\"00000000-0000-4000-8000-000000000290,1\""
+            "Content-Type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8"
           },
           "body" : {
-            "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000024')/items/$entity",
-            "@odata.etag" : "\"00000000-0000-4000-8000-000000000290,1\"",
-            "createdDateTime" : "2026-11-30T23:48:44Z",
-            "eTag" : "\"00000000-0000-4000-8000-000000000290,1\"",
-            "id" : "3",
-            "lastModifiedDateTime" : "2026-11-30T23:48:44Z",
-            "webUrl" : "https://redacted.example/url/234",
+            "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items/$entity",
+            "@microsoft.graph.downloadUrl" : "https://redacted.example/url/234",
+            "createdDateTime" : "2026-12-01T02:05:36Z",
+            "eTag" : "\"{00000000-0000-4000-8000-000000000021},2\"",
+            "id" : "item-0007",
+            "lastModifiedDateTime" : "2026-12-01T02:07:33Z",
+            "name" : "renamed-in-batch.txt",
+            "webUrl" : "https://redacted.example/url/235",
+            "cTag" : "\"c:{00000000-0000-4000-8000-000000000021},1\"",
+            "isAuthoritative" : false,
+            "size" : 58,
             "createdBy" : {
               "user" : {
                 "displayName" : "Identity 2"
               }
             },
             "lastModifiedBy" : {
-              "application" : {
-                "id" : "00000000-0000-4000-8000-000000000007",
-                "displayName" : "Identity 1"
-              },
               "user" : {
                 "displayName" : "Identity 2"
               }
             },
             "parentReference" : {
-              "id" : "00000000-0000-4000-8000-000000000055",
-              "siteId" : "tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002"
+              "driveType" : "documentLibrary",
+              "driveId" : "b!drive-0001",
+              "id" : "item-0001",
+              "name" : "pipestream-live-write-20261201-020534-ddfa05e0",
+              "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261201-020534-ddfa05e0",
+              "siteId" : "00000000-0000-4000-8000-000000000001"
             },
-            "contentType" : {
-              "id" : "0x01005F98CD32E4CDCF4FAA46910C3ECDEF51",
-              "name" : "Item"
+            "file" : {
+              "mimeType" : "text/plain",
+              "hashes" : {
+                "quickXorHash" : "ORVMTSSPbMcpTvJd0W3yMv/ZRHc="
+              }
             },
-            "fields@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000024')/items('3')/fields/$entity",
-            "fields" : {
-              "@odata.etag" : "\"00000000-0000-4000-8000-000000000290,1\"",
-              "Title" : "from batch",
-              "PsLookups" : [ ],
-              "PsTerms" : [ ],
-              "id" : "3",
-              "ContentType" : "Item",
-              "Modified" : "2026-11-30T23:48:44Z",
-              "Created" : "2026-11-30T23:48:44Z",
-              "AuthorLookupId" : "1073741822",
-              "EditorLookupId" : "1073741822",
-              "_UIVersionString" : "1.0",
-              "Attachments" : false,
-              "Edit" : "",
-              "LinkTitleNoMenu" : "from batch",
-              "LinkTitle" : "from batch",
-              "ItemChildCount" : "0",
-              "FolderChildCount" : "0",
-              "_ComplianceFlags" : "",
-              "_ComplianceTag" : "",
-              "_ComplianceTagWrittenTime" : "",
-              "_ComplianceTagUserId" : "",
-              "AppAuthorLookupId" : "4",
-              "AppEditorLookupId" : "4"
+            "fileSystemInfo" : {
+              "createdDateTime" : "2026-12-01T02:05:36Z",
+              "lastModifiedDateTime" : "2026-12-01T02:07:33Z"
+            },
+            "shared" : {
+              "scope" : "users"
             }
           }
         }, {
@@ -333,7 +333,7 @@
           "status" : 204,
           "headers" : {
             "Cache-Control" : "no-store, no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000291"
+            "SPLogId" : "00000000-0000-4000-8000-000000000293"
           },
           "body" : null
         } ]

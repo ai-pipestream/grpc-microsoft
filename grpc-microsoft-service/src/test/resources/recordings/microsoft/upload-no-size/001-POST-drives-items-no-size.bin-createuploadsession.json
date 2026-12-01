@@ -23,9 +23,9 @@
     "body" : {
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.uploadSession",
-        "expirationDateTime" : "2026-12-01T00:02:22.605Z",
+        "expirationDateTime" : "2026-12-01T02:20:48.423Z",
         "nextExpectedRanges" : [ "0-" ],
-        "uploadUrl" : "https://redacted.example/url/19"
+        "uploadUrl" : "https://redacted.example/url/20"
       }
     }
   }

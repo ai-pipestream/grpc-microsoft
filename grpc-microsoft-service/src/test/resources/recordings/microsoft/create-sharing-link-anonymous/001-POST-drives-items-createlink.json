@@ -25,9 +25,9 @@
           "message" : "The operation failed because sharing has been disabled on this site.",
           "innerError" : {
             "code" : "sharingDisabled",
-            "date" : "2026-11-30T23:48:08",
-            "request-id" : "00000000-0000-4000-8000-000000000096",
-            "client-request-id" : "00000000-0000-4000-8000-000000000096"
+            "date" : "2026-12-01T02:06:51",
+            "request-id" : "00000000-0000-4000-8000-000000000098",
+            "client-request-id" : "00000000-0000-4000-8000-000000000098"
           }
         }
       }

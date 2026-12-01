@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://redacted.example/url/26",
+    "url" : "https://redacted.example/url/27",
     "authorized" : false,
     "headers" : { }
   },
@@ -12,7 +12,7 @@
     },
     "body" : {
       "json" : {
-        "@odata.context" : "https://redacted.example/url/27",
+        "@odata.context" : "https://redacted.example/url/28",
         "percentageComplete" : 100.0,
         "resourceId" : "item-0007",
         "status" : "completed"
