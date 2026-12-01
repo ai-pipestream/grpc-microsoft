@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The renewer's decisions that a live run cannot force: when a subscription is
@@ -308,6 +309,17 @@ class SubscriptionRenewerTest {
         assertThat(SubscriptionRenewer.enabled(" OFF ")).isFalse();
         assertThat(SubscriptionRenewer.renewBefore(null)).isEqualTo(Duration.ofHours(24));
         assertThat(SubscriptionRenewer.renewBefore("90")).isEqualTo(Duration.ofMinutes(90));
-        assertThat(SubscriptionRenewer.renewBefore("soon")).isEqualTo(Duration.ofHours(24));
+        assertThat(SubscriptionRenewer.renewBefore(" ")).isEqualTo(Duration.ofHours(24));
+    }
+
+    @Test
+    void aMarginThatIsNotAPositiveNumberOfMinutesIsRefusedByName() {
+        for (String value : new String[] {"soon", "15m", "0", "-5", "1.5",
+                String.valueOf(Long.MAX_VALUE)}) {
+            assertThatThrownBy(() -> SubscriptionRenewer.renewBefore(value))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining(SubscriptionRenewer.ENV_RENEW_BEFORE_MINUTES)
+                    .hasMessageContaining(value);
+        }
     }
 }

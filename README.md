@@ -277,7 +277,7 @@ reach over HTTPS:
 | `MICROSOFT_NOTIFICATION_PORT` | Port of the notification receiver (`/graph/notifications`, `/graph/lifecycle`); unset = receiver off |
 | `MICROSOFT_NOTIFICATION_CLIENT_STATE` | Secret sent with every subscription and checked on every notification; required for the receiver and for `CreateSubscription` |
 | `MICROSOFT_SUBSCRIPTION_RENEWAL` | `off` stops the server renewing its subscriptions; default on when a clientState is set |
-| `MICROSOFT_SUBSCRIPTION_RENEW_BEFORE_MINUTES` | How long before its expiration a subscription is renewed; default 1440 |
+| `MICROSOFT_SUBSCRIPTION_RENEW_BEFORE_MINUTES` | How long before its expiration a subscription is renewed, in minutes; default 1440. A value that is not a positive whole number stops the server at startup |
 
 The server keeps its own subscriptions alive: the ones created through
 `CreateSubscription` and, after a restart, the ones Graph lists with its
