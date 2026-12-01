@@ -116,8 +116,10 @@ class RequestBudgetRpcTest {
                         ListSiteGroupsRequest.newBuilder().setSiteId("s1").build())
                         .forEachRemaining(group -> { })));
             }
-            GraphClientBudgetTest.await(() -> fake.requestsTo("/sites/s1").size() == rpcs / 2
-                    && held.get() == MAX_IN_FLIGHT, "the SharePoint REST requests to take the slots");
+            // Two SharePoint REST requests hold the slots. The third rpc may still
+            // wait for a slot for its site read, so its read is not awaited here.
+            GraphClientBudgetTest.await(() -> held.get() == MAX_IN_FLIGHT,
+                    "the SharePoint REST requests to take the slots");
             for (int i = 0; i < rpcs / 2; i++) {
                 answers.add(pool.submit(() -> stub.getMe(GetMeRequest.getDefaultInstance())));
             }
