@@ -39,10 +39,10 @@
           "OwnerTitle" : "Principal 1",
           "RequestToJoinLeaveEmailSetting" : null
         }, {
-          "Id" : 83,
+          "Id" : 98,
           "IsHiddenInUI" : false,
-          "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000090.Flexible.permission-0006",
-          "Title" : "SharingLinks.00000000-0000-4000-8000-000000000090.Flexible.permission-0006",
+          "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000092.Flexible.permission-0006",
+          "Title" : "SharingLinks.00000000-0000-4000-8000-000000000092.Flexible.permission-0006",
           "PrincipalType" : 8,
           "AllowMembersEditMembership" : false,
           "AllowRequestToJoinLeave" : false,
@@ -52,10 +52,10 @@
           "OwnerTitle" : "Principal 1",
           "RequestToJoinLeaveEmailSetting" : null
         }, {
-          "Id" : 82,
+          "Id" : 97,
           "IsHiddenInUI" : false,
-          "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000090.OrganizationView.permission-0005",
-          "Title" : "SharingLinks.00000000-0000-4000-8000-000000000090.OrganizationView.permission-0005",
+          "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000092.OrganizationView.permission-0005",
+          "Title" : "SharingLinks.00000000-0000-4000-8000-000000000092.OrganizationView.permission-0005",
           "PrincipalType" : 8,
           "AllowMembersEditMembership" : false,
           "AllowRequestToJoinLeave" : false,
