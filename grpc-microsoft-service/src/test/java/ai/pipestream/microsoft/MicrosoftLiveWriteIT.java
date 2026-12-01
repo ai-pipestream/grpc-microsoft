@@ -207,6 +207,9 @@ class MicrosoftLiveWriteIT {
                 rows.add(new Row(scenario.rpc(), scenario.label(), status, detail));
                 System.out.println(TAG + scrub(scenario.label() + ": " + status + " " + detail));
             }
+            Row slots = uploadSlotsFreed(service);
+            rows.add(slots);
+            System.out.println(TAG + slots.label() + ": " + slots.outcome() + " " + slots.detail());
             Files.createDirectories(recordings);
             Files.writeString(recordings.resolve(Recordings.RUN_FILE),
                     Recordings.JSON.writerWithDefaultPrettyPrinter().writeValueAsString(run) + "\n",
@@ -235,6 +238,24 @@ class MicrosoftLiveWriteIT {
         rows.stream().filter(row -> row.outcome().equals("FAIL"))
                 .forEach(row -> failures.add(scrub(row.label() + ": " + row.detail())));
         return failures;
+    }
+
+    /**
+     * Whether every {@code UploadItem} call of the run gave back its upload
+     * slot: no slot is held once the scenarios end.
+     */
+    private static Row uploadSlotsFreed(MicrosoftGrpcService service) throws InterruptedException {
+        String label = "UploadItem [every call of the run gave back its upload slot]";
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (service.uploadsInProgress() != 0 && System.nanoTime() < deadline) {
+            Thread.sleep(50);
+        }
+        int held = service.uploadsInProgress();
+        return held == 0
+                ? new Row("UploadItem", label, "PASS", "0 of "
+                        + MicrosoftGrpcService.DEFAULT_MAX_CONCURRENT_UPLOADS + " slots held")
+                : new Row("UploadItem", label, "FAIL", held + " of "
+                        + MicrosoftGrpcService.DEFAULT_MAX_CONCURRENT_UPLOADS + " slots still held");
     }
 
     /**

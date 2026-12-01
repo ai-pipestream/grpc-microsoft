@@ -346,7 +346,8 @@ service MicrosoftService {
   // PUT /drives/{drive-id}/items/{parent-id}:/{name}:/content, or
   // POST .../createUploadSession and ranged PUTs for larger files. Stores a
   // file from a header, content chunks and an end frame; answers progress,
-  // then the stored item.
+  // then the stored item. A call over the server's limit of uploads in
+  // progress is RESOURCE_EXHAUSTED at its header.
   rpc UploadItem(stream UploadItemRequest) returns (stream UploadItemResponse);
 
   // POST /drives/{drive-id}/items/{parent-id}/children. Creates a folder.

@@ -43,6 +43,20 @@ class MicrosoftServerTest {
     }
 
     @Test
+    void theUploadLimitIsAWholeNumberAndRefusedByNameOtherwise() {
+        assertThat(MicrosoftServer.maxConcurrentUploads(null)).isEqualTo(16);
+        assertThat(MicrosoftServer.maxConcurrentUploads(" ")).isEqualTo(16);
+        assertThat(MicrosoftServer.maxConcurrentUploads("0")).isZero();
+        assertThat(MicrosoftServer.maxConcurrentUploads(" 64 ")).isEqualTo(64);
+        for (String value : new String[] {"many", "1.5", "-1", "99999999999"}) {
+            assertThatThrownBy(() -> MicrosoftServer.maxConcurrentUploads(value))
+                    .as("MICROSOFT_MAX_CONCURRENT_UPLOADS=%s", value)
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("MICROSOFT_MAX_CONCURRENT_UPLOADS");
+        }
+    }
+
+    @Test
     void theUploadSpoolLimitIsUnlimitedWhenUnset() {
         assertThat(MicrosoftServer.uploadMaxSpoolBytes(null)).isZero();
         assertThat(MicrosoftServer.uploadMaxSpoolBytes("")).isZero();
