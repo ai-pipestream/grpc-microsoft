@@ -164,12 +164,20 @@ jobs:
               - STANDARD
               - COMMENTS
           YAML
-      - uses: bufbuild/buf-setup-action@v1
-        with:
-          version: "1.54.0"
-          # Authenticated release lookups; anonymous ones get rate-limited
-          # and fail before lint runs.
-          github_token: ${{ github.token }}
+      # A checksummed release download behaves the same on GitHub and
+      # Forgejo; a release lookup through the GitHub API needs a GitHub
+      # token, which a Forgejo run does not have.
+      - name: Install buf
+        env:
+          BUF_VERSION: 1.76.0
+        run: |
+          base="https://github.com/bufbuild/buf/releases/download/v${BUF_VERSION}"
+          bin="buf-Linux-$(uname -m)"
+          cd "$RUNNER_TEMP"
+          curl -sSfLO "$base/$bin"
+          curl -sSfL "$base/sha256.txt" | grep " $bin\$" | sha256sum -c -
+          install -m 0755 "$bin" /usr/local/bin/buf
+          buf --version
       - name: buf lint STANDARD+COMMENTS
         run: buf lint
 

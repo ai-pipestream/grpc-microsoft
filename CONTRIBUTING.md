@@ -15,7 +15,7 @@ buf lint                 # STANDARD + COMMENTS on grpc-microsoft-api
 ```
 
 `buf` is not a Gradle plugin here (codegen stays protoc). Install from
-https://buf.build or use the version CI pins (`1.54.0`). Microsoft's
+https://buf.build or use the version CI pins (`1.76.0`). Microsoft's
 GCA `Contracts/` tree is a frozen copy and is not in the Buf workspace.
 
 ## Rules that already bit us
