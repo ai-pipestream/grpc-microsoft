@@ -29,12 +29,10 @@ jobs:
         id: core
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          ref=main
-          if git ls-remote --exit-code --heads https://github.com/ai-pipestream/grpc-integration "$BRANCH" >/dev/null; then
-            ref="$BRANCH"
-          fi
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          SERVER: ${{ github.server_url }}
+          TOKEN: ${{ secrets.CICD_TOKEN || github.token }}
+          FALLBACK: main
+        run: service/scripts/core_ref.sh
       - uses: actions/checkout@v7
         with:
           repository: ai-pipestream/grpc-integration

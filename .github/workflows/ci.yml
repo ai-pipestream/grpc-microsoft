@@ -86,7 +86,9 @@ on:
 # workspace: actions/checkout cannot write outside it. The core is private
 # on Forgejo, where the run token cannot read another repository, so the
 # core checkout uses the CICD_TOKEN org secret; GitHub has no such secret
-# and the core is public there, so the run token is used instead.
+# and the core is public there, so the run token is used instead. The core
+# branch of the same name is looked up on the forge the run is on, so a
+# Forgejo-only core branch is picked up by the Forgejo run.
 env:
   INTEGRATION_REF: main
   # The one site the test app is granted (Sites.Selected).
@@ -102,16 +104,17 @@ jobs:
       - name: Test live gate branches offline
         run: python3 scripts/test_microsoft_live_gate.py
         working-directory: grpc-microsoft
+      - name: Test the core ref lookup offline
+        run: python3 scripts/test_core_ref.py
+        working-directory: grpc-microsoft
       - id: core
         name: Pick the grpc-integration ref (same branch if it exists, else main)
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          if git ls-remote --exit-code --heads https://github.com/ai-pipestream/grpc-integration "$BRANCH" >/dev/null; then
-            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=$INTEGRATION_REF" >> "$GITHUB_OUTPUT"
-          fi
+          SERVER: ${{ github.server_url }}
+          TOKEN: ${{ secrets.CICD_TOKEN || github.token }}
+          FALLBACK: ${{ env.INTEGRATION_REF }}
+        run: grpc-microsoft/scripts/core_ref.sh
       - uses: actions/checkout@v7
         with:
           repository: ai-pipestream/grpc-integration
@@ -137,12 +140,10 @@ jobs:
         name: Pick the grpc-integration ref (same branch if it exists, else main)
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          if git ls-remote --exit-code --heads https://github.com/ai-pipestream/grpc-integration "$BRANCH" >/dev/null; then
-            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=$INTEGRATION_REF" >> "$GITHUB_OUTPUT"
-          fi
+          SERVER: ${{ github.server_url }}
+          TOKEN: ${{ secrets.CICD_TOKEN || github.token }}
+          FALLBACK: ${{ env.INTEGRATION_REF }}
+        run: grpc-microsoft/scripts/core_ref.sh
       - uses: actions/checkout@v7
         with:
           repository: ai-pipestream/grpc-integration
@@ -223,12 +224,10 @@ jobs:
         name: Pick the grpc-integration ref (same branch if it exists, else main)
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          if git ls-remote --exit-code --heads https://github.com/ai-pipestream/grpc-integration "$BRANCH" >/dev/null; then
-            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=$INTEGRATION_REF" >> "$GITHUB_OUTPUT"
-          fi
+          SERVER: ${{ github.server_url }}
+          TOKEN: ${{ secrets.CICD_TOKEN || github.token }}
+          FALLBACK: ${{ env.INTEGRATION_REF }}
+        run: grpc-microsoft/scripts/core_ref.sh
       - uses: actions/checkout@v7
         with:
           repository: ai-pipestream/grpc-integration
@@ -283,12 +282,10 @@ jobs:
         name: Pick the grpc-integration ref (same branch if it exists, else main)
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          if git ls-remote --exit-code --heads https://github.com/ai-pipestream/grpc-integration "$BRANCH" >/dev/null; then
-            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=$INTEGRATION_REF" >> "$GITHUB_OUTPUT"
-          fi
+          SERVER: ${{ github.server_url }}
+          TOKEN: ${{ secrets.CICD_TOKEN || github.token }}
+          FALLBACK: ${{ env.INTEGRATION_REF }}
+        run: grpc-microsoft/scripts/core_ref.sh
       - uses: actions/checkout@v7
         with:
           repository: ai-pipestream/grpc-integration
@@ -337,12 +334,10 @@ jobs:
         name: Pick the grpc-integration ref (same branch if it exists, else main)
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          if git ls-remote --exit-code --heads https://github.com/ai-pipestream/grpc-integration "$BRANCH" >/dev/null; then
-            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=$INTEGRATION_REF" >> "$GITHUB_OUTPUT"
-          fi
+          SERVER: ${{ github.server_url }}
+          TOKEN: ${{ secrets.CICD_TOKEN || github.token }}
+          FALLBACK: ${{ env.INTEGRATION_REF }}
+        run: grpc-microsoft/scripts/core_ref.sh
       - uses: actions/checkout@v7
         with:
           repository: ai-pipestream/grpc-integration
@@ -391,12 +386,10 @@ jobs:
         name: Pick the grpc-integration ref (same branch if it exists, else main)
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          if git ls-remote --exit-code --heads https://github.com/ai-pipestream/grpc-integration "$BRANCH" >/dev/null; then
-            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=$INTEGRATION_REF" >> "$GITHUB_OUTPUT"
-          fi
+          SERVER: ${{ github.server_url }}
+          TOKEN: ${{ secrets.CICD_TOKEN || github.token }}
+          FALLBACK: ${{ env.INTEGRATION_REF }}
+        run: grpc-microsoft/scripts/core_ref.sh
       - uses: actions/checkout@v7
         with:
           repository: ai-pipestream/grpc-integration
@@ -445,12 +438,10 @@ jobs:
         name: Pick the grpc-integration ref (same branch if it exists, else main)
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          if git ls-remote --exit-code --heads https://github.com/ai-pipestream/grpc-integration "$BRANCH" >/dev/null; then
-            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=$INTEGRATION_REF" >> "$GITHUB_OUTPUT"
-          fi
+          SERVER: ${{ github.server_url }}
+          TOKEN: ${{ secrets.CICD_TOKEN || github.token }}
+          FALLBACK: ${{ env.INTEGRATION_REF }}
+        run: grpc-microsoft/scripts/core_ref.sh
       - uses: actions/checkout@v7
         with:
           repository: ai-pipestream/grpc-integration
@@ -505,12 +496,10 @@ jobs:
         name: Pick the grpc-integration ref (same branch if it exists, else main)
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          if git ls-remote --exit-code --heads https://github.com/ai-pipestream/grpc-integration "$BRANCH" >/dev/null; then
-            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=$INTEGRATION_REF" >> "$GITHUB_OUTPUT"
-          fi
+          SERVER: ${{ github.server_url }}
+          TOKEN: ${{ secrets.CICD_TOKEN || github.token }}
+          FALLBACK: ${{ env.INTEGRATION_REF }}
+        run: grpc-microsoft/scripts/core_ref.sh
       - uses: actions/checkout@v7
         with:
           repository: ai-pipestream/grpc-integration
@@ -556,12 +545,10 @@ jobs:
         name: Pick the grpc-integration ref (same branch if it exists, else main)
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          if git ls-remote --exit-code --heads https://github.com/ai-pipestream/grpc-integration "$BRANCH" >/dev/null; then
-            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=$INTEGRATION_REF" >> "$GITHUB_OUTPUT"
-          fi
+          SERVER: ${{ github.server_url }}
+          TOKEN: ${{ secrets.CICD_TOKEN || github.token }}
+          FALLBACK: ${{ env.INTEGRATION_REF }}
+        run: grpc-microsoft/scripts/core_ref.sh
       - uses: actions/checkout@v7
         with:
           repository: ai-pipestream/grpc-integration
@@ -628,12 +615,10 @@ jobs:
         name: Pick the grpc-integration ref (same branch if it exists, else main)
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          if git ls-remote --exit-code --heads https://github.com/ai-pipestream/grpc-integration "$BRANCH" >/dev/null; then
-            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=$INTEGRATION_REF" >> "$GITHUB_OUTPUT"
-          fi
+          SERVER: ${{ github.server_url }}
+          TOKEN: ${{ secrets.CICD_TOKEN || github.token }}
+          FALLBACK: ${{ env.INTEGRATION_REF }}
+        run: grpc-microsoft/scripts/core_ref.sh
       - uses: actions/checkout@v7
         with:
           repository: ai-pipestream/grpc-integration
@@ -783,12 +768,10 @@ jobs:
         name: Pick the grpc-integration ref (same branch if it exists, else main)
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          if git ls-remote --exit-code --heads https://github.com/ai-pipestream/grpc-integration "$BRANCH" >/dev/null; then
-            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=$INTEGRATION_REF" >> "$GITHUB_OUTPUT"
-          fi
+          SERVER: ${{ github.server_url }}
+          TOKEN: ${{ secrets.CICD_TOKEN || github.token }}
+          FALLBACK: ${{ env.INTEGRATION_REF }}
+        run: grpc-microsoft/scripts/core_ref.sh
       - uses: actions/checkout@v7
         with:
           repository: ai-pipestream/grpc-integration
@@ -867,12 +850,10 @@ jobs:
         name: Pick the grpc-integration ref (same branch if it exists, else main)
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: |
-          if git ls-remote --exit-code --heads https://github.com/ai-pipestream/grpc-integration "$BRANCH" >/dev/null; then
-            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=$INTEGRATION_REF" >> "$GITHUB_OUTPUT"
-          fi
+          SERVER: ${{ github.server_url }}
+          TOKEN: ${{ secrets.CICD_TOKEN || github.token }}
+          FALLBACK: ${{ env.INTEGRATION_REF }}
+        run: grpc-microsoft/scripts/core_ref.sh
       - uses: actions/checkout@v7
         with:
           repository: ai-pipestream/grpc-integration
