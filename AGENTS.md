@@ -19,7 +19,7 @@ next to this repository (same branch name when it exists), then:
 
 ```
 ./gradlew build      # unit, fake-server and replay tests; javadoc; never calls Microsoft
-buf lint             # STANDARD + COMMENTS on grpc-microsoft-api, buf 1.54.0
+buf lint             # STANDARD + COMMENTS on grpc-microsoft-api, buf 1.76.0
 ```
 
 Java 25. Any compiler, javadoc or Gradle deprecation warning fails the
