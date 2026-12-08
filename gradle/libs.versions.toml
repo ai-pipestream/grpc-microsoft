@@ -3,7 +3,7 @@
 integration = "0.1.0-SNAPSHOT"
 grpc = "1.69.0"
 protobuf = "4.29.3"
-jackson = "2.18.2"
+jackson = "2.23.0"
 log4j = "2.24.3"
 junit = "5.11.4"
 assertj = "3.27.3"

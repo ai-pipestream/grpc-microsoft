@@ -72,7 +72,6 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -830,9 +829,7 @@ public final class MicrosoftMapper {
         if (fields == null || !fields.isObject()) {
             return columns;
         }
-        Iterator<Map.Entry<String, JsonNode>> it = fields.fields();
-        while (it.hasNext()) {
-            Map.Entry<String, JsonNode> entry = it.next();
+        for (Map.Entry<String, JsonNode> entry : fields.properties()) {
             addColumns(columns, entry.getKey(), entry.getValue());
         }
         return columns;
@@ -846,9 +843,7 @@ public final class MicrosoftMapper {
             return;
         }
         if (value.isObject()) {
-            Iterator<Map.Entry<String, JsonNode>> nested = value.fields();
-            while (nested.hasNext()) {
-                Map.Entry<String, JsonNode> entry = nested.next();
+            for (Map.Entry<String, JsonNode> entry : value.properties()) {
                 if (!entry.getKey().startsWith("@")) {
                     addColumns(out, name + "." + entry.getKey(), entry.getValue());
                 }
@@ -896,9 +891,7 @@ public final class MicrosoftMapper {
     }
 
     private static void leaves(JsonNode node, String prefix, Map<String, String> out) {
-        Iterator<Map.Entry<String, JsonNode>> it = node.fields();
-        while (it.hasNext()) {
-            Map.Entry<String, JsonNode> entry = it.next();
+        for (Map.Entry<String, JsonNode> entry : node.properties()) {
             if (entry.getKey().startsWith("@")) {
                 continue;
             }
