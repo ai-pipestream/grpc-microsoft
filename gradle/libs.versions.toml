@@ -9,7 +9,7 @@ junit = "5.14.5"
 assertj = "3.27.7"
 kafka = "3.9.2"
 protobufPlugin = "0.10.1"
-mcp = "2.2.0"
+mcp = "2.2.1"
 
 [libraries]
 integration-sync-api = { module = "ai.pipestream.integration:grpc-sync-api", version.ref = "integration" }
