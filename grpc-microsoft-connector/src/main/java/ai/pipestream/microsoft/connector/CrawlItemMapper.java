@@ -190,14 +190,14 @@ public final class CrawlItemMapper {
         principal(item.getLastModifiedBy()).ifPresent(p ->
                 values.putValues(DataSourceSchemas.LAST_MODIFIED_BY,
                         GenericType.newBuilder().setPrincipalValue(p).build()));
-        putString(values, DataSourceSchemas.MIME_TYPE, item.getMimeType());
+        putString(values, DataSourceSchemas.MIME_TYPE, item.getFile().getMimeType());
         values.putValues(DataSourceSchemas.SIZE,
                 GenericType.newBuilder().setIntValue(item.getSize()).build());
         putString(values, DataSourceSchemas.PARENT_ID, item.getParentId());
         putString(values, DataSourceSchemas.DRIVE_ID, item.getDriveId());
         values.putValues(DataSourceSchemas.FOLDER,
-                GenericType.newBuilder().setBoolValue(item.getFolder()).build());
-        putString(values, DataSourceSchemas.ITEM_TYPE, item.getFolder() ? "folder" : "file");
+                GenericType.newBuilder().setBoolValue(item.hasFolder()).build());
+        putString(values, DataSourceSchemas.ITEM_TYPE, item.hasFolder() ? "folder" : "file");
         return values.build();
     }
 

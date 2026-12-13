@@ -111,16 +111,16 @@ class ExpiredDeltaLinkReconcileTest {
         SyncTableServiceGrpc.newBlockingStub(syncChannel).upsertAsset(
                 ai.pipestream.sync.v1.UpsertAssetRequest.newBuilder()
                         .setAsset(ai.pipestream.sync.v1.Asset.newBuilder()
-                                .setAssetId("microsoft:default:drive_item:legacy")
+                                .setAssetId("microsoft:default:drive_item:unscoped")
                                 .setSource("microsoft")
                                 .setConnectionId("default")
                                 .setKind("drive_item")
-                                .setNativeId("legacy")
+                                .setNativeId("unscoped")
                                 .setRunId("earlier-run"))
                         .build());
 
         String cursor = sync(SyncRequest.newBuilder().addDriveIds("drive-a").build());
-        assertThat(status("legacy")).as("after a pass of one drive out of two")
+        assertThat(status("unscoped")).as("after a pass of one drive out of two")
                 .isEqualTo(AssetSyncStatus.ASSET_SYNC_STATUS_SYNCED);
         // Every row the pass wrote says its drive.
         assertThat(SyncTableServiceGrpc.newBlockingStub(syncChannel)
@@ -129,48 +129,9 @@ class ExpiredDeltaLinkReconcileTest {
                 .getAsset().getScope()).isEqualTo("drive-a");
 
         sync(SyncRequest.getDefaultInstance());
-        assertThat(status("legacy")).as("after a pass of the whole connection")
+        assertThat(status("unscoped")).as("after a pass of the whole connection")
                 .isEqualTo(AssetSyncStatus.ASSET_SYNC_STATUS_DELETED);
         assertThat(cursor).isNotEmpty();
-    }
-
-    @Test
-    void aLedgerWithoutScopedReconcileFailsThePassAndDeletesNothing() throws Exception {
-        // A sync-table built before ReconcileScope existed.
-        startLedger(io.grpc.ServerInterceptors.intercept(
-                new SyncTableGrpcService(new AssetStore()), new io.grpc.ServerInterceptor() {
-                    @Override
-                    public <Q, R> io.grpc.ServerCall.Listener<Q> interceptCall(
-                            io.grpc.ServerCall<Q, R> call, io.grpc.Metadata headers,
-                            io.grpc.ServerCallHandler<Q, R> next) {
-                        if ("ReconcileScope".equals(call.getMethodDescriptor().getBareMethodName())) {
-                            call.close(io.grpc.Status.UNIMPLEMENTED.withDescription(
-                                    "Method not found: " + call.getMethodDescriptor()
-                                            .getFullMethodName()), new io.grpc.Metadata());
-                            return new io.grpc.ServerCall.Listener<>() {
-                            };
-                        }
-                        return next.startCall(call, headers);
-                    }
-                }));
-        start(new SyncTableMicrosoftChangeSink(syncChannel));
-        String cursor = sync(SyncRequest.getDefaultInstance());
-
-        List<SyncResponse> received = new ArrayList<>();
-        java.util.Iterator<SyncResponse> second = MicrosoftServiceGrpc
-                .newBlockingStub(microsoftChannel)
-                .sync(SyncRequest.newBuilder().setSinceCursor(cursor).build());
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> second.forEachRemaining(received::add))
-                .isInstanceOfSatisfying(io.grpc.StatusRuntimeException.class, e ->
-                        assertThat(e.getStatus().getDescription())
-                                .contains("sync-table").contains("ReconcileScope")
-                                .contains("drive-a").contains("UNIMPLEMENTED"));
-
-        assertThat(received).noneMatch(
-                r -> r.getEventCase() == SyncResponse.EventCase.RESUME_CURSOR);
-        // Nothing was reconciled more widely in its place.
-        assertThat(status("a-gone")).isEqualTo(AssetSyncStatus.ASSET_SYNC_STATUS_SYNCED);
-        assertThat(status("b-unchanged")).isEqualTo(AssetSyncStatus.ASSET_SYNC_STATUS_SYNCED);
     }
 
     @Test

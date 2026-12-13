@@ -184,7 +184,7 @@ message FileHashes {
   // SHA-1 hex digest, empty when Graph omitted it.
   string sha1 = 1;
   // SHA-256 hex digest, empty when Graph omitted it. Graph documents this
-  // property as unsupported; it is kept for wire compatibility.
+  // property as unsupported.
   string sha256 = 2;
   // QuickXOR hash (Graph's SharePoint hash), empty when omitted.
   string quick_xor = 3;
@@ -201,7 +201,7 @@ message FileHashes {
 message ListColumn {
   // SharePoint internal column name (for example `FileLeafRef`).
   string name = 1;
-  // The column value. Exactly one arm is set when the column has a value.
+  // The value of a single-value column. Unset for a multi-value column.
   oneof value {
     // Text, choice, lookup display name, or a joined multi-value list.
     string string_value = 2;
@@ -214,9 +214,8 @@ message ListColumn {
     // Date-only or date-time column parsed as RFC3339.
     google.protobuf.Timestamp timestamp_value = 6;
   }
-  // The individual values of a multi-value column (multi-choice, multi-lookup,
-  // multi-person). Set alongside the joined `string_value`, which stays for
-  // compatibility; empty for single-value columns.
+  // The values of a multi-value column (multi-choice, multi-lookup,
+  // multi-person); empty for single-value columns.
   repeated string string_values = 7;
 }
 

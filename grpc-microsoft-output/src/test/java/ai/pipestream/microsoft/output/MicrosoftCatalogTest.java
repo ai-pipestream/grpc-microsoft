@@ -1,5 +1,7 @@
 package ai.pipestream.microsoft.output;
 
+import ai.pipestream.microsoft.v1.FolderFacet;
+import ai.pipestream.microsoft.v1.FileFacet;
 import ai.pipestream.microsoft.v1.ChangeOperation;
 import ai.pipestream.microsoft.v1.Drive;
 import ai.pipestream.microsoft.v1.DriveItem;
@@ -31,10 +33,10 @@ class MicrosoftCatalogTest {
                 .setDriveId("drive-1")
                 .setWebUrl("https://contoso.sharepoint.com/notes.txt")
                 .setDownloadUrl("https://contoso.sharepoint.com/download/notes.txt")
-                .setMimeType("text/plain")
+                .setFile(FileFacet.newBuilder().setMimeType("text/plain")
+                        .setHashes(FileHashes.newBuilder().setSha256("abc")))
                 .setDescription("a note")
                 .setEtag("etag-1")
-                .setHashes(FileHashes.newBuilder().setSha256("abc"))
                 .addListColumns(ListColumn.newBuilder().setName("Title").setStringValue("Notes"))
                 .addListColumns(ListColumn.newBuilder().setName("Count").setIntValue(3))
                 .build();
@@ -52,8 +54,8 @@ class MicrosoftCatalogTest {
     void fileBodyRendersEveryHashAndEscapesPipes() {
         CatalogEntry entry = MicrosoftCatalog.from(change(DriveItem.newBuilder()
                 .setId("file-1").setName("a|b.txt").setDriveId("drive-1")
-                .setHashes(FileHashes.newBuilder()
-                        .setSha1("s1").setSha256("s2").setQuickXor("qx").setCrc32("c32"))
+                .setFile(FileFacet.newBuilder().setHashes(FileHashes.newBuilder()
+                        .setSha1("s1").setSha256("s2").setQuickXor("qx").setCrc32("c32")))
                 .addListColumns(ListColumn.newBuilder().setName("Choice").setStringValue("a|b"))
                 .addListColumns(ListColumn.newBuilder().setName("Flag").setBoolValue(true))
                 .addListColumns(ListColumn.newBuilder().setName("Ratio").setDoubleValue(1.5d))
@@ -78,7 +80,7 @@ class MicrosoftCatalogTest {
     void folderSiteDriveUserAndDelete() {
         CatalogEntry folder = MicrosoftCatalog.from(change(DriveItem.newBuilder()
                 .setId("folder-1").setName("Shared").setDriveId("drive-1")
-                .setFolder(true).setChildCount(2)
+                .setFolder(FolderFacet.newBuilder().setChildCount(2))
                 .setWebUrl("https://contoso.sharepoint.com/Shared").build())).orElseThrow();
         assertThat(folder.kind()).isEqualTo("folder");
         assertThat(folder.concept().type()).isEqualTo("Folder");
@@ -130,7 +132,7 @@ class MicrosoftCatalogTest {
     void inlineContentBecomesResourceBody() {
         CatalogEntry entry = MicrosoftCatalog.from(change(DriveItem.newBuilder()
                 .setId("f").setName("a.txt").setDriveId("d")
-                .setMimeType("text/plain")
+                .setFile(FileFacet.newBuilder().setMimeType("text/plain"))
                 .setWebUrl("https://contoso/a.txt")
                 .setContent(ByteString.copyFromUtf8("hello"))
                 .build())).orElseThrow();

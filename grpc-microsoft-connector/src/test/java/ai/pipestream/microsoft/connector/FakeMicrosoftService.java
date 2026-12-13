@@ -1,5 +1,6 @@
 package ai.pipestream.microsoft.connector;
 
+import ai.pipestream.microsoft.v1.FileFacet;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.GetMeRequest;
 import ai.pipestream.microsoft.v1.GetMeResponse;
@@ -68,7 +69,7 @@ final class FakeMicrosoftService extends MicrosoftServiceGrpc.MicrosoftServiceIm
                 .setName(name)
                 .setDriveId("drive-1")
                 .setWebUrl("https://contoso.sharepoint.com/" + name)
-                .setMimeType("text/plain")
+                .setFile(FileFacet.newBuilder().setMimeType("text/plain"))
                 .setSize(12)
                 .setCreatedAt(Timestamp.newBuilder().setSeconds(1_700_000_000))
                 .setLastModifiedAt(Timestamp.newBuilder().setSeconds(1_700_000_100))

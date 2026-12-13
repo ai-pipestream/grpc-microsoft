@@ -1,5 +1,7 @@
 package ai.pipestream.microsoft.output;
 
+import ai.pipestream.microsoft.v1.FolderFacet;
+import ai.pipestream.microsoft.v1.FileFacet;
 import ai.pipestream.microsoft.v1.Drive;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.FileHashes;
@@ -59,17 +61,17 @@ class OkfMicrosoftWarcPresentationTest {
                 .setEntityId("folder-1")
                 .setDriveItem(DriveItem.newBuilder()
                         .setId("folder-1").setName("Shared").setDriveId("drive-1")
-                        .setFolder(true).setChildCount(1)
+                        .setFolder(FolderFacet.newBuilder().setChildCount(1))
                         .setWebUrl("https://contoso.sharepoint.com/sites/ENG/Shared")))).orElseThrow());
         entries.add(MicrosoftCatalog.from(change(MicrosoftEntity.newBuilder()
                 .setEntityId("file-1")
                 .setDriveItem(DriveItem.newBuilder()
                         .setId("file-1").setName("notes.txt").setDriveId("drive-1")
-                        .setMimeType("text/plain")
+                        .setFile(FileFacet.newBuilder().setMimeType("text/plain")
+                                .setHashes(FileHashes.newBuilder().setSha256("abc")))
                         .setWebUrl("https://contoso.sharepoint.com/sites/ENG/notes.txt")
                         .setDownloadUrl("https://contoso.sharepoint.com/download/notes.txt")
                         .setEtag("etag-1")
-                        .setHashes(FileHashes.newBuilder().setSha256("abc"))
                         .addListColumns(ListColumn.newBuilder().setName("Title")
                                 .setStringValue("Notes"))
                         .setContent(ByteString.copyFrom(notes))))).orElseThrow());

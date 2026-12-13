@@ -588,7 +588,7 @@ final class WriteScenarios {
         folderId = folder.getId();
         DriveItem read = stub().getItem(GetItemRequest.newBuilder().setDriveId(driveId)
                 .setPath("/" + folderName).build()).getItem();
-        check(read.getId().equals(folderId) && read.getFolder(), "GetItem by path did not find it");
+        check(read.getId().equals(folderId) && read.hasFolder(), "GetItem by path did not find it");
         return "created /" + folderName;
     }
 
@@ -1222,7 +1222,7 @@ final class WriteScenarios {
             }
         }
         check(stub().getItem(GetItemRequest.newBuilder().setDriveId(driveId)
-                .setPath("/" + folderName + "/batch-b").build()).getItem().getFolder(),
+                .setPath("/" + folderName + "/batch-b").build()).getItem().hasFolder(),
                 "batch-b is not a folder");
         check("from batch".equals(fields(byId.get("new-item").getCreateListItem().getItem()
                 .getId()).get("Title")), "the batch-created item reads back differently");

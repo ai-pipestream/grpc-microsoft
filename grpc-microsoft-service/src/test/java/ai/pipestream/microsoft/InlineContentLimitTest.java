@@ -2,8 +2,6 @@ package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.AuthMode;
 import ai.pipestream.microsoft.v1.ContentState;
-import ai.pipestream.microsoft.v1.DownloadItemRequest;
-import ai.pipestream.microsoft.v1.DownloadItemResponse;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
@@ -36,8 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Inline content ({@code Sync} and {@code DownloadItem} with
- * {@code include_content}) is held to the tighter of the configured limit and
+ * Inline content ({@code Sync} with {@code include_content}) is held to the tighter of the configured limit and
  * what one reply can hold: by the item's listed size, then by the download's
  * declared length before a body byte is read, then by the bytes read.
  */
@@ -113,42 +110,6 @@ class InlineContentLimitTest {
         assertThat(served.get()).isZero();
     }
 
-    @Test
-    @SuppressWarnings("deprecation")
-    void downloadItemWithNoLimitDoesNotReadABodyThatOneReplyCannotHold() {
-        fake.stub("/drives/d1/items/huge", file("huge", 5));
-        AtomicLong served = fake.download("/drives/d1/items/huge/content", THREE_GIB,
-                InlineContentLimitTest::endless);
-
-        assertThatThrownBy(() -> stub.downloadItem(DownloadItemRequest.newBuilder().setDriveId("d1")
-                .setItemId("huge").setIncludeContent(true).build()))
-                .isInstanceOfSatisfying(StatusRuntimeException.class, e -> {
-                    assertThat(e.getStatus().getCode()).isEqualTo(Status.Code.FAILED_PRECONDITION);
-                    assertThat(e.getStatus().getDescription())
-                            .contains("downloads as " + THREE_GIB + " bytes")
-                            .contains("one reply can hold")
-                            .contains("use DownloadContent");
-                });
-        assertThat(served.get()).as("body bytes served before the download was closed")
-                .isLessThan(ENDLESS);
-    }
-
-    @Test
-    @SuppressWarnings("deprecation")
-    void downloadItemWithNoLimitDownloadsNothingOfAFileListedAsMoreThanOneReplyCanHold() {
-        fake.stub("/drives/d1/items/huge", file("huge", THREE_GIB));
-
-        assertThatThrownBy(() -> stub.downloadItem(DownloadItemRequest.newBuilder().setDriveId("d1")
-                .setItemId("huge").setIncludeContent(true).build()))
-                .isInstanceOfSatisfying(StatusRuntimeException.class, e -> {
-                    assertThat(e.getStatus().getCode()).isEqualTo(Status.Code.FAILED_PRECONDITION);
-                    assertThat(e.getStatus().getDescription())
-                            .contains("is " + THREE_GIB + " bytes")
-                            .contains("one reply can hold");
-                });
-        assertThat(fake.requestsTo("/drives/d1/items/huge/content")).isEmpty();
-    }
-
     // ------------------------------------------------------------ declared length
 
     @Test
@@ -165,23 +126,6 @@ class InlineContentLimitTest {
         assertThat(served.get()).isZero();
     }
 
-    @Test
-    @SuppressWarnings("deprecation")
-    void downloadItemRefusesADeclaredLengthAboveTheLimitBeforeABodyByteIsRead() {
-        fake.stub("/drives/d1/items/grew", file("grew", 5));
-        AtomicLong served = fake.download("/drives/d1/items/grew/content", 40, out -> { });
-
-        assertThatThrownBy(() -> stub.downloadItem(DownloadItemRequest.newBuilder().setDriveId("d1")
-                .setItemId("grew").setIncludeContent(true).setMaxInlineBytes(10).build()))
-                .isInstanceOfSatisfying(StatusRuntimeException.class, e -> {
-                    assertThat(e.getStatus().getCode()).isEqualTo(Status.Code.FAILED_PRECONDITION);
-                    assertThat(e.getStatus().getDescription())
-                            .contains("downloads as 40 bytes, above the 10 byte inline limit");
-                });
-        assertThat(fake.requestsTo("/drives/d1/items/grew/content")).hasSize(1);
-        assertThat(served.get()).isZero();
-    }
-
     // ------------------------------------------------------------ bytes read
 
     @Test
@@ -194,24 +138,6 @@ class InlineContentLimitTest {
 
         assertThat(item.hasContent()).isFalse();
         assertThat(item.getContentState()).isEqualTo(ContentState.CONTENT_STATE_OMITTED_OVER_LIMIT);
-        assertThat(served.get()).as("body bytes served before the download was closed")
-                .isPositive().isLessThan(ENDLESS);
-    }
-
-    @Test
-    @SuppressWarnings("deprecation")
-    void downloadItemHoldsABodyWithNoDeclaredLengthToTheLimitByTheBytesRead() {
-        fake.stub("/drives/d1/items/grew", file("grew", 5));
-        AtomicLong served = fake.download("/drives/d1/items/grew/content", -1,
-                InlineContentLimitTest::endless);
-
-        assertThatThrownBy(() -> stub.downloadItem(DownloadItemRequest.newBuilder().setDriveId("d1")
-                .setItemId("grew").setIncludeContent(true).setMaxInlineBytes(10).build()))
-                .isInstanceOfSatisfying(StatusRuntimeException.class, e -> {
-                    assertThat(e.getStatus().getCode()).isEqualTo(Status.Code.FAILED_PRECONDITION);
-                    assertThat(e.getStatus().getDescription())
-                            .contains("downloaded to more than the 10 byte inline limit");
-                });
         assertThat(served.get()).as("body bytes served before the download was closed")
                 .isPositive().isLessThan(ENDLESS);
     }
@@ -277,11 +203,6 @@ class InlineContentLimitTest {
         DriveItem inlined = item.toBuilder().setContent(content)
                 .setContentState(ContentState.CONTENT_STATE_INLINED).build();
 
-        DownloadItemResponse unary = DownloadItemResponse.newBuilder().setItem(item).build();
-        long unaryRoom = DriveItemExpander.inlineRoom(unary.getSerializedSize(), 1);
-        long unaryOverhead = unary.toBuilder().setItem(inlined).build().getSerializedSize()
-                - content.size();
-
         MicrosoftChange change = MicrosoftChange.newBuilder().setChangeId("c").setCursor("run")
                 .setEntity(MicrosoftEntity.newBuilder().setEntityId("f").setDriveItem(item)).build();
         SyncResponse streamed = SyncResponse.newBuilder().setChange(change).build();
@@ -291,13 +212,11 @@ class InlineContentLimitTest {
                 - content.size();
 
         // A length prefix grows by at most 3 bytes between this content and the largest.
-        assertThat(unaryRoom).isPositive()
-                .isLessThanOrEqualTo(Integer.MAX_VALUE - unaryOverhead - 2 * 3);
         assertThat(streamedRoom).isPositive()
                 .isLessThanOrEqualTo(Integer.MAX_VALUE - streamedOverhead - 4 * 3);
-        assertThat(DriveItemExpander.inlineLimit(0, unaryRoom)).isEqualTo(unaryRoom);
-        assertThat(DriveItemExpander.inlineLimit(10, unaryRoom)).isEqualTo(10);
-        assertThat(DriveItemExpander.inlineLimit(Long.MAX_VALUE, unaryRoom)).isEqualTo(unaryRoom);
+        assertThat(DriveItemExpander.inlineLimit(0, streamedRoom)).isEqualTo(streamedRoom);
+        assertThat(DriveItemExpander.inlineLimit(10, streamedRoom)).isEqualTo(10);
+        assertThat(DriveItemExpander.inlineLimit(Long.MAX_VALUE, streamedRoom)).isEqualTo(streamedRoom);
     }
 
     // ------------------------------------------------------------ helpers

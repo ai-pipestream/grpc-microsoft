@@ -132,36 +132,36 @@ public final class MicrosoftCatalog {
         // expires and must not be written anywhere.
         String uri = uriOrUrn(item.getWebUrl(), "item", item.getDriveId() + "/" + item.getId());
         boolean fetched = item.hasContent() && !item.getContent().isEmpty();
-        String kind = item.getFolder() ? "folder" : "file";
+        String kind = item.hasFolder() ? "folder" : "file";
         StringBuilder body = new StringBuilder();
         if (!item.getDescription().isBlank()) {
             body.append(item.getDescription()).append("\n\n");
         }
         body.append("* Kind: ").append(kind).append('\n');
         body.append("* Size: ").append(item.getSize()).append('\n');
-        if (!item.getMimeType().isBlank()) {
-            body.append("* MIME: ").append(item.getMimeType()).append('\n');
+        if (!item.getFile().getMimeType().isBlank()) {
+            body.append("* MIME: ").append(item.getFile().getMimeType()).append('\n');
         }
         if (!item.getEtag().isBlank()) {
             body.append("* eTag: `").append(item.getEtag()).append("`\n");
         }
-        if (item.getFolder()) {
-            body.append("* Child count: ").append(item.getChildCount()).append('\n');
+        if (item.hasFolder()) {
+            body.append("* Child count: ").append(item.getFolder().getChildCount()).append('\n');
         }
         appendIdentity(body, "Created by", item.getCreatedBy());
         appendIdentity(body, "Last modified by", item.getLastModifiedBy());
-        if (item.hasHashes()) {
-            if (!item.getHashes().getSha1().isBlank()) {
-                body.append("* SHA-1: `").append(item.getHashes().getSha1()).append("`\n");
+        if (item.getFile().hasHashes()) {
+            if (!item.getFile().getHashes().getSha1().isBlank()) {
+                body.append("* SHA-1: `").append(item.getFile().getHashes().getSha1()).append("`\n");
             }
-            if (!item.getHashes().getSha256().isBlank()) {
-                body.append("* SHA-256: `").append(item.getHashes().getSha256()).append("`\n");
+            if (!item.getFile().getHashes().getSha256().isBlank()) {
+                body.append("* SHA-256: `").append(item.getFile().getHashes().getSha256()).append("`\n");
             }
-            if (!item.getHashes().getQuickXor().isBlank()) {
-                body.append("* QuickXOR: `").append(item.getHashes().getQuickXor()).append("`\n");
+            if (!item.getFile().getHashes().getQuickXor().isBlank()) {
+                body.append("* QuickXOR: `").append(item.getFile().getHashes().getQuickXor()).append("`\n");
             }
-            if (!item.getHashes().getCrc32().isBlank()) {
-                body.append("* CRC32: `").append(item.getHashes().getCrc32()).append("`\n");
+            if (!item.getFile().getHashes().getCrc32().isBlank()) {
+                body.append("* CRC32: `").append(item.getFile().getHashes().getCrc32()).append("`\n");
             }
         }
         if (item.getListColumnsCount() > 0) {
@@ -172,24 +172,24 @@ public final class MicrosoftCatalog {
                         .append(escapeCell(columnValue(column))).append(" |\n");
             }
         }
-        OkfConcept.Builder b = base(item.getFolder() ? "Folder" : "File", item.getName(),
-                item.getDescription().isBlank() ? item.getMimeType() : item.getDescription(),
+        OkfConcept.Builder b = base(item.hasFolder() ? "Folder" : "File", item.getName(),
+                item.getDescription().isBlank() ? item.getFile().getMimeType() : item.getDescription(),
                 uri, at)
                 .tag(kind)
                 .extra("graph_id", item.getId())
                 .extra("drive_id", item.getDriveId())
                 .extra("parent_id", item.getParentId())
                 .extra("etag", item.getEtag())
-                .extra("mime_type", item.getMimeType())
+                .extra("mime_type", item.getFile().getMimeType())
                 .extra("size", Long.toString(item.getSize()))
                 .body(body.toString());
         if (!fetched) {
             // Metadata only: the bytes were not downloaded, or there are none.
-            return CatalogEntry.notFetched(path, b.build(), uri, item.getMimeType(), kind);
+            return CatalogEntry.notFetched(path, b.build(), uri, item.getFile().getMimeType(), kind);
         }
         byte[] payload = item.getContent().toByteArray();
         b.extra("sha256", WarcDigest.sha256Hex(payload));
-        String media = item.getMimeType().isBlank() ? "application/octet-stream" : item.getMimeType();
+        String media = item.getFile().getMimeType().isBlank() ? "application/octet-stream" : item.getFile().getMimeType();
         return new CatalogEntry(path, b.build(), uri, media, payload, kind);
     }
 
@@ -363,7 +363,7 @@ public final class MicrosoftCatalog {
             case DOUBLE_VALUE -> Double.toString(column.getDoubleValue());
             case BOOL_VALUE -> Boolean.toString(column.getBoolValue());
             case TIMESTAMP_VALUE -> OkfYaml.iso(instant(column.getTimestampValue()));
-            case VALUE_NOT_SET -> "";
+            case VALUE_NOT_SET -> String.join(", ", column.getStringValuesList());
         };
     }
 

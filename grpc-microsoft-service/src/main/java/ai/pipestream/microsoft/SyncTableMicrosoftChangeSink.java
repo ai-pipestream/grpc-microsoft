@@ -230,10 +230,8 @@ public final class SyncTableMicrosoftChangeSink implements MicrosoftChangeSink, 
      * <p>Such a pass may still have read single drives or lists again from
      * scratch. For each of those {@code scopes} the rows stamped with that
      * scope that the run did not write are marked deleted, through
-     * {@code ReconcileScope}. A ledger too old to have that rpc answers
-     * {@code UNIMPLEMENTED}, which fails the pass: nothing is reconciled
-     * more widely in its place. Rows written before rows carried a scope
-     * are outside every scope and are only reconciled by a complete pass.</p>
+     * {@code ReconcileScope}. Rows without a scope are outside every scope
+     * and are only reconciled by a complete pass.</p>
      *
      * @param runId identifier of the completed run
      * @param enumerated the kinds of entity the pass enumerated in full
@@ -312,8 +310,8 @@ public final class SyncTableMicrosoftChangeSink implements MicrosoftChangeSink, 
             asset.setTitle(item.getName())
                     .setSourceUri(item.getWebUrl())
                     .setContentBytes(item.getSize())
-                    .setMediaType(item.getMimeType())
-                    .setAttachment(!item.getFolder());
+                    .setMediaType(item.getFile().getMimeType())
+                    .setAttachment(!item.hasFolder());
             if (!item.getParentId().isEmpty()) {
                 asset.setParentAssetId(SOURCE + ":" + connection + ":drive_item:" + item.getParentId());
             }

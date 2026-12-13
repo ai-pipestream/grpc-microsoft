@@ -82,7 +82,7 @@ MICROSOFT_MAX_THROTTLE_WAIT_SECONDS=300  # optional; longest wait of one request
 ```
 
 RPCs: `GetMe`, `ListSites`, `ListDrives`, `ListChildren` (stream), `GetItem`,
-`DownloadItem`, `Sync` (stream). Handlers run on virtual threads.
+`Sync` (stream). Handlers run on virtual threads.
 
 Each connection (the environment's, and every catalog `connection_id`)
 has at most `MICROSOFT_MAX_IN_FLIGHT` requests in flight at a time (default
@@ -223,7 +223,7 @@ complete `Sync` yet in this process writes an incremental pass beside the
 bundle, under `increments/<connection id>/<run id>`.
 
 Completed `Sync` runs write through the grpc-integration output SPI
-(`OUTPUT_DIR` / `OKF_DIR`, `OUTPUT_STORE`, `OUTPUT_FORMATS`, ...; see the
+(`OUTPUT_DIR`, `OUTPUT_STORE`, `OUTPUT_FORMATS`, ...; see the
 grpc-integration README). This repo adds the `microsoft-connector` format
 and the Graph OKF catalog mapping.
 
@@ -237,7 +237,7 @@ is named by its `web_url` (a `urn:okf:0.2:microsoft:item:<drive>/<item>`
 when Graph sent none), never by `download_url`: that link is
 pre-authenticated and short-lived, so it is not written to the bundle.
 
-`GetItem`, `DownloadItem`, and `Sync` flatten SharePoint list-item columns
+`GetItem`, `DownloadContent` and `Sync` flatten SharePoint list-item columns
 into typed `ListColumn`s (scalars and one-level nested objects; `@odata.*`
 skipped). `ListChildren` stays a listing RPC and does not fetch columns.
 
@@ -474,9 +474,7 @@ The Connect offset is the pass's resume cursor (an encoded `SyncCursor`),
 in both modes. Each poll resumes from it, so after the first full
 enumeration a poll publishes only what changed, deletes included
 (`CHANGE_OPERATION_DELETE`). A `Sync` stream that ends without its resume
-cursor fails the poll, and nothing of it is committed. An offset written by
-a version that stored the poll's wall-clock time is read as "no cursor":
-the next pass is one full enumeration, logged at WARNING.
+cursor fails the poll, and nothing of it is committed.
 
 Direct mode (no `grpc.target`) takes `microsoft.tenant.id`,
 `microsoft.client.id`, `microsoft.client.secret`, and optionally
