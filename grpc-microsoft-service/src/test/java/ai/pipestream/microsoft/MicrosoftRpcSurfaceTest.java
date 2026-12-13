@@ -19,7 +19,6 @@ import ai.pipestream.microsoft.v1.DeltaSitesRequest;
 import ai.pipestream.microsoft.v1.DeltaSitesResponse;
 import ai.pipestream.microsoft.v1.DownloadContentRequest;
 import ai.pipestream.microsoft.v1.DownloadContentResponse;
-import ai.pipestream.microsoft.v1.DownloadItemRequest;
 import ai.pipestream.microsoft.v1.Drive;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.DriveItemInclude;
@@ -566,23 +565,8 @@ class MicrosoftRpcSurfaceTest {
         assertThat(item.getPhoto().getIso()).isEqualTo(100);
         assertThat(item.getLocation().getLatitude()).isEqualTo(1.5);
         assertThat(item.getParentReference().getSiteId()).isEqualTo("s1");
-        assertThat(item.getHashes().getQuickXor()).isEqualTo("q");
+        assertThat(item.getFile().getHashes().getQuickXor()).isEqualTo("q");
         assertThat(fake.requestsTo("/drives/d1/items/x1/listItem")).isEmpty();
-    }
-
-    @Test
-    @SuppressWarnings("deprecation")
-    void downloadItemHonoursTheRequestInlineLimit() {
-        fake.stub("/drives/d1/items/x1", MicrosoftFixtures.fileJson("x1", "a.txt", "d1"));
-        fake.stub("/drives/d1/items/x1/content", FakeGraphServer.Stub.bytes(
-                "hello world!".getBytes(StandardCharsets.UTF_8), "text/plain"));
-        assertThat(code(() -> stub.downloadItem(DownloadItemRequest.newBuilder().setDriveId("d1")
-                .setItemId("x1").setIncludeContent(true).setMaxInlineBytes(5).build())))
-                .isEqualTo(Status.Code.FAILED_PRECONDITION);
-        DriveItem item = stub.downloadItem(DownloadItemRequest.newBuilder().setDriveId("d1")
-                .setItemId("x1").setIncludeContent(true).build()).getItem();
-        assertThat(item.getContent().toStringUtf8()).isEqualTo("hello world!");
-        assertThat(fake.requestsTo("/drives/d1/items/x1/listItem")).isNotEmpty();
     }
 
     @Test

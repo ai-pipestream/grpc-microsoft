@@ -28,8 +28,6 @@ import ai.pipestream.microsoft.v1.DeltaUsersResponse;
 import ai.pipestream.microsoft.v1.GroupChange;
 import ai.pipestream.microsoft.v1.DownloadContentRequest;
 import ai.pipestream.microsoft.v1.DownloadContentResponse;
-import ai.pipestream.microsoft.v1.DownloadItemRequest;
-import ai.pipestream.microsoft.v1.DownloadItemResponse;
 import ai.pipestream.microsoft.v1.Drive;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.GetDriveRequest;
@@ -862,23 +860,6 @@ public final class MicrosoftGrpcService
     }
 
     @Override
-    @SuppressWarnings("deprecation")
-    public void downloadItem(DownloadItemRequest request,
-            StreamObserver<DownloadItemResponse> observer) {
-        unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
-            DriveItemExpander expander = expander(session, request.hasInclude(), request.getInclude(),
-                    true);
-            DriveItem item = readItem(session, expander,
-                    GraphPaths.item(request.getDriveId(), request.getItemId()), request.getDriveId());
-            if (request.getIncludeContent()) {
-                item = withContent(session, item, inlineLimit(request.getMaxInlineBytes()));
-            }
-            return DownloadItemResponse.newBuilder().setItem(valid(item)).build();
-        });
-    }
-
-    @Override
     public void downloadContent(DownloadContentRequest request,
             StreamObserver<DownloadContentResponse> observer) {
         stream(observer, () -> {
@@ -890,7 +871,7 @@ public final class MicrosoftGrpcService
                     true);
             String itemRoute = GraphPaths.item(request.getDriveId(), request.getItemId());
             DriveItem item = readItem(session, expander, itemRoute, request.getDriveId());
-            if (item.getFolder() || item.hasPackage()) {
+            if (item.hasFolder() || item.hasPackage()) {
                 throw Status.FAILED_PRECONDITION
                         .withDescription("item " + item.getId() + " is a folder; no binary")
                         .asRuntimeException();
@@ -1884,46 +1865,6 @@ public final class MicrosoftGrpcService
             return attachmentMaxBytes;
         }
         return attachmentMaxBytes > 0 ? Math.min(requested, attachmentMaxBytes) : requested;
-    }
-
-    /**
-     * Inlines the item's binary. Fails with FAILED_PRECONDITION when it is
-     * above the inline limit, which is the tighter of {@code max} (0 = none)
-     * and what one reply can hold: on the item's listed size, then on the
-     * download's declared length before a body byte is read, then on the
-     * bytes read.
-     */
-    private DriveItem withContent(MicrosoftSessions.Session session, DriveItem item, long max)
-            throws IOException, InterruptedException {
-        if (item.getFolder() || item.hasPackage()) {
-            throw Status.FAILED_PRECONDITION
-                    .withDescription("item " + item.getId() + " is a folder; no binary")
-                    .asRuntimeException();
-        }
-        long room = DriveItemExpander.inlineRoom(
-                DownloadItemResponse.newBuilder().setItem(item).build().getSerializedSize(), 1);
-        long limit = DriveItemExpander.inlineLimit(max, room);
-        String bound = limit < room ? "the " + limit + " byte inline limit"
-                : "the " + limit + " bytes one reply can hold";
-        if (item.getSize() > limit) {
-            throw Status.FAILED_PRECONDITION
-                    .withDescription("item " + item.getId() + " is " + item.getSize()
-                            + " bytes, above " + bound + "; use DownloadContent")
-                    .asRuntimeException();
-        }
-        DriveItemExpander.Inlined inlined = DriveItemExpander.inline(session.files(),
-                item.getDriveId(), item.getId(), limit);
-        if (inlined.content() == null) {
-            String size = inlined.declaredLength() > limit
-                    ? "downloads as " + inlined.declaredLength() + " bytes, above " + bound
-                    : "downloaded to more than " + bound;
-            throw Status.FAILED_PRECONDITION
-                    .withDescription("item " + item.getId() + " " + size + "; use DownloadContent")
-                    .asRuntimeException();
-        }
-        return item.toBuilder().setContent(inlined.content())
-                .setContentState(ai.pipestream.microsoft.v1.ContentState.CONTENT_STATE_INLINED)
-                .build();
     }
 
     /**

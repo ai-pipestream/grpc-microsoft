@@ -148,23 +148,6 @@ class MicrosoftSourceConnectorsTest {
     }
 
     @Test
-    void aWallClockOffsetFromAnOlderVersionIsNotSentAsACursor() throws Exception {
-        RecordingSync sync = new RecordingSync("cursor-9");
-        server = start(sync);
-
-        // Older versions stored the poll's wall-clock time as the offset.
-        MicrosoftSourceTask task = new MicrosoftSourceTask();
-        task.initialize(ConnectTestContexts.withOffset(
-                Map.of("cursor", "2026-11-01T08:15:30.123456789Z")));
-        task.start(grpcProps());
-        List<SourceRecord> records = task.poll();
-        task.stop();
-
-        assertThat(sync.requests).extracting(r -> r.getSinceCursor()).containsExactly("");
-        assertThat(records.get(0).sourceOffset().get("cursor")).isEqualTo("cursor-9");
-    }
-
-    @Test
     void grpcPollFailsWhenTheStreamEndsWithoutItsResumeCursor() throws Exception {
         RecordingSync sync = new RecordingSync();
         server = start(sync);
@@ -228,7 +211,7 @@ class MicrosoftSourceConnectorsTest {
         task.stop();
 
         // The first pass enumerates; its offset is the encoded SyncCursor
-        // holding the drive's delta link, not a wall-clock string.
+        // holding the drive's delta link.
         assertThat(changes(first)).extracting(c -> c.getEntity().getEntityId())
                 .contains("file-1");
         String offset = (String) first.get(0).sourceOffset().get("cursor");

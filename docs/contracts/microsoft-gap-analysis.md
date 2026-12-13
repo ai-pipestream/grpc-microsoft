@@ -85,8 +85,8 @@ missing = not modelled. "Proposed" names the message/field added.
 |---|---|---|---|
 | id, name, webUrl, size, description, eTag, createdDateTime, lastModifiedDateTime, createdBy, lastModifiedBy | present | kept | |
 | @microsoft.graph.downloadUrl | present (`download_url`) | kept; comment notes it is short-lived | |
-| file.mimeType, file.hashes | present (flattened) | kept; `sha256` comment corrected | |
-| folder.childCount | present | kept | |
+| file.mimeType, file.hashes | present (flattened) | `DriveItem.file` (`FileFacet`: `mime_type`, `hashes`), the flat fields removed 2026-12-13 | |
+| folder.childCount | present (flattened) | `DriveItem.folder` (`FolderFacet`: `child_count`), the flat fields removed 2026-12-13 | |
 | parentReference | partial (`drive_id`, `parent_id`) | `DriveItem.parent_reference` (24, full `ItemReference`) | path, siteId, sharepointIds, shareId |
 | cTag | missing | `DriveItem.ctag` (22) | skip unchanged binaries (Graph's own guidance) |
 | webDavUrl | missing | `web_dav_url` (23) | |
@@ -154,7 +154,7 @@ missing = not modelled. "Proposed" names the message/field added.
 | `ListDrives` | `/sites/{id}/drives` or `/me/drive` | no user/group scope; `/me` only | + `user_id` (`/users/{id}/drives`), `group_id` (`/groups/{id}/drives`); empty scope = `/me/drives` |
 | `ListChildren` | `/drives/{id}/root:/path:/children` | path only; no expansions | + `folder_id`, `include` |
 | `GetItem` | `/drives/{id}/items/{id}` + always `/listItem?$expand=fields` | second call always paid | + `path`, `include` (list columns opt-in) |
-| `DownloadItem` | unary, 25 MiB cap | hard cap; bulk bytes on a unary | deprecated (`option deprecated = true`); `max_inline_bytes` (0 = no limit) replaces the cap; `DownloadContent` streams |
+| `DownloadItem` | unary, 25 MiB cap | hard cap; bulk bytes on a unary | removed; `DownloadContent` streams |
 | `Sync` | recursive children walk, timestamp cursor, no deletes | not incremental | delta-driven; `since_cursor`, `max_inline_bytes`, `include`, `site_ids`, `include_lists`, `delta_preferences`, `include_system`; `resume_cursor` becomes an encoded `SyncCursor` |
 
 ## 4. Proposed rpc surface (each with its Graph route and auth mode)
@@ -176,7 +176,6 @@ A = application (client credentials) token, D = delegated token.
 | `GetDrive` | `GET /drives/{id}` | yes | yes | |
 | `ListChildren` | `GET /drives/{id}/root:/{path}:/children`, `/items/{id}/children` | yes | yes | yes |
 | `GetItem` | `GET /drives/{id}/items/{id}`, `/root:/{path}` | yes | yes | |
-| `DownloadItem` (deprecated) | `GET .../content` | yes | yes | |
 | `DownloadContent` | `GET /drives/{id}/items/{id}/content`, `.../versions/{v}/content`, `?format=` | yes | yes | yes |
 | `DeltaDriveItems` | `GET /drives/{id}/root/delta`, `/items/{id}/delta`, `?token=latest`, `Prefer:` headers | yes | yes (sharing prefs need Sites.FullControl.All) | yes |
 | `ListItemVersions` | `GET /drives/{id}/items/{id}/versions` | yes | yes | yes |
@@ -255,7 +254,7 @@ A = application (client credentials) token, D = delegated token.
 5. **No payload caps.** `DriveItem.content` stays for inline mode, governed
    by `max_inline_bytes` per request (0 = no limit). `DownloadContent`
    streams metadata first, then chunks, with optional range and chunk size.
-   `DownloadItem` is deprecated, not removed.
+   `DownloadItem` is removed.
 6. **Expansions are opt-in.** `DriveItemInclude` / `ListItemInclude` make
    list columns, permissions, retention label, analytics, publication and
    drive-item expansion explicit per request (one Graph call or `$expand`
@@ -628,7 +627,7 @@ behaviour.
 - `/content` 302 redirects are followed without the bearer, and `Range` is
   sent only to the redirect target. A 200 reply to a range request is
   sliced locally.
-- `DownloadItem` (deprecated) still works. Inline content in `Sync` uses
+- Inline content in `Sync` uses
   the request's `max_inline_bytes` when it is > 0, and otherwise the server
   `MICROSOFT_ATTACHMENT_MAX_BYTES`. PR #10's "0 = no cap" therefore applies
   unchanged. Every drive item of such a `Sync` carries a typed

@@ -1,5 +1,7 @@
 package ai.pipestream.microsoft;
 
+import ai.pipestream.microsoft.v1.FolderFacet;
+import ai.pipestream.microsoft.v1.FileFacet;
 import ai.pipestream.microsoft.v1.ChangeOperation;
 import ai.pipestream.microsoft.v1.ChangeSource;
 import ai.pipestream.microsoft.v1.DriveItem;
@@ -27,7 +29,7 @@ class SyncTableMicrosoftChangeSinkTest {
                                 .setId("folder-1")
                                 .setName("Docs")
                                 .setDriveId("drive-1")
-                                .setFolder(true)
+                                .setFolder(FolderFacet.getDefaultInstance())
                                 .setWebUrl("https://contoso.sharepoint.com/Docs")))
                 .build();
         Asset folderAsset = SyncTableMicrosoftChangeSink.toAsset(folder);
@@ -50,9 +52,8 @@ class SyncTableMicrosoftChangeSinkTest {
                                 .setName("notes.txt")
                                 .setDriveId("drive-1")
                                 .setParentId("folder-1")
-                                .setFolder(false)
                                 .setSize(12)
-                                .setMimeType("text/plain")
+                                .setFile(FileFacet.newBuilder().setMimeType("text/plain"))
                                 .setWebUrl("https://contoso.sharepoint.com/notes.txt")))
                 .build();
         Asset fileAsset = SyncTableMicrosoftChangeSink.toAsset(file);

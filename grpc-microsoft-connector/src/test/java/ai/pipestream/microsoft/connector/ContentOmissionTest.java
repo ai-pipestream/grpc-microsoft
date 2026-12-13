@@ -1,5 +1,7 @@
 package ai.pipestream.microsoft.connector;
 
+import ai.pipestream.microsoft.v1.FolderFacet;
+import ai.pipestream.microsoft.v1.FileFacet;
 import ai.pipestream.microsoft.v1.ChangeOperation;
 import ai.pipestream.microsoft.v1.ContentState;
 import ai.pipestream.microsoft.v1.DriveItem;
@@ -187,7 +189,7 @@ class ContentOmissionTest {
     @Test
     void foldersAndEmptyFilesHaveNoContentToLeaveOut() {
         microsoft.changes.add(change(DriveItem.newBuilder().setId("dir-1").setName("Shared")
-                .setDriveId("drive-1").setFolder(true).build()));
+                .setDriveId("drive-1").setFolder(FolderFacet.getDefaultInstance()).build()));
         microsoft.changes.add(file("empty-1", "empty.txt", "text/plain", null, 0));
 
         List<CrawlStreamBit> bits = fullCrawl(true);
@@ -318,7 +320,7 @@ class ContentOmissionTest {
         // Listed as 12 bytes, so nothing here could tell it was too large.
         microsoft.changes.add(change(DriveItem.newBuilder()
                 .setId("txt-1").setName("notes.txt").setDriveId("drive-1")
-                .setMimeType("text/plain").setSize(12)
+                .setFile(FileFacet.newBuilder().setMimeType("text/plain")).setSize(12)
                 .setContentState(ContentState.CONTENT_STATE_OMITTED_OVER_LIMIT).build()));
 
         CrawlStreamBit bit = fullCrawl(true).get(0);
@@ -332,7 +334,7 @@ class ContentOmissionTest {
     void aFileFlaggedAsMalwareSaysSo() {
         microsoft.changes.add(change(DriveItem.newBuilder()
                 .setId("bad-1").setName("notes.txt").setDriveId("drive-1")
-                .setMimeType("text/plain").setSize(12)
+                .setFile(FileFacet.newBuilder().setMimeType("text/plain")).setSize(12)
                 .setContentState(ContentState.CONTENT_STATE_OMITTED_MALWARE).build()));
 
         CrawlStreamBit bit = fullCrawl(true).get(0);
@@ -379,7 +381,7 @@ class ContentOmissionTest {
                 .setId(id)
                 .setName(name)
                 .setDriveId("drive-1")
-                .setMimeType(mimeType)
+                .setFile(FileFacet.newBuilder().setMimeType(mimeType))
                 .setSize(size);
         if (content != null) {
             item.setContent(ByteString.copyFrom(content));

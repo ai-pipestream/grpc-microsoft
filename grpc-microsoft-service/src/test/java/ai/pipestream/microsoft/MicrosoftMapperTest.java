@@ -3,6 +3,7 @@ package ai.pipestream.microsoft;
 import ai.pipestream.microsoft.v1.Drive;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.GraphUser;
+import ai.pipestream.microsoft.v1.ListColumn;
 import ai.pipestream.microsoft.v1.Site;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -31,8 +32,8 @@ class MicrosoftMapperTest {
         DriveItem file = mapper.toDriveItem(
                 JSON.readTree(MicrosoftFixtures.fileJson("file-1", "notes.txt", "drive-1")),
                 "drive-1");
-        assertThat(file.getMimeType()).isEqualTo("text/plain");
-        assertThat(file.getFolder()).isFalse();
+        assertThat(file.getFile().getMimeType()).isEqualTo("text/plain");
+        assertThat(file.hasFolder()).isFalse();
         assertThat(file.getParentId()).isEqualTo("root");
         assertThat(file.getCreatedBy().getUser().getDisplayName()).isEqualTo("Bot");
         assertThat(file.getCreatedAt().getSeconds()).isGreaterThan(0);
@@ -43,9 +44,9 @@ class MicrosoftMapperTest {
         DriveItem folder = mapper.toDriveItem(
                 JSON.readTree(MicrosoftFixtures.folderJson("folder-1", "Shared", "drive-1")),
                 "drive-1");
-        assertThat(folder.getFolder()).isTrue();
-        assertThat(folder.getMimeType()).isEmpty();
-        assertThat(folder.getChildCount()).isEqualTo(1);
+        assertThat(folder.hasFolder()).isTrue();
+        assertThat(folder.getFile().getMimeType()).isEmpty();
+        assertThat(folder.getFolder().getChildCount()).isEqualTo(1);
     }
 
     @Test
@@ -71,7 +72,8 @@ class MicrosoftMapperTest {
         assertThat(item.getListColumns(1).getIntValue()).isEqualTo(3);
         assertThat(item.getListColumns(2).getBoolValue()).isTrue();
         assertThat(item.getListColumns(3).hasTimestampValue()).isTrue();
-        assertThat(item.getListColumns(4).getStringValue()).isEqualTo("a, b");
+        assertThat(item.getListColumns(4).getStringValuesList()).containsExactly("a", "b");
+        assertThat(item.getListColumns(4).getValueCase()).isEqualTo(ListColumn.ValueCase.VALUE_NOT_SET);
         assertThat(item.getListColumns(5).getIntValue()).isEqualTo(9);
     }
 
@@ -83,10 +85,10 @@ class MicrosoftMapperTest {
         assertThat(file.getDescription()).isEqualTo("a note");
         assertThat(file.getEtag()).isEqualTo("etag-1");
         assertThat(file.getDownloadUrl()).isEqualTo("https://contoso.sharepoint.com/download/notes.txt");
-        assertThat(file.getHashes().getSha1()).isEqualTo("aaa");
-        assertThat(file.getHashes().getSha256()).isEqualTo("bbb");
-        assertThat(file.getHashes().getQuickXor()).isEqualTo("ccc");
-        assertThat(file.getHashes().getCrc32()).isEqualTo("ddd");
+        assertThat(file.getFile().getHashes().getSha1()).isEqualTo("aaa");
+        assertThat(file.getFile().getHashes().getSha256()).isEqualTo("bbb");
+        assertThat(file.getFile().getHashes().getQuickXor()).isEqualTo("ccc");
+        assertThat(file.getFile().getHashes().getCrc32()).isEqualTo("ddd");
     }
 
     @Test

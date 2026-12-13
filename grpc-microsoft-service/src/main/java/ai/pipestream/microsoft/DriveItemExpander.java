@@ -110,7 +110,7 @@ final class DriveItemExpander {
             }
             item = b.build();
         }
-        if (flags.retentionLabel() && !item.getFolder()) {
+        if (flags.retentionLabel() && !item.hasFolder()) {
             String id = item.getId();
             JsonNode label = orNull(() -> files.client().get(
                     GraphPaths.item(driveId, id) + "/retentionLabel", Map.of()));
@@ -170,7 +170,7 @@ final class DriveItemExpander {
     static DriveItem withContent(GraphFiles files, DriveItem item, long max, long room)
             throws IOException, InterruptedException {
         DriveItem.Builder out = item.toBuilder();
-        if (item.getFolder() || item.hasPackage()) {
+        if (item.hasFolder() || item.hasPackage()) {
             return out.setContentState(ContentState.CONTENT_STATE_OMITTED_NOT_A_FILE).build();
         }
         if (item.hasMalware()) {

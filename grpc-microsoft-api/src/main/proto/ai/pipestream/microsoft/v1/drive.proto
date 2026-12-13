@@ -13,10 +13,22 @@ option java_outer_classname = "DriveProto";
 // ============================================================================
 // DRIVE and DRIVE ITEM - OneDrive (personal / business) and SharePoint
 // document libraries, and the files and folders inside them. Facets that are
-// objects in Graph are sub-messages here; the file and folder facets stay
-// flattened on DriveItem (mime_type / hashes / folder / child_count) for
-// compatibility with the first revision of this contract.
+// objects in Graph are sub-messages here.
 // ============================================================================
+
+// The `file` facet of an item.
+message FileFacet {
+  // MIME type of the file.
+  string mime_type = 1;
+  // Content hashes; unset when Graph omitted `file.hashes`.
+  FileHashes hashes = 2;
+}
+
+// The `folder` facet of an item.
+message FolderFacet {
+  // Number of children; 0 when Graph omitted it.
+  int32 child_count = 1;
+}
 
 // Storage quota of a drive (the `quota` facet).
 message Quota {
@@ -235,14 +247,10 @@ message RemoteItem {
   IdentitySet created_by = 9;
   // Who last modified the remote item.
   IdentitySet last_modified_by = 10;
-  // True when the remote item is a folder.
-  bool folder = 11;
-  // Folder child count; 0 when not a folder or omitted.
-  int32 child_count = 12;
-  // MIME type when the remote item is a file.
-  string mime_type = 13;
-  // Content hashes when the remote item is a file.
-  FileHashes hashes = 14;
+  // Present when the remote item is a folder.
+  FolderFacet folder = 11;
+  // Present when the remote item is a file.
+  FileFacet file = 12;
   // Client file system timestamps.
   FileSystemInfo file_system_info = 15;
   // Present when the remote item is a package.
@@ -322,12 +330,12 @@ message DriveItem {
   // Pre-authenticated download URL for the binary (content pointer, not
   // navigation); short-lived (about an hour) and absent on folders.
   string download_url = 6;
-  // MIME type when the item is a file.
-  string mime_type = 7;
+  // Present when the item is a file.
+  FileFacet file = 7;
   // File size in bytes; 0 for folders or when unknown.
   int64 size = 8;
-  // True when the item is a folder.
-  bool folder = 9;
+  // Present when the item is a folder.
+  FolderFacet folder = 9;
   // When the item was created.
   google.protobuf.Timestamp created_at = 10;
   // When the item was last modified.
@@ -340,10 +348,6 @@ message DriveItem {
   string description = 14;
   // Graph eTag of the item (changes on metadata and content edits).
   string etag = 15;
-  // Folder child count; 0 when the item is not a folder or Graph omitted it.
-  int32 child_count = 16;
-  // File content hashes; unset when Graph omitted `file.hashes`.
-  FileHashes hashes = 17;
   // SharePoint list-item columns behind this document, flattened and typed.
   // Populated when the request asked for list columns.
   repeated ListColumn list_columns = 18;

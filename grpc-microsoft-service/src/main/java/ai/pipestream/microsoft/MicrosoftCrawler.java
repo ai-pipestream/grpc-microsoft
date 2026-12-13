@@ -599,7 +599,7 @@ public final class MicrosoftCrawler {
             change = withContent(change);
         }
         emit(change);
-        counts.merge(item.getIsRoot() ? COUNT_ROOT : item.getFolder() ? "folder" : "file",
+        counts.merge(item.getIsRoot() ? COUNT_ROOT : item.hasFolder() ? "folder" : "file",
                 1L, Long::sum);
     }
 
@@ -967,7 +967,7 @@ public final class MicrosoftCrawler {
                 return false;
             }
             boolean in = ancestorInside(item.getParentId());
-            if (item.getFolder()) {
+            if (item.hasFolder()) {
                 inside.put(item.getId(), in);
             }
             return in;

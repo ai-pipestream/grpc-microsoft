@@ -123,7 +123,6 @@ class MicrosoftLiveCoverageIT {
             Map.entry("GetDrive", "GET /drives/{drive-id}"),
             Map.entry("ListChildren", "GET /drives/{drive-id}/items/{id}/children"),
             Map.entry("GetItem", "GET /drives/{drive-id}/items/{id}"),
-            Map.entry("DownloadItem", "GET /drives/{drive-id}/items/{id} + /content"),
             Map.entry("DownloadContent", "GET /drives/{drive-id}/items/{id}/content"),
             Map.entry("DeltaDriveItems", "GET /drives/{drive-id}/root/delta"),
             Map.entry("ListItemVersions", "GET /drives/{drive-id}/items/{id}/versions"),
@@ -483,7 +482,7 @@ class MicrosoftLiveCoverageIT {
             }
         }
         if (drive == null) {
-            for (String rpc : List.of("GetDrive", "ListChildren", "GetItem", "DownloadItem", "DownloadContent",
+            for (String rpc : List.of("GetDrive", "ListChildren", "GetItem", "DownloadContent",
                     "DeltaDriveItems", "ListItemVersions", "Sync")) {
                 skip(rpc, "no drive in the site");
             }
@@ -717,13 +716,13 @@ class MicrosoftLiveCoverageIT {
         Map<DriveItem, String> paths = new LinkedHashMap<>();
         List<ListChildrenResponse> root = stream("ListChildren", "ListChildren [root]", CHILDREN_CAP,
                 s -> s.listChildren(ListChildrenRequest.newBuilder().setDriveId(driveId).build()),
-                l -> l.stream().filter(r -> r.getItem().getFolder()).count() + " folder(s)");
+                l -> l.stream().filter(r -> r.getItem().hasFolder()).count() + " folder(s)");
         DriveItem folder = null;
         if (root != null) {
             for (ListChildrenResponse row : root) {
                 DriveItem item = row.getItem();
                 paths.put(item, "/" + item.getName());
-                if (folder == null && item.getFolder() && !item.hasPackage() && !item.hasRemoteItem()) {
+                if (folder == null && item.hasFolder() && !item.hasPackage() && !item.hasRemoteItem()) {
                     folder = item;
                 }
             }
@@ -813,17 +812,16 @@ class MicrosoftLiveCoverageIT {
                     + " listed and " + deltaItems.size() + " delta items";
             skip("ListItemVersions", reason);
             skip("DownloadContent", reason);
-            skip("DownloadItem", reason);
             return;
         }
         files(driveId, file);
     }
 
-    /** Versions and the three downloads of one small file. */
+    /** Versions and the downloads of one small file. */
     private void files(String driveId, DriveItem file) {
         String itemId = file.getId();
         boolean office = office(file.getName());
-        discovered.put("file", itemId + " \"" + file.getName() + "\" " + file.getMimeType() + ", "
+        discovered.put("file", itemId + " \"" + file.getName() + "\" " + file.getFile().getMimeType() + ", "
                 + file.getSize() + " bytes" + (office ? " (Office document)" : ""));
         stream("ListItemVersions", "ListItemVersions [file]", LIST_CAP,
                 s -> s.listItemVersions(ListItemVersionsRequest.newBuilder().setDriveId(driveId)
@@ -840,8 +838,6 @@ class MicrosoftLiveCoverageIT {
         download("DownloadContent [range 0-" + (RANGE_BYTES - 1) + "]", DownloadContentRequest.newBuilder()
                 .setDriveId(driveId).setItemId(itemId).setLength(RANGE_BYTES).setInclude(bare).build(),
                 Math.min(RANGE_BYTES, size), false, false);
-        downloadItem(driveId, itemId, size, office);
-        downloadItemOverLimit(driveId, itemId, size);
         syncWithContent(driveId, itemId, size, office);
     }
 
@@ -892,67 +888,6 @@ class MicrosoftLiveCoverageIT {
         } finally {
             ctx.detach(previous);
             ctx.cancel(null);
-        }
-    }
-
-    // DownloadItem is deprecated in the contract, and still served: it is covered too.
-    @SuppressWarnings("deprecation")
-    private void downloadItem(String driveId, String itemId, long expected, boolean office) {
-        String rpc = "DownloadItem";
-        String label = "DownloadItem [inline content, deprecated]";
-        try {
-            DownloadItemResponse response = stub().downloadItem(DownloadItemRequest.newBuilder()
-                    .setDriveId(driveId).setItemId(itemId).setIncludeContent(true)
-                    .setMaxInlineBytes(DOWNLOAD_CAP).setInclude(DriveItemInclude.getDefaultInstance()).build());
-            if (!violations(rpc, label, response)) {
-                return;
-            }
-            long bytes = response.getItem().getContent().size();
-            List<String> problems = new ArrayList<>();
-            if (!response.getItem().hasContent()) {
-                problems.add("no content inlined");
-            }
-            if (response.getItem().getSize() != bytes) {
-                problems.add("item declared " + response.getItem().getSize() + " bytes, inlined " + bytes);
-            }
-            if (expected != bytes) {
-                problems.add("expected " + expected + " bytes, inlined " + bytes);
-            }
-            sized(rpc, label, bytes + " bytes inlined", problems, office);
-        } catch (Throwable t) {
-            error(rpc, label, t);
-        }
-    }
-
-    /** Inline content of a file larger than the request's limit: refused, pointing at DownloadContent. */
-    @SuppressWarnings("deprecation")
-    private void downloadItemOverLimit(String driveId, String itemId, long size) {
-        String rpc = "DownloadItem";
-        String label = "DownloadItem [inline content over max_inline_bytes]";
-        if (size < 2) {
-            skip(rpc, label, "the file is " + size + " bytes, so no positive limit is below its size");
-            return;
-        }
-        long limit = size - 1;
-        try {
-            DownloadItemResponse response = stub().downloadItem(DownloadItemRequest.newBuilder()
-                    .setDriveId(driveId).setItemId(itemId).setIncludeContent(true)
-                    .setMaxInlineBytes(limit).setInclude(DriveItemInclude.getDefaultInstance()).build());
-            rows.add(new Row(rpc, label, "NOT_REFUSED", "a " + size + " byte file with max_inline_bytes "
-                    + limit + " came back with " + response.getItem().getContent().size()
-                    + " bytes inlined", true));
-        } catch (StatusRuntimeException e) {
-            String description = e.getStatus().getDescription() == null ? "" : e.getStatus().getDescription();
-            if (e.getStatus().getCode() == Status.Code.FAILED_PRECONDITION
-                    && description.contains("use DownloadContent")) {
-                rows.add(new Row(rpc, label, "OK", "refused a " + size + " byte file with max_inline_bytes "
-                        + limit + ": " + clip(description), false));
-            } else {
-                rows.add(new Row(rpc, label, e.getStatus().getCode().name(), "expected FAILED_PRECONDITION"
-                        + " pointing at DownloadContent: " + clip(description), true));
-            }
-        } catch (Throwable t) {
-            error(rpc, label, t);
         }
     }
 
@@ -1044,7 +979,7 @@ class MicrosoftLiveCoverageIT {
     private static DriveItem pickFile(List<DriveItem> items) {
         DriveItem chosen = null;
         for (DriveItem item : items) {
-            if (item.getFolder() || item.hasPackage() || item.hasRemoteItem() || item.hasDeleted()
+            if (item.hasFolder() || item.hasPackage() || item.hasRemoteItem() || item.hasDeleted()
                     || item.getIsRoot() || item.getSize() <= 0 || item.getSize() > DOWNLOAD_CAP) {
                 continue;
             }

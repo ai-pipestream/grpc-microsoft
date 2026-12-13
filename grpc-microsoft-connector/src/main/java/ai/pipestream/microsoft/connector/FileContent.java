@@ -85,7 +85,7 @@ final class FileContent {
      */
     static Outcome of(DriveItem item, boolean contentRequested) {
         boolean inlined = item.hasContent() && !item.getContent().isEmpty();
-        if (item.getFolder() || (!inlined && (!contentRequested || item.getSize() == 0))) {
+        if (item.hasFolder() || (!inlined && (!contentRequested || item.getSize() == 0))) {
             return Outcome.NOTHING;
         }
         // What MicrosoftService itself says became of the bytes, when it says.
@@ -101,7 +101,7 @@ final class FileContent {
                 // Inlined, over the limit, or an older service: read below.
             }
         }
-        MediaType mediaType = MediaType.parse(item.getMimeType());
+        MediaType mediaType = MediaType.parse(item.getFile().getMimeType());
         if (!mediaType.isText()) {
             return Outcome.omitted(OmittedContent.Reason.NOT_TEXT, mediaType.type().isEmpty()
                     ? "the file has no media type"

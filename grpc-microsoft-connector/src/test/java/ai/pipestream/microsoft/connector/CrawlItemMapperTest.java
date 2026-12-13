@@ -1,5 +1,6 @@
 package ai.pipestream.microsoft.connector;
 
+import ai.pipestream.microsoft.v1.FileFacet;
 import ai.pipestream.microsoft.v1.ChangeOperation;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.Identity;
@@ -28,7 +29,7 @@ class CrawlItemMapperTest {
                 .setName("notes.txt")
                 .setDriveId("drive-1")
                 .setWebUrl("https://contoso/notes.txt")
-                .setMimeType("text/plain")
+                .setFile(FileFacet.newBuilder().setMimeType("text/plain"))
                 .setSize(5)
                 .setContent(ByteString.copyFromUtf8("hello"))
                 .setCreatedBy(IdentitySet.newBuilder()
@@ -216,7 +217,7 @@ class CrawlItemMapperTest {
                 .setId("file-1")
                 .setName("file")
                 .setDriveId("drive-1")
-                .setMimeType(mimeType)
+                .setFile(FileFacet.newBuilder().setMimeType(mimeType))
                 .setSize(content.length)
                 .setContent(ByteString.copyFrom(content))
                 .build(), true);

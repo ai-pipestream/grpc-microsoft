@@ -94,13 +94,6 @@ service MicrosoftService {
   // One drive item (metadata always; expansions on request).
   rpc GetItem(GetItemRequest) returns (GetItemResponse);
 
-  // Deprecated: unary download that inlines the whole binary in one message.
-  // Use DownloadContent, which streams. Kept for existing clients; the
-  // request's max_inline_bytes (0 = no limit) replaces the former fixed cap.
-  rpc DownloadItem(DownloadItemRequest) returns (DownloadItemResponse) {
-    option deprecated = true;
-  }
-
   // GET /drives/{drive-id}/items/{item-id}/content, or
   // .../versions/{version-id}/content when a version is named. The item's
   // metadata first, then the binary as a stream of chunks.
@@ -401,7 +394,7 @@ service MicrosoftService {
 // Which per-item expansions a drive-item rpc should fetch. Each costs a
 // Graph call (or an $expand) per item. When a request leaves its `include`
 // field unset the rpc keeps its first-revision behaviour (GetItem,
-// DownloadItem, DownloadContent and Sync fetch list columns; ListChildren
+// DownloadContent and Sync fetch list columns; ListChildren
 // and DeltaDriveItems fetch nothing extra); when `include` is set, exactly
 // the flags set to true are fetched.
 message DriveItemInclude {
@@ -774,38 +767,6 @@ message GetItemRequest {
 // The requested drive item (metadata).
 message GetItemResponse {
   // The item Graph returned.
-  DriveItem item = 1;
-  // Extensible key-value metadata (extension-metadata map - see convention).
-  map<string, string> metadata = 99;
-}
-
-// Request to read one drive item, optionally inlining bytes (deprecated rpc).
-message DownloadItemRequest {
-  // Drive id that owns the item.
-  string drive_id = 1;
-  // Item id to fetch.
-  string item_id = 2;
-  // When true, the binary is downloaded and inlined as DriveItem.content.
-  // No size cap by default: the limit is the tighter of max_inline_bytes
-  // (when set), MICROSOFT_ATTACHMENT_MAX_BYTES (when the operator sets
-  // one) and what one response message can hold; larger items are refused
-  // with FAILED_PRECONDITION.
-  bool include_content = 3;
-  // Largest binary to inline, in bytes; 0 = no limit other than the
-  // server's and what one response message can hold.
-  int64 max_inline_bytes = 4;
-  // Per-item expansions to fetch; unset = metadata plus list columns (the
-  // first-revision behaviour).
-  DriveItemInclude include = 5;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 6;
-  // Extensible key-value metadata (extension-metadata map - see convention).
-  map<string, string> metadata = 99;
-}
-
-// The requested drive item (metadata always; bytes when include_content).
-message DownloadItemResponse {
-  // The item: metadata always, bytes when include_content was set.
   DriveItem item = 1;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;

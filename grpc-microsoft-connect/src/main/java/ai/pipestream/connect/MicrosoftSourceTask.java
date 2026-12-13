@@ -17,8 +17,6 @@ import ai.pipestream.microsoft.v1.SyncResponse;
 import io.grpc.Channel;
 
 import java.time.Duration;
-import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -38,9 +36,6 @@ public final class MicrosoftSourceTask extends ChangeSourceTask<MicrosoftChange>
 
     /** Why a pass whose stream had no terminal cursor fails. */
     static final String NO_RESUME_CURSOR = "Sync ended without its resume cursor";
-
-    private static final System.Logger LOG =
-            System.getLogger(MicrosoftSourceTask.class.getName());
 
     /** Kafka Connect task that pulls MicrosoftChange protobuf bytes. */
     public MicrosoftSourceTask() {
@@ -204,30 +199,13 @@ public final class MicrosoftSourceTask extends ChangeSourceTask<MicrosoftChange>
     }
 
     /**
-     * The stored offset as a {@code since_cursor}. Versions before the
-     * resume cursor was sent back stored a wall-clock ISO-8601 instant as
-     * the offset; that was never a cursor Sync issued, so it reads as "no
-     * cursor" and the next pass is the full enumeration that starts delta
-     * tracking. Anything else is passed on as stored, and Sync refuses what
-     * it did not issue.
+     * The stored offset as a {@code since_cursor}.
      *
      * @param lastCursor the stored offset, or {@code null}
      * @return the cursor to resume from; empty asks for a full enumeration
      */
     static String sinceCursor(String lastCursor) {
-        if (lastCursor == null || lastCursor.isBlank()) {
-            return "";
-        }
-        try {
-            Instant.parse(lastCursor);
-        } catch (DateTimeParseException notAnInstant) {
-            return lastCursor;
-        }
-        LOG.log(System.Logger.Level.WARNING,
-                "stored offset {0} is a wall-clock time from an older version, not a resume"
-                        + " cursor: this pass is a full enumeration and reports no deletes",
-                lastCursor);
-        return "";
+        return lastCursor == null ? "" : lastCursor;
     }
 
     @Override

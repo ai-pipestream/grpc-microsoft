@@ -87,7 +87,7 @@ class MicrosoftCrawlerTest {
         assertThat(notes.getListItemId()).isEqualTo("7");
         assertThat(notes.getContentType().getName()).isEqualTo("Document");
         assertThat(item(sink, "file-2").getListColumnsList()).isEmpty();
-        assertThat(item(sink, "folder-1").getChildCount()).isEqualTo(1);
+        assertThat(item(sink, "folder-1").getFolder().getChildCount()).isEqualTo(1);
     }
 
     @Test

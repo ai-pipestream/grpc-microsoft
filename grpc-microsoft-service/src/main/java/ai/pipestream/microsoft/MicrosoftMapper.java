@@ -17,8 +17,10 @@ import ai.pipestream.microsoft.v1.DisplayNameLocalization;
 import ai.pipestream.microsoft.v1.Drive;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.DriveItemVersion;
+import ai.pipestream.microsoft.v1.FileFacet;
 import ai.pipestream.microsoft.v1.FileHashes;
 import ai.pipestream.microsoft.v1.FileSystemInfo;
+import ai.pipestream.microsoft.v1.FolderFacet;
 import ai.pipestream.microsoft.v1.GeoCoordinates;
 import ai.pipestream.microsoft.v1.GeolocationColumn;
 import ai.pipestream.microsoft.v1.DirectoryMember;
@@ -311,7 +313,6 @@ public final class MicrosoftMapper {
                 .setWebUrl(text(node, "webUrl"))
                 .setDownloadUrl(firstText(node, "@microsoft.graph.downloadUrl", "@content.downloadUrl"))
                 .setSize(longValue(node, "size"))
-                .setFolder(node.path("folder").isObject())
                 .setDescription(text(node, "description"))
                 .setEtag(firstText(node, "eTag", "etag"))
                 .setCtag(firstText(node, "cTag", "ctag"))
@@ -320,15 +321,8 @@ public final class MicrosoftMapper {
                 .setPendingContentUpdate(node.path("pendingOperations")
                         .path("pendingContentUpdate").isObject())
                 .setSharingChanged(truthy(node.path("@microsoft.graph.sharedChanged")));
-        JsonNode folder = node.path("folder");
-        if (folder.isObject() && folder.path("childCount").isIntegralNumber()) {
-            b.setChildCount(folder.path("childCount").intValue());
-        }
-        JsonNode file = node.path("file");
-        if (file.isObject()) {
-            b.setMimeType(text(file, "mimeType"));
-            hashes(file.path("hashes"), b::setHashes);
-        }
+        folderFacet(node.path("folder"), b::setFolder);
+        fileFacet(node.path("file"), b::setFile);
         JsonNode parent = node.path("parentReference");
         if (parent.isObject()) {
             b.setParentId(text(parent, "id"));
@@ -440,21 +434,14 @@ public final class MicrosoftMapper {
                 .setName(text(node, "name"))
                 .setWebUrl(text(node, "webUrl"))
                 .setWebDavUrl(text(node, "webDavUrl"))
-                .setSize(longValue(node, "size"))
-                .setFolder(node.path("folder").isObject());
+                .setSize(longValue(node, "size"));
         itemReference(node.path("parentReference"), b::setParentReference);
         ts(node, "createdDateTime", b::setCreatedAt);
         ts(node, "lastModifiedDateTime", b::setLastModifiedAt);
         identitySet(node, "createdBy", b::setCreatedBy);
         identitySet(node, "lastModifiedBy", b::setLastModifiedBy);
-        if (node.path("folder").path("childCount").isIntegralNumber()) {
-            b.setChildCount(node.path("folder").path("childCount").intValue());
-        }
-        JsonNode file = node.path("file");
-        if (file.isObject()) {
-            b.setMimeType(text(file, "mimeType"));
-            hashes(file.path("hashes"), b::setHashes);
-        }
+        folderFacet(node.path("folder"), b::setFolder);
+        fileFacet(node.path("file"), b::setFile);
         fileSystemInfo(node.path("fileSystemInfo"), b::setFileSystemInfo);
         if (node.path("package").isObject()) {
             b.setPackage(PackageFacet.newBuilder().setType(text(node.path("package"), "type")));
@@ -817,8 +804,7 @@ public final class MicrosoftMapper {
     /**
      * Flattens a SharePoint {@code fields} object into typed {@link ListColumn}s.
      * Objects flatten into dotted names at any depth; an array of scalars is one
-     * column with {@code string_values} (and the joined {@code string_value});
-     * an array of objects becomes one column per property path whose
+     * column with {@code string_values}; an array of objects becomes one column per property path whose
      * {@code string_values} hold that property of each element.
      *
      * @param fields Graph fields object; {@code null} or non-object yields empty
@@ -880,14 +866,10 @@ public final class MicrosoftMapper {
             }
         }
         if (!scalars.isEmpty()) {
-            out.add(ListColumn.newBuilder().setName(name)
-                    .setStringValue(String.join(", ", scalars))
-                    .addAllStringValues(scalars).build());
+            out.add(ListColumn.newBuilder().setName(name).addAllStringValues(scalars).build());
         }
         objectPaths.forEach((path, values) -> out.add(ListColumn.newBuilder()
-                .setName(name + "." + path)
-                .setStringValue(String.join(", ", values))
-                .addAllStringValues(values).build()));
+                .setName(name + "." + path).addAllStringValues(values).build()));
     }
 
     private static void leaves(JsonNode node, String prefix, Map<String, String> out) {
@@ -980,6 +962,24 @@ public final class MicrosoftMapper {
                 .setTenantId(text(node, "tenantId"))
                 .setWebId(text(node, "webId"))
                 .build());
+    }
+
+    private static void fileFacet(JsonNode node, Consumer<FileFacet> setter) {
+        if (!node.isObject()) {
+            return;
+        }
+        FileFacet.Builder file = FileFacet.newBuilder().setMimeType(text(node, "mimeType"));
+        hashes(node.path("hashes"), file::setHashes);
+        setter.accept(file.build());
+    }
+
+    private static void folderFacet(JsonNode node, Consumer<FolderFacet> setter) {
+        if (!node.isObject()) {
+            return;
+        }
+        JsonNode count = node.path("childCount");
+        setter.accept(FolderFacet.newBuilder()
+                .setChildCount(count.isIntegralNumber() ? count.intValue() : 0).build());
     }
 
     private static void hashes(JsonNode node, Consumer<FileHashes> setter) {

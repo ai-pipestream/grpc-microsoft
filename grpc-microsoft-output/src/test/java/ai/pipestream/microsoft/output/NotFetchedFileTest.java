@@ -1,5 +1,7 @@
 package ai.pipestream.microsoft.output;
 
+import ai.pipestream.microsoft.v1.FolderFacet;
+import ai.pipestream.microsoft.v1.FileFacet;
 import ai.pipestream.microsoft.v1.ChangeOperation;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.MicrosoftChange;
@@ -95,7 +97,7 @@ class NotFetchedFileTest {
         String url = "https://contoso.sharepoint.com/sites/ENG/Shared%20Documents/Reports";
         CatalogEntry entry = entry(DriveItem.newBuilder()
                 .setId("folder-1").setName("Reports").setDriveId("drive-1")
-                .setFolder(true).setChildCount(3).setWebUrl(url),
+                .setFolder(FolderFacet.newBuilder().setChildCount(3)).setWebUrl(url),
                 ChangeOperation.CHANGE_OPERATION_UPSERT);
 
         List<WarcParse.Record> records = warc(entry);
@@ -118,7 +120,7 @@ class NotFetchedFileTest {
     private static DriveItem.Builder file() {
         return DriveItem.newBuilder()
                 .setId("file-1").setName("Quarterly report.docx").setDriveId("drive-1")
-                .setMimeType(DOCX)
+                .setFile(FileFacet.newBuilder().setMimeType(DOCX))
                 .setSize(48_213)
                 .setWebUrl(WEB)
                 .setDownloadUrl(DOWNLOAD);
