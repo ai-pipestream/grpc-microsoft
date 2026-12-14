@@ -6,6 +6,7 @@ plugins {
 dependencies {
     implementation(project(":grpc-microsoft-api"))
     implementation(libs.integration.sync.api)
+    implementation(libs.integration.server.support)
     implementation(libs.integration.okf)
     implementation(project(":grpc-microsoft-output"))
     implementation(libs.integration.output.spi)

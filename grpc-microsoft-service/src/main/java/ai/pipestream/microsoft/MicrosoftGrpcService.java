@@ -116,6 +116,7 @@ import ai.pipestream.microsoft.v1.UpdateListItemFieldsResponse;
 import ai.pipestream.microsoft.v1.UploadItemRequest;
 import ai.pipestream.microsoft.v1.UploadItemResponse;
 import ai.pipestream.microsoft.v1.UserChange;
+import ai.pipestream.server.FlowControlInterceptor;
 import ai.pipestream.sync.v1.ConnectionServiceGrpc;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
