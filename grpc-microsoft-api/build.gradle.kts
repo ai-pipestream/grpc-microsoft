@@ -9,7 +9,7 @@ dependencies {
     api(libs.grpc.protobuf)
     api(libs.grpc.stub)
     api(libs.protobuf.java)
-    api(libs.integration.sync.api)
+    api(libs.integration.api)
     compileOnly(libs.tomcat.annotations)
 }
 
