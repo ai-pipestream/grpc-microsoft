@@ -7,6 +7,7 @@ import com.google.rpc.ErrorInfo;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.protobuf.StatusProto;
+import java.util.Map;
 
 /**
  * The failures of the connector platform's {@code ConnectorService}: gRPC
@@ -21,6 +22,12 @@ final class ConnectorErrors {
     static final String UPSTREAM_UNAUTHENTICATED = "UPSTREAM_UNAUTHENTICATED";
     /** Reason of a request Graph throttled. */
     static final String RATE_LIMITED = "RATE_LIMITED";
+    /** Reason of a cursor the source no longer accepts. */
+    static final String CURSOR_EXPIRED = "CURSOR_EXPIRED";
+    /** Reason of content larger than the caller's ceiling. */
+    static final String CONTENT_TOO_LARGE = "CONTENT_TOO_LARGE";
+    /** Reason of a revision that cannot be read any more. */
+    static final String CONTENT_UNAVAILABLE = "CONTENT_UNAVAILABLE";
 
     private ConnectorErrors() {
     }
@@ -59,6 +66,45 @@ final class ConnectorErrors {
                         .setMessage(String.valueOf(mapped.getStatus().getDescription()))
                 : detailed.toBuilder();
         return StatusProto.toStatusRuntimeException(builder.addDetails(reason(reason)).build());
+    }
+
+    /**
+     * A status with one of the contract's reasons.
+     *
+     * @param code the gRPC code
+     * @param reason the {@code ErrorInfo} reason
+     * @param message the description
+     * @param metadata the {@code ErrorInfo} metadata
+     * @return the status as an exception
+     */
+    static StatusRuntimeException status(Status.Code code, String reason, String message,
+            Map<String, String> metadata) {
+        return StatusProto.toStatusRuntimeException(com.google.rpc.Status.newBuilder()
+                .setCode(code.value())
+                .setMessage(message)
+                .addDetails(Any.pack(ErrorInfo.newBuilder().setReason(reason).setDomain(DOMAIN)
+                        .putAllMetadata(metadata).build()))
+                .build());
+    }
+
+    /**
+     * Content above the caller's {@code max_bytes}.
+     *
+     * @param message what is too large
+     * @return FAILED_PRECONDITION with CONTENT_TOO_LARGE
+     */
+    static StatusRuntimeException contentTooLarge(String message) {
+        return status(Status.Code.FAILED_PRECONDITION, CONTENT_TOO_LARGE, message, Map.of());
+    }
+
+    /**
+     * A revision that is not the entity's current one.
+     *
+     * @param message which revision
+     * @return FAILED_PRECONDITION with CONTENT_UNAVAILABLE
+     */
+    static StatusRuntimeException contentUnavailable(String message) {
+        return status(Status.Code.FAILED_PRECONDITION, CONTENT_UNAVAILABLE, message, Map.of());
     }
 
     /**

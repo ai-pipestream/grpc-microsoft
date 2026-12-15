@@ -18,10 +18,8 @@ import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.MicrosoftSnapshot;
 import ai.pipestream.microsoft.v1.SyncCursor;
 import com.google.protobuf.Timestamp;
-import com.google.rpc.ErrorInfo;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
-import io.grpc.protobuf.StatusProto;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -51,7 +49,6 @@ final class MicrosoftExtract {
     /** The kinds a pass emits. */
     static final Set<String> EXTRACTED = Set.of(MicrosoftKinds.SITE, MicrosoftKinds.DRIVE, "drive_item",
             MicrosoftKinds.LIST, "list_item", "site_group", "site_acl", "site_admins");
-    private static final String CURSOR_EXPIRED = "CURSOR_EXPIRED";
 
     private final MicrosoftSessions.Session session;
     private final MicrosoftCrawler.SiteWebs webs;
@@ -193,8 +190,7 @@ final class MicrosoftExtract {
                 + cursor.getSecurityChangeTokensCount();
         boolean own = entries == 1 && switch (kind) {
             case MicrosoftKinds.DRIVE -> cursor.containsDriveDeltaLinks(nativeId);
-            case MicrosoftKinds.LIST -> cursor.getListDeltaLinksMap().keySet().stream()
-                    .anyMatch(key -> key.endsWith("/" + nativeId));
+            case MicrosoftKinds.LIST -> cursor.containsListDeltaLinks(nativeId);
             default -> cursor.containsSecurityChangeTokens(nativeId);
         };
         if (!own || !cursor.getSitesDeltaLink().isEmpty() || !cursor.getUsersDeltaLink().isEmpty()
@@ -227,18 +223,11 @@ final class MicrosoftExtract {
     private static StatusRuntimeException expired(String connectionId, SweepScope scope) {
         boolean drive = scope.kind() == MicrosoftEntity.EntityCase.DRIVE_ITEM;
         String kind = drive ? MicrosoftKinds.DRIVE : MicrosoftKinds.LIST;
-        String nativeId = drive ? scope.id() : scope.id().substring(scope.id().lastIndexOf('/') + 1);
-        return StatusProto.toStatusRuntimeException(com.google.rpc.Status.newBuilder()
-                .setCode(Status.Code.FAILED_PRECONDITION.value())
-                .setMessage("Graph no longer accepts the cursor of " + kind + " " + nativeId
-                        + "; run the pass with EXPIRED_CURSOR_POLICY_RESWEEP or without its cursor")
-                .addDetails(com.google.protobuf.Any.pack(ErrorInfo.newBuilder()
-                        .setReason(CURSOR_EXPIRED)
-                        .setDomain(ConnectorErrors.DOMAIN)
-                        .putMetadata("scope", MicrosoftKinds.CONNECTOR_ID + ":" + connectionId + ":" + kind
-                                + ":" + nativeId)
-                        .build()))
-                .build());
+        String nativeId = scope.id();
+        return ConnectorErrors.status(Status.Code.FAILED_PRECONDITION, ConnectorErrors.CURSOR_EXPIRED,
+                "Graph no longer accepts the cursor of " + kind + " " + nativeId
+                        + "; run the pass with EXPIRED_CURSOR_POLICY_RESWEEP or without its cursor",
+                Map.of("scope", MicrosoftKinds.CONNECTOR_ID + ":" + connectionId + ":" + kind + ":" + nativeId));
     }
 
     private static Timestamp timestamp(Instant instant) {
@@ -318,7 +307,7 @@ final class MicrosoftExtract {
             switch (record.getEntityCase()) {
                 case DRIVE -> siteOf.put(MicrosoftKinds.DRIVE + "/" + record.getDrive().getId(),
                         record.getDrive().getSiteId());
-                case LIST -> siteOf.put(MicrosoftKinds.LIST + "/" + record.getList().getId(),
+                case LIST -> siteOf.put(MicrosoftKinds.LIST + "/" + MicrosoftEntities.nativeId(record),
                         record.getList().getSiteId());
                 default -> {
                 }
@@ -344,8 +333,9 @@ final class MicrosoftExtract {
         public void snapshot(MicrosoftSnapshot snapshot) {
             boolean drive = !snapshot.getDriveId().isEmpty();
             String kind = drive ? MicrosoftKinds.DRIVE : MicrosoftKinds.LIST;
-            String nativeId = drive ? snapshot.getDriveId() : snapshot.getListId();
-            SweepScope sweep = drive ? SweepScope.drive(nativeId) : SweepScope.list(snapshot.getSiteId(), nativeId);
+            SweepScope sweep = drive ? SweepScope.drive(snapshot.getDriveId())
+                    : SweepScope.list(snapshot.getSiteId(), snapshot.getListId());
+            String nativeId = sweep.id();
             boolean full = snapshot.getSource() == ai.pipestream.microsoft.v1.ChangeSource.CHANGE_SOURCE_CRAWL;
             EntityRef scope = MicrosoftEntities.ref(connectionId, kind, nativeId);
             List<String> listed = new ArrayList<>();
@@ -359,7 +349,7 @@ final class MicrosoftExtract {
             if (drive) {
                 cursor.putDriveDeltaLinks(nativeId, snapshot.getCursor());
             } else {
-                cursor.putListDeltaLinks(sweep.id(), snapshot.getCursor());
+                cursor.putListDeltaLinks(nativeId, snapshot.getCursor());
             }
             synchronized (lock) {
                 if (!full) {

@@ -111,6 +111,9 @@ final class MicrosoftKinds {
             kind.addActions(ActionSupport.newBuilder().setAction(Action.ACTION_DISCOVER)
                     .setOptionsType(DiscoverOptions.getDescriptor().getFullName()));
         }
+        if (MicrosoftFetch.FETCHED.contains(id)) {
+            kind.addActions(ActionSupport.newBuilder().setAction(Action.ACTION_FETCH));
+        }
         if (MicrosoftExtract.EXTRACTED.contains(id)) {
             kind.addActions(ActionSupport.newBuilder().setAction(Action.ACTION_EXTRACT)
                     .setOptionsType(ExtractOptions.getDescriptor().getFullName()));

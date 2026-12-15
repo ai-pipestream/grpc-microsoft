@@ -7,6 +7,8 @@ import ai.pipestream.integration.v1.Entity;
 import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.integration.v1.ExtractEvent;
 import ai.pipestream.integration.v1.ExtractRequest;
+import ai.pipestream.integration.v1.FetchFrame;
+import ai.pipestream.integration.v1.FetchRequest;
 import ai.pipestream.integration.v1.PassCompleted;
 import ai.pipestream.integration.v1.ProbeRequest;
 import ai.pipestream.integration.v1.ProbeResponse;
@@ -111,7 +113,7 @@ class MicrosoftLiveSmokeIT {
     }
 
     @Test
-    void connectorServiceProbesDiscoversAndExtractsTheSite() throws Exception {
+    void connectorServiceProbesDiscoversExtractsAndFetchesTheSite() throws Exception {
         assumeTrue(notBlank(System.getenv(MicrosoftConnectorConfig.ENV_TENANT_ID)));
         assumeTrue(notBlank(System.getenv(MicrosoftConnectorConfig.ENV_CLIENT_ID)));
         assumeTrue(notBlank(System.getenv(MicrosoftConnectorConfig.ENV_CLIENT_SECRET)),
@@ -184,6 +186,26 @@ class MicrosoftLiveSmokeIT {
                 System.out.println("[MicrosoftLiveSmokeIT] ConnectorService Extract -> full pass "
                         + firstPass.getEntityCountsMap() + ", pass from its cursors "
                         + secondPass.getEntityCountsMap());
+
+                Entity drive = children.stream().filter(child -> child.getRef().getKind().equals("drive"))
+                        .findFirst().orElseThrow();
+                List<FetchFrame> driveFrames = new ArrayList<>();
+                stub.fetch(FetchRequest.newBuilder().setConnection(connection).setRef(drive.getRef()).build())
+                        .forEachRemaining(response -> driveFrames.add(response.getFrame()));
+                assertThat(driveFrames.get(0).getEntity().getScope()).isEqualTo(sites.get(0).getRef());
+                Entity file = first.stream().filter(ExtractEvent::hasChange).map(event -> event.getChange().getEntity())
+                        .filter(entity -> entity.getContent().hasReference()
+                                && entity.getContent().getSizeBytes() < 5L * 1024 * 1024)
+                        .findFirst().orElseThrow();
+                List<FetchFrame> fileFrames = new ArrayList<>();
+                stub.fetch(FetchRequest.newBuilder().setConnection(connection).setRef(file.getRef())
+                        .setIncludeContent(true).build())
+                        .forEachRemaining(response -> fileFrames.add(response.getFrame()));
+                assertThat(fileFrames.get(0).getEntity().getRevisionId()).isEqualTo(file.getRevisionId());
+                assertThat(fileFrames.getLast().getCompleted().getContentBytes())
+                        .isEqualTo(file.getContent().getSizeBytes());
+                System.out.println("[MicrosoftLiveSmokeIT] ConnectorService Fetch -> drive scoped to its site, "
+                        + fileFrames.getLast().getCompleted().getContentBytes() + " bytes of one file");
             } finally {
                 channel.shutdownNow();
                 server.shutdownNow();
