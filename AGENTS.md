@@ -114,7 +114,9 @@ Reviewers do not dispatch them.
   directory group invited to a file gets Limited Access on the site; removing
   a link's permission removes its group at once, and deleting a shared file
   without removing its link first leaves the link's group on the site, so
-  live steps remove their links before the file.
+  live steps remove their links before the file; since December 2026 a
+  file shared through links also lists a link of scope `existingAccess` the
+  caller did not make, and the live steps remove it too.
 - Updates and deletes send `expected_etag` as If-Match; 412 maps to
   `ABORTED`. 429 and 503 map to `RESOURCE_EXHAUSTED` / `UNAVAILABLE` with
   `RetryInfo`.
