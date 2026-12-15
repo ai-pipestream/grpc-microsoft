@@ -490,7 +490,7 @@ service MicrosoftService {
   // POST /drives/{drive-id}/items/{item-id}/copy. Copies a drive item;
   // answers progress, then the new item.
   rpc CopyDriveItem(CopyDriveItemRequest) returns (stream CopyDriveItemResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // POST /sites/{site-id}/lists/{list-id}/items. Creates a list item.

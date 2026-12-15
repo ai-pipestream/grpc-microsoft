@@ -26,8 +26,6 @@ enum RpcKind {
   // Changes Microsoft 365 and names the entities it wrote in the
   // connector's write table. A custom action that sends a receipt for each.
   RPC_KIND_WRITE = 3;
-  // Changes Microsoft 365 and is no custom action.
-  RPC_KIND_UNDECLARED_CHANGE = 4;
 }
 
 // What an rpc is to the connector platform.

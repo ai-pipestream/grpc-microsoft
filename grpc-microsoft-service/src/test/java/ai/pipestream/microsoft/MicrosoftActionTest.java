@@ -14,6 +14,8 @@ import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.CreateFolderRequest;
 import ai.pipestream.microsoft.v1.CreateFolderResponse;
 import ai.pipestream.microsoft.v1.DeleteListItemRequest;
+import ai.pipestream.microsoft.v1.CopyDriveItemRequest;
+import ai.pipestream.microsoft.v1.CopyDriveItemResponse;
 import ai.pipestream.microsoft.v1.DriveItemRef;
 import ai.pipestream.microsoft.v1.FieldValue;
 import ai.pipestream.microsoft.v1.GetItemRequest;
@@ -26,6 +28,7 @@ import ai.pipestream.microsoft.v1.ListItemTarget;
 import ai.pipestream.microsoft.v1.UpdateListItemFieldsRequest;
 import com.google.protobuf.Any;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
+import com.google.protobuf.Duration;
 import com.google.protobuf.Message;
 import com.google.rpc.ErrorInfo;
 import io.grpc.ManagedChannel;
@@ -136,15 +139,15 @@ class MicrosoftActionTest {
         Map<String, CustomAction> actions = new HashMap<>();
         connector.getCustomActionsList().forEach(action -> actions.put(action.getCustomActionId(), action));
 
-        assertThat(actions).hasSize(66);
+        assertThat(actions).hasSize(67);
         assertThat(actions.get("get_item").getMutating()).isFalse();
         assertThat(actions.get("get_item").getRequestType()).isEqualTo(GetItemRequest.getDescriptor().getFullName());
         assertThat(actions.get("list_children").getResponseType())
                 .isEqualTo(ListChildrenResponse.getDescriptor().getFullName());
         assertThat(actions.get("create_folder").getMutating()).isTrue();
         assertThat(actions.get("ensure_list").getMutating()).isTrue();
-        assertThat(actions).doesNotContainKeys("sync", "probe_connection", "upload_item", "mutate",
-                "copy_drive_item");
+        assertThat(actions).doesNotContainKeys("sync", "probe_connection", "upload_item", "mutate");
+        assertThat(actions.get("copy_drive_item").getMutating()).isTrue();
         assertThat(actions.get("create_group").getMutating()).isTrue();
         assertThat(actions.get("create_sharing_link").getMutating()).isTrue();
         assertThat(connector.getTypes().getFileList()).extracting(FileDescriptorProto::getName)
@@ -244,13 +247,34 @@ class MicrosoftActionTest {
     }
 
     @Test
+    void aCopyAnswersItsProgressAndTheNewItemThenTheCopysReceipt() throws Exception {
+        graph.stub("POST", "/drives/drive-1/items/file-1/copy", FakeGraphServer.empty(202,
+                Map.of("Location", graph.baseUrl() + "/monitor/1")));
+        graph.stubOnce("/monitor/1", FakeGraphServer.json(202,
+                "{\"status\":\"inProgress\",\"percentageComplete\":40}", Map.of()));
+        graph.stub("/monitor/1", "{\"status\":\"completed\",\"resourceId\":\"copy-1\"}");
+        graph.stub("/drives/drive-1/items/copy-1", MicrosoftFixtures.fileJson("copy-1", "b.txt", "drive-1"));
+
+        List<InvokeActionResponse> frames = invoke(action("copy_drive_item", CopyDriveItemRequest.newBuilder()
+                .setItem(DriveItemRef.newBuilder().setDriveId("drive-1").setItemId("file-1")).setName("b.txt")
+                .setPollInterval(Duration.newBuilder().setNanos(1_000_000)).build()));
+
+        assertThat(frames).hasSize(3);
+        assertThat(frames.get(0).getResult().unpack(CopyDriveItemResponse.class).getProgress()
+                .getPercentageComplete()).isEqualTo(40);
+        assertThat(frames.get(1).getResult().unpack(CopyDriveItemResponse.class).getItem().getId())
+                .isEqualTo("copy-1");
+        assertThat(frames.get(2).getReceipt().getEntity()).isEqualTo(ref("drive_item", "drive-1/copy-1"));
+    }
+
+    @Test
     void aRequestNamingAConnectionOfItsOwnOrAnUndeclaredActionIsRefused() throws Exception {
         assertThatThrownBy(() -> invoke(action("get_item", GetItemRequest.newBuilder().setDriveId("drive-1")
                 .setItemId("file-1").setConnectionId("other").build())))
                 .isInstanceOfSatisfying(StatusRuntimeException.class, e -> assertThat(e.getStatus().getCode())
                         .isEqualTo(Status.Code.INVALID_ARGUMENT));
         StatusRuntimeException undeclared = assertThrows(
-                StatusRuntimeException.class, () -> invoke(action("copy_drive_item",
+                StatusRuntimeException.class, () -> invoke(action("sync",
                         GetItemRequest.getDefaultInstance())));
         assertThat(undeclared.getStatus().getCode()).isEqualTo(Status.Code.UNIMPLEMENTED);
         assertThat(reason(undeclared)).isEqualTo("ACTION_UNSUPPORTED");

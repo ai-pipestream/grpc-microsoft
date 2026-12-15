@@ -3,6 +3,8 @@ package ai.pipestream.microsoft;
 import ai.pipestream.integration.v1.CustomAction;
 import ai.pipestream.integration.v1.InvokeActionResponse;
 import ai.pipestream.microsoft.v1.ColumnOutcome;
+import ai.pipestream.microsoft.v1.CopyDriveItemRequest;
+import ai.pipestream.microsoft.v1.CopyDriveItemResponse;
 import ai.pipestream.microsoft.v1.CreateFolderRequest;
 import ai.pipestream.microsoft.v1.CreateFolderResponse;
 import ai.pipestream.microsoft.v1.CreateListItemRequest;
@@ -96,12 +98,12 @@ final class MicrosoftActions {
     }
 
     /**
-     * The rpc's response as the action's result frame, and the entities the rpc wrote.
+     * The rpc's responses as the action's result frames, and the entities the rpc wrote.
      *
-     * @param result the result frame
-     * @param written what the rpc wrote
+     * @param results one result frame per response, in order
+     * @param written what the rpc wrote, read from its last response
      */
-    record Outcome(InvokeActionResponse result, List<Written> written) {
+    record Outcome(List<InvokeActionResponse> results, List<Written> written) {
     }
 
     /** What a request of a write rpc names and what the rpc wrote, read from its request and response. */
@@ -139,10 +141,9 @@ final class MicrosoftActions {
                         + " give it RPC_KIND_GENERIC");
             }
             boolean write = kind == RpcKind.RPC_KIND_WRITE;
-            if (write != WRITES.containsKey(rpc)
-                    || write && method.getType() != MethodDescriptor.MethodType.UNARY) {
+            if (write != WRITES.containsKey(rpc)) {
                 throw new IllegalStateException("rpc " + rpc
-                        + " must be a unary rpc of RPC_KIND_WRITE exactly when the write table names it");
+                        + " must be of RPC_KIND_WRITE exactly when the write table names it");
             }
             methods.put(id(rpc), method);
         }
@@ -159,6 +160,14 @@ final class MicrosoftActions {
     }
 
     private static void driveItems(Map<String, Table> writes) {
+        table(writes, "CopyDriveItem", CopyDriveItemRequest.class, CopyDriveItemResponse.class,
+                request -> request.getDestinationDriveId().isEmpty()
+                        ? List.of(Covered.drive(request.getItem().getDriveId()))
+                        : List.of(Covered.drive(request.getItem().getDriveId()),
+                                Covered.drive(request.getDestinationDriveId())),
+                (request, response) -> List.of(driveItem(response.getItem().getDriveId().isEmpty()
+                        ? request.getItem().getDriveId() : response.getItem().getDriveId(),
+                        response.getItem().getId(), false)));
         table(writes, "CreateFolder", CreateFolderRequest.class, CreateFolderResponse.class,
                 request -> List.of(Covered.drive(request.getDriveId())),
                 (request, response) -> List.of(driveItem(request.getDriveId(), response.getItem().getId(), false)));
@@ -417,7 +426,7 @@ final class MicrosoftActions {
      * @param vendor the {@code MicrosoftService} of the connection's tenant
      * @param method the rpc of the action
      * @param request the rpc's request, from {@link #request}
-     * @return the rpc's response as the action's result frame, and the entities the rpc wrote
+     * @return the rpc's responses as the action's result frames, and the entities the rpc wrote
      * @throws StatusRuntimeException when the rpc fails, with the status of {@link ConnectorErrors}
      */
     static Outcome change(ServerServiceDefinition vendor, MethodDescriptor<?, ?> method, Message request) {
@@ -442,18 +451,18 @@ final class MicrosoftActions {
         if (failed.get() != null) {
             throw ConnectorErrors.of(failed.get());
         }
-        if (frames.size() != 1) {
-            throw Status.INTERNAL.withDescription("the " + method.getBareMethodName() + " rpc answered "
-                    + frames.size() + " messages").asRuntimeException();
+        if (frames.isEmpty()) {
+            throw Status.INTERNAL.withDescription("the " + method.getBareMethodName() + " rpc answered nothing")
+                    .asRuntimeException();
         }
         Message response;
         try {
             response = prototype(method.getResponseMarshaller()).getParserForType()
-                    .parseFrom(frames.getFirst().getResult().getValue());
+                    .parseFrom(frames.getLast().getResult().getValue());
         } catch (InvalidProtocolBufferException e) {
             throw new IllegalStateException(e);
         }
-        return new Outcome(frames.getFirst(),
+        return new Outcome(List.copyOf(frames),
                 WRITES.get(method.getBareMethodName()).written().apply(request, response));
     }
 
