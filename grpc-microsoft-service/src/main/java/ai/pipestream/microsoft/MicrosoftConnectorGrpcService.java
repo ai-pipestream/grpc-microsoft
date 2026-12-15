@@ -9,6 +9,7 @@ import ai.pipestream.integration.v1.DiscoverRequest;
 import ai.pipestream.integration.v1.DiscoverResponse;
 import ai.pipestream.integration.v1.Entity;
 import ai.pipestream.integration.v1.EntityRef;
+import ai.pipestream.integration.v1.ExtractEvent;
 import ai.pipestream.integration.v1.ExtractRequest;
 import ai.pipestream.integration.v1.ExtractResponse;
 import ai.pipestream.integration.v1.FetchCompleted;
@@ -17,6 +18,8 @@ import ai.pipestream.integration.v1.FetchRequest;
 import ai.pipestream.integration.v1.FetchResponse;
 import ai.pipestream.integration.v1.ProbeRequest;
 import ai.pipestream.integration.v1.ProbeResponse;
+import ai.pipestream.integration.v1.WatchChangesRequest;
+import ai.pipestream.integration.v1.WatchChangesResponse;
 import ai.pipestream.integration.v1.WriteReceipt;
 import ai.pipestream.integration.v1.WriteRequest;
 import ai.pipestream.integration.v1.WriteResponse;
@@ -30,6 +33,7 @@ import ai.pipestream.microsoft.v1.SharePointList;
 import ai.pipestream.microsoft.v1.Site;
 import ai.pipestream.microsoft.v1.SyncCursor;
 import ai.pipestream.server.FlowControlInterceptor;
+import ai.pipestream.server.WatchStream;
 import ai.pipestream.server.WriteDedupe;
 import ai.pipestream.server.WriteStream;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -59,6 +63,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import static ai.pipestream.microsoft.ConnectorErrors.invalid;
@@ -221,23 +226,49 @@ public final class MicrosoftConnectorGrpcService
     @Override
     public void extract(ExtractRequest request, StreamObserver<ExtractResponse> observer) {
         try {
-            ExtractOptions options = request.hasOptions()
-                    ? unpack(request.getOptions(), ExtractOptions.class, "options")
-                    : ExtractOptions.getDefaultInstance();
-            Tenant tenant = tenant(request.getConnection());
-            MicrosoftSessions.Session session = tenant.session();
-            MicrosoftExtract extract = new MicrosoftExtract(session, siteId -> sharePoint.web(session, siteId),
-                    clock);
-            SyncCursor since = extract.check(request, tenant.settings().getSiteIdsList(),
-                    session.config().authConfig().certificate() != null);
             BooleanSupplier cancelled = observer instanceof ServerCallStreamObserver<ExtractResponse> call
                     ? call::isCancelled : () -> false;
-            extract.run(request, options, since, extractedSites(tenant, request), event -> observer.onNext(
-                    ExtractResponse.newBuilder().setEvent(event).build()), cancelled);
+            pass(request, event -> observer.onNext(ExtractResponse.newBuilder().setEvent(event).build()), cancelled);
             observer.onCompleted();
         } catch (Throwable t) {
             observer.onError(ConnectorErrors.of(t));
         }
+    }
+
+    @Override
+    public StreamObserver<WatchChangesRequest> watchChanges(StreamObserver<WatchChangesResponse> observer) {
+        return new WatchStream(observer, open -> {
+            ExtractRequest pass = MicrosoftWatch.passRequest(open).toBuilder().addAllSince(open.getSinceList())
+                    .build();
+            Tenant tenant = tenant(open.getConnection());
+            options(pass);
+            extraction(tenant).check(pass, tenant.settings().getSiteIdsList(), certificate(tenant));
+            return new MicrosoftWatch(open, this::pass);
+        }, ConnectorErrors::of, MicrosoftWatch.DEFAULT_POLL_INTERVAL, clock);
+    }
+
+    /** Runs one Extract pass and sends its events. */
+    private void pass(ExtractRequest request, Consumer<ExtractEvent> send, BooleanSupplier cancelled)
+            throws IOException, InterruptedException {
+        ExtractOptions options = options(request);
+        Tenant tenant = tenant(request.getConnection());
+        MicrosoftExtract extract = extraction(tenant);
+        SyncCursor since = extract.check(request, tenant.settings().getSiteIdsList(), certificate(tenant));
+        extract.run(request, options, since, extractedSites(tenant, request), send, cancelled);
+    }
+
+    private MicrosoftExtract extraction(Tenant tenant) {
+        MicrosoftSessions.Session session = tenant.session();
+        return new MicrosoftExtract(session, siteId -> sharePoint.web(session, siteId), clock);
+    }
+
+    private static boolean certificate(Tenant tenant) {
+        return tenant.session().config().authConfig().certificate() != null;
+    }
+
+    private static ExtractOptions options(ExtractRequest request) {
+        return request.hasOptions() ? unpack(request.getOptions(), ExtractOptions.class, "options")
+                : ExtractOptions.getDefaultInstance();
     }
 
     @Override

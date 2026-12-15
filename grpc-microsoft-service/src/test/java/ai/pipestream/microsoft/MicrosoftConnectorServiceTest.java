@@ -153,11 +153,13 @@ class MicrosoftConnectorServiceTest {
         assertThat(kinds.get("list_item").getRole()).isEqualTo(KindRole.KIND_ROLE_CONTENT);
         for (String discovered : List.of("site", "drive", "list")) {
             assertThat(kinds.get(discovered).getActionsList()).extracting(ActionSupport::getAction)
-                    .containsExactly(Action.ACTION_DISCOVER, Action.ACTION_FETCH, Action.ACTION_EXTRACT);
+                    .containsExactly(Action.ACTION_DISCOVER, Action.ACTION_FETCH, Action.ACTION_EXTRACT,
+                            Action.ACTION_WATCH);
         }
         for (String written : List.of("drive_item", "list_item")) {
             assertThat(kinds.get(written).getActionsList()).extracting(ActionSupport::getAction)
-                    .containsExactly(Action.ACTION_FETCH, Action.ACTION_EXTRACT, Action.ACTION_WRITE);
+                    .containsExactly(Action.ACTION_FETCH, Action.ACTION_EXTRACT, Action.ACTION_WATCH,
+                            Action.ACTION_WRITE);
         }
         assertThat(kinds.get("user").getActionsList()).extracting(ActionSupport::getAction)
                 .containsExactly(Action.ACTION_FETCH);
