@@ -1,8 +1,5 @@
 package ai.pipestream.microsoft;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
-
 import ai.pipestream.integration.v1.ConnectionContext;
 import ai.pipestream.integration.v1.ConnectorServiceGrpc;
 import ai.pipestream.integration.v1.Content;
@@ -12,6 +9,8 @@ import ai.pipestream.integration.v1.Entity;
 import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.integration.v1.FetchFrame;
 import ai.pipestream.integration.v1.FetchRequest;
+import ai.pipestream.integration.v1.InvokeActionRequest;
+import ai.pipestream.integration.v1.InvokeActionResponse;
 import ai.pipestream.integration.v1.WriteContentChunk;
 import ai.pipestream.integration.v1.WriteContentEnd;
 import ai.pipestream.integration.v1.WriteHeader;
@@ -21,13 +20,18 @@ import ai.pipestream.integration.v1.WriteRequest;
 import ai.pipestream.integration.v1.WriteResponse;
 import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
+import ai.pipestream.microsoft.v1.CreateFolderRequest;
+import ai.pipestream.microsoft.v1.CreateFolderResponse;
+import ai.pipestream.microsoft.v1.DeleteDriveItemRequest;
 import ai.pipestream.microsoft.v1.Drive;
 import ai.pipestream.microsoft.v1.DriveItemCreate;
+import ai.pipestream.microsoft.v1.DriveItemRef;
 import ai.pipestream.microsoft.v1.DriveItemUpdate;
 import ai.pipestream.microsoft.v1.FieldValue;
 import ai.pipestream.microsoft.v1.ListItemCreate;
 import ai.pipestream.microsoft.v1.ListItemUpdate;
 import ai.pipestream.microsoft.v1.SharePointList;
+import ai.pipestream.microsoft.v1.UpdateDriveItemRequest;
 import com.google.protobuf.Any;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.InvalidProtocolBufferException;
@@ -35,9 +39,13 @@ import com.google.protobuf.Message;
 import com.google.rpc.ErrorInfo;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
+import org.junit.jupiter.api.Test;
+
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -47,13 +55,17 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * {@code ConnectorService.Write} against the real tenant, in a new folder of
  * the site's document library that it deletes, and in the coverage list
  * ({@link MicrosoftLiveFixtureIT#LIST_NAME}), where it adds one item and
- * deletes it. Runs in {@code liveWriteTest} with {@code MICROSOFT_LIVE_WRITE=1}
+ * deletes it; then makes, renames and deletes one more folder through
+ * {@code InvokeAction}. Runs in {@code liveWriteTest} with {@code MICROSOFT_LIVE_WRITE=1}
  * and {@code MICROSOFT_SITE_ID}; skips otherwise.
  */
 class MicrosoftConnectorWriteIT {
@@ -88,6 +100,7 @@ class MicrosoftConnectorWriteIT {
                         .forEachRemaining(response -> containers.add(response.getEntity()));
                 driveItems(containers);
                 listItems(containers);
+                actions(containers);
             } finally {
                 channel.shutdownNow();
                 server.shutdownNow();
@@ -169,6 +182,51 @@ class MicrosoftConnectorWriteIT {
                 null).setTarget(created.getEntity()).build()))), "item-delete");
         report("list item CREATE, UPDATE at its revision, DELETE", created.getEntity().getNativeId() + ": "
                 + created.getRevisionId() + " -> " + updated.getRevisionId() + "; " + deleted.getReceipt());
+    }
+
+    /** A folder made, renamed and deleted through custom actions, each receipt checked against Fetch. */
+    private void actions(List<Entity> containers) throws Exception {
+        String driveId = containers.stream().filter(entity -> entity.getRef().getKind().equals("drive"))
+                .filter(entity -> !unpack(entity, Drive.class).getIsSystem())
+                .min(Comparator.comparing(entity -> !unpack(entity, Drive.class).getName().equals("Documents")))
+                .orElseThrow().getRef().getNativeId();
+        String name = "pipestream-connector-action-" + System.currentTimeMillis();
+        List<InvokeActionResponse> created = invoke("create_folder", CreateFolderRequest.newBuilder()
+                .setDriveId(driveId).setParentId("root").setName(name).build(), "create-" + name);
+        WriteReceipt folder = created.getLast().getReceipt();
+        String itemId = created.getFirst().getResult().unpack(CreateFolderResponse.class).getItem().getId();
+        assertThat(folder.getEntity().getNativeId()).isEqualTo(driveId + "/" + itemId);
+        assertThat(fetched(folder.getEntity(), null).getRevisionId()).isEqualTo(folder.getRevisionId());
+        report("InvokeAction create_folder", folder.getEntity().getNativeId() + " at " + folder.getRevisionId());
+
+        WriteReceipt renamed = invoke("update_drive_item", UpdateDriveItemRequest.newBuilder()
+                .setItem(DriveItemRef.newBuilder().setDriveId(driveId).setItemId(itemId))
+                .setExpectedEtag(folder.getRevisionId()).setName(name + "-renamed").build(), "")
+                .getLast().getReceipt();
+        Entity read = fetched(renamed.getEntity(), null);
+        assertThat(read.getRevisionId()).isEqualTo(renamed.getRevisionId());
+        assertThat(read.getTitle()).isEqualTo(name + "-renamed");
+        report("InvokeAction update_drive_item (rename at its etag)", read.getTitle() + " at "
+                + renamed.getRevisionId());
+
+        WriteReceipt deleted = invoke("delete_drive_item", DeleteDriveItemRequest.newBuilder()
+                .setItem(DriveItemRef.newBuilder().setDriveId(driveId).setItemId(itemId)).setPermanent(true).build(),
+                "").getLast().getReceipt();
+        assertThat(deleted.getEntity()).isEqualTo(folder.getEntity());
+        assertThatThrownBy(() -> fetched(folder.getEntity(), null)).isInstanceOfSatisfying(
+                StatusRuntimeException.class, e -> assertThat(e.getStatus().getCode())
+                        .isEqualTo(Status.Code.NOT_FOUND));
+        report("InvokeAction delete_drive_item (permanent)", deleted.getReceipt() + "; Fetch answers NOT_FOUND");
+    }
+
+    /** Runs one custom action; the result frame first, then the receipts. */
+    private List<InvokeActionResponse> invoke(String id, Message request, String key) {
+        List<InvokeActionResponse> frames = new ArrayList<>();
+        blocking.invokeAction(InvokeActionRequest.newBuilder().setConnection(connection).setCustomActionId(id)
+                .setRequest(Any.pack(request)).setIdempotencyKey(key).build()).forEachRemaining(frames::add);
+        assertThat(frames.getFirst().hasResult()).as(id).isTrue();
+        assertThat(frames.getLast().hasReceipt()).as(id).isTrue();
+        return frames;
     }
 
     private WriteHeader.Builder header(String id, WriteOperation operation, Message patch) {

@@ -86,7 +86,8 @@ final class MicrosoftKinds {
                 .setVersion(version)
                 .setSettingsType(ConnectorSettings.getDescriptor().getFullName())
                 .setSecretsType(ConnectorSecrets.getDescriptor().getFullName())
-                .setTypes(types());
+                .setTypes(types())
+                .addAllCustomActions(MicrosoftActions.declared());
         for (FieldDescriptor variant : MicrosoftEntity.getDescriptor().getOneofs().get(0).getFields()) {
             descriptor.addKinds(kind(variant));
         }
@@ -167,6 +168,7 @@ final class MicrosoftKinds {
         Map<String, FileDescriptor> files = new LinkedHashMap<>();
         collect(MicrosoftEntity.getDescriptor().getFile(), files);
         collect(ConnectorSettings.getDescriptor().getFile(), files);
+        MicrosoftActions.types().forEach(type -> collect(type.getFile(), files));
         FileDescriptorSet.Builder set = FileDescriptorSet.newBuilder();
         files.values().forEach(file -> set.addFile(file.toProto()));
         return set.build();

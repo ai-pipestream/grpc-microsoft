@@ -16,6 +16,8 @@ import ai.pipestream.integration.v1.FetchCompleted;
 import ai.pipestream.integration.v1.FetchFrame;
 import ai.pipestream.integration.v1.FetchRequest;
 import ai.pipestream.integration.v1.FetchResponse;
+import ai.pipestream.integration.v1.InvokeActionRequest;
+import ai.pipestream.integration.v1.InvokeActionResponse;
 import ai.pipestream.integration.v1.ProbeRequest;
 import ai.pipestream.integration.v1.ProbeResponse;
 import ai.pipestream.integration.v1.WatchChangesRequest;
@@ -35,17 +37,21 @@ import ai.pipestream.microsoft.v1.SyncCursor;
 import ai.pipestream.server.FlowControlInterceptor;
 import ai.pipestream.server.WatchStream;
 import ai.pipestream.server.WriteDedupe;
+import ai.pipestream.server.WriteRefused;
 import ai.pipestream.server.WriteStream;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
 import io.grpc.BindableService;
+import io.grpc.MethodDescriptor;
 import io.grpc.ServerInterceptors;
-import io.grpc.Status;
 import io.grpc.ServerServiceDefinition;
+import io.grpc.Status;
+import io.grpc.protobuf.StatusProto;
 import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.http.HttpClient;
@@ -55,10 +61,10 @@ import java.security.NoSuchAlgorithmException;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -95,10 +101,13 @@ public final class MicrosoftConnectorGrpcService
     private final WriteDedupe<WriteReceipt> dedupe = new WriteDedupe<>(WriteDedupe.DEFAULT_CAPACITY,
             receipt -> receipt.toBuilder().setReplayed(true).build());
     private final UploadSpool spool = new UploadSpool();
+    private final WriteDedupe<List<InvokeActionResponse>> actionDedupe = new WriteDedupe<>(
+            WriteDedupe.DEFAULT_CAPACITY, MicrosoftConnectorGrpcService::replayed);
     private volatile long uploadMaxSpoolBytes = MicrosoftGrpcService.DEFAULT_UPLOAD_MAX_SPOOL_BYTES;
 
     /** One tenant as a connection signs in to it, kept while its settings and credentials stay the same. */
-    private record Tenant(byte[] fingerprint, ConnectorSettings settings, MicrosoftSessions.Session session) {
+    private record Tenant(byte[] fingerprint, ConnectorSettings settings, MicrosoftSessions.Session session,
+            ServerServiceDefinition vendor) {
     }
 
     /**
@@ -309,6 +318,83 @@ public final class MicrosoftConnectorGrpcService
         }, MicrosoftWrite::status, dedupe, WRITE_CONCURRENCY);
     }
 
+    @Override
+    public void invokeAction(InvokeActionRequest request, StreamObserver<InvokeActionResponse> observer) {
+        try {
+            MethodDescriptor<?, ?> method = MicrosoftActions.method(request.getCustomActionId());
+            if (method == null) {
+                throw ConnectorErrors.status(Status.Code.UNIMPLEMENTED, ConnectorErrors.ACTION_UNSUPPORTED,
+                        request.getCustomActionId().isEmpty() ? "custom_action_id is required"
+                                : "the connector declares no custom action " + request.getCustomActionId(),
+                        Map.of());
+            }
+            if (request.hasTarget()) {
+                throw invalid("target must be unset: the action's request names what it reads or writes");
+            }
+            Tenant tenant = tenant(request.getConnection());
+            Message asked = MicrosoftActions.request(method, request.getRequest());
+            if (!MicrosoftActions.mutating(method)) {
+                MicrosoftActions.invoke(tenant.vendor(), method, asked, observer);
+                return;
+            }
+            String connectionId = request.getConnection().getConnectionId();
+            String key = request.getIdempotencyKey();
+            List<InvokeActionResponse> frames = key.isEmpty() ? change(tenant, connectionId, method, asked, key)
+                    : actionDedupe.run(connectionId, key, request.getCustomActionId() + " "
+                            + HexFormat.of().formatHex(sha256().digest(asked.toByteArray())),
+                            () -> change(tenant, connectionId, method, asked, key));
+            frames.forEach(observer::onNext);
+            observer.onCompleted();
+        } catch (Throwable t) {
+            if (t instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            observer.onError(t instanceof WriteRefused refused
+                    ? StatusProto.toStatusRuntimeException(refused.status())
+                    : ConnectorErrors.of(t));
+        }
+    }
+
+    /**
+     * Runs an action that changes Microsoft 365, once the connection covers
+     * the sites and drives its request names: its result, then the receipt
+     * of each entity it wrote.
+     */
+    private List<InvokeActionResponse> change(Tenant tenant, String connectionId, MethodDescriptor<?, ?> method,
+            Message asked, String key) throws IOException, InterruptedException {
+        MicrosoftFetch fetch = new MicrosoftFetch(tenant.session(), tenant.settings(), clock);
+        for (MicrosoftActions.Covered covered : MicrosoftActions.covered(method, asked)) {
+            if (covered.driveId().isEmpty()) {
+                fetch.allowSite(covered.siteId());
+            } else {
+                fetch.requireDrive(covered.driveId());
+            }
+        }
+        MicrosoftActions.Outcome outcome = MicrosoftActions.change(tenant.vendor(), method, asked);
+        MicrosoftWrite write = new MicrosoftWrite(connectionId, tenant.session(), fetch, plans,
+                new ContentUpload(tenant.session().files(), spool, uploadMaxSpoolBytes), clock);
+        List<InvokeActionResponse> frames = new ArrayList<>();
+        frames.add(outcome.result());
+        String rpc = method.getBareMethodName();
+        for (MicrosoftActions.Written written : outcome.written()) {
+            frames.add(InvokeActionResponse.newBuilder().setReceipt(write.receiptOf(
+                    MicrosoftEntities.ref(connectionId, written.kind(), written.nativeId()), written.deleted(), key,
+                    rpc + (written.deleted() ? " deleted " : " wrote ") + written.kind() + " "
+                            + written.nativeId())).build());
+        }
+        return List.copyOf(frames);
+    }
+
+    /** Action frames as a replay answers them: each receipt marked as replayed. */
+    private static List<InvokeActionResponse> replayed(List<InvokeActionResponse> frames) {
+        List<InvokeActionResponse> replayed = new ArrayList<>();
+        for (InvokeActionResponse frame : frames) {
+            replayed.add(frame.hasReceipt() ? frame.toBuilder()
+                    .setReceipt(frame.getReceipt().toBuilder().setReplayed(true)).build() : frame);
+        }
+        return replayed;
+    }
+
     /**
      * Streams the bytes of a drive item as content chunks.
      *
@@ -494,7 +580,15 @@ public final class MicrosoftConnectorGrpcService
         String key = connection.getConnectionId();
         return tenants.compute(key, (id, cached) -> cached != null
                 && MessageDigest.isEqual(cached.fingerprint(), fingerprint)
-                ? cached : new Tenant(fingerprint, settings, session(id, settings, secrets)));
+                ? cached : tenant(fingerprint, settings, session(id, settings, secrets)));
+    }
+
+    /** A tenant with the {@code MicrosoftService} its custom actions run on, signed in as the connection. */
+    private Tenant tenant(byte[] fingerprint, ConnectorSettings settings, MicrosoftSessions.Session session) {
+        MicrosoftGrpcService vendor = new MicrosoftGrpcService(session.config(), session.files(), 0L, null, null,
+                MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES, MicrosoftGrpcService.DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES,
+                http);
+        return new Tenant(fingerprint, settings, session, vendor.bindService());
     }
 
     private MicrosoftSessions.Session session(String connectionId, ConnectorSettings settings,

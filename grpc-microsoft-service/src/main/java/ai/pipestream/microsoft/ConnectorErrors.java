@@ -28,6 +28,8 @@ final class ConnectorErrors {
     static final String CONTENT_TOO_LARGE = "CONTENT_TOO_LARGE";
     /** Reason of a revision that cannot be read any more. */
     static final String CONTENT_UNAVAILABLE = "CONTENT_UNAVAILABLE";
+    /** Reason of a custom action the connector does not declare. */
+    static final String ACTION_UNSUPPORTED = "ACTION_UNSUPPORTED";
     /** Reason of a write whose expected revision is not the current one. */
     static final String WRITE_CONFLICT = "WRITE_CONFLICT";
     /** Reason of a write the connector does not make for the kind. */

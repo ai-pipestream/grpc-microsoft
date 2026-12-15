@@ -9,6 +9,8 @@ import ai.pipestream.integration.v1.ExtractEvent;
 import ai.pipestream.integration.v1.ExtractRequest;
 import ai.pipestream.integration.v1.FetchFrame;
 import ai.pipestream.integration.v1.FetchRequest;
+import ai.pipestream.integration.v1.InvokeActionRequest;
+import ai.pipestream.integration.v1.InvokeActionResponse;
 import ai.pipestream.integration.v1.PassCompleted;
 import ai.pipestream.integration.v1.ProbeRequest;
 import ai.pipestream.integration.v1.ProbeResponse;
@@ -18,14 +20,20 @@ import ai.pipestream.integration.v1.WatchChangesResponse;
 import ai.pipestream.integration.v1.WatchOpen;
 import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
+import ai.pipestream.microsoft.v1.Drive;
 import ai.pipestream.microsoft.v1.ExtractOptions;
+import ai.pipestream.microsoft.v1.GetItemRequest;
+import ai.pipestream.microsoft.v1.GetItemResponse;
 import ai.pipestream.microsoft.v1.GetSiteRequest;
+import ai.pipestream.microsoft.v1.GetSiteResponse;
 import ai.pipestream.microsoft.v1.ListDrivesRequest;
+import ai.pipestream.microsoft.v1.ListDrivesResponse;
 import ai.pipestream.microsoft.v1.ListSitesRequest;
 import ai.pipestream.microsoft.v1.ListSitesResponse;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
 import ai.pipestream.microsoft.v1.Site;
 import com.google.protobuf.Any;
+import com.google.protobuf.Message;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
@@ -215,6 +223,8 @@ class MicrosoftLiveSmokeIT {
                 System.out.println("[MicrosoftLiveSmokeIT] ConnectorService Fetch -> drive scoped to its site, "
                         + fileFrames.getLast().getCompleted().getContentBytes() + " bytes of one file");
 
+                readActions(stub, connection, siteId, drive, file);
+
                 PassCompleted watched = firstWatchPass(channel, connection, firstPass.getCursorsList());
                 assertThat(watched.getPass()).isEqualTo(1);
                 assertThat(watched.getFull()).isFalse();
@@ -225,6 +235,33 @@ class MicrosoftLiveSmokeIT {
                 server.shutdownNow();
             }
         }
+    }
+
+    /** Reads the site, its drives and one file again through custom actions. */
+    private static void readActions(ConnectorServiceGrpc.ConnectorServiceBlockingStub stub,
+            ConnectionContext connection, String siteId, Entity drive, Entity file) throws Exception {
+        GetSiteResponse site = action(stub, connection, "get_site",
+                GetSiteRequest.newBuilder().setSiteId(siteId).build()).unpack(GetSiteResponse.class);
+        assertThat(site.getSite().getId()).isEqualTo(siteId);
+        ListDrivesResponse drives = action(stub, connection, "list_drives",
+                ListDrivesRequest.newBuilder().setSiteId(siteId).build()).unpack(ListDrivesResponse.class);
+        assertThat(drives.getDrivesList()).extracting(Drive::getId).contains(drive.getRef().getNativeId());
+        List<String> ids = MicrosoftFetch.parts(file.getRef().getNativeId(), 2, "drive_item");
+        GetItemResponse item = action(stub, connection, "get_item", GetItemRequest.newBuilder()
+                .setDriveId(ids.get(0)).setItemId(ids.get(1)).build()).unpack(GetItemResponse.class);
+        assertThat(item.getItem().getId()).isEqualTo(ids.get(1));
+        System.out.println("[MicrosoftLiveSmokeIT] ConnectorService InvokeAction -> get_site, list_drives ("
+                + drives.getDrivesCount() + " drive(s)), get_item of one file");
+    }
+
+    /** Runs one custom action that answers one result. */
+    private static Any action(ConnectorServiceGrpc.ConnectorServiceBlockingStub stub, ConnectionContext connection,
+            String id, Message request) {
+        List<InvokeActionResponse> frames = new ArrayList<>();
+        stub.invokeAction(InvokeActionRequest.newBuilder().setConnection(connection).setCustomActionId(id)
+                .setRequest(Any.pack(request)).build()).forEachRemaining(frames::add);
+        assertThat(frames).as(id).hasSize(1);
+        return frames.getFirst().getResult();
     }
 
     /** Opens a watch from cursors, waits for its first pass and ends the call. */
