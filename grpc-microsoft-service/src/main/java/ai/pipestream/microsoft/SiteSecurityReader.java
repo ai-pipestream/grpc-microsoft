@@ -1,5 +1,6 @@
 package ai.pipestream.microsoft;
 
+import ai.pipestream.integration.v1.AclCompleteness;
 import ai.pipestream.microsoft.v1.ListItemRef;
 import ai.pipestream.microsoft.v1.ListRef;
 import ai.pipestream.microsoft.v1.SiteAcl;
@@ -7,8 +8,8 @@ import ai.pipestream.microsoft.v1.SiteAdmins;
 import ai.pipestream.microsoft.v1.SiteGroup;
 import ai.pipestream.microsoft.v1.SiteGroupMembers;
 import ai.pipestream.microsoft.v1.SiteSecurable;
-import ai.pipestream.sync.v1.AclCompleteness;
 import com.fasterxml.jackson.databind.JsonNode;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;

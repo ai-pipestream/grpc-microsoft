@@ -1,5 +1,6 @@
 package ai.pipestream.microsoft;
 
+import ai.pipestream.integration.v1.AclCompleteness;
 import ai.pipestream.microsoft.v1.ColumnOutcome;
 import ai.pipestream.microsoft.v1.ColumnScope;
 import ai.pipestream.microsoft.v1.ClearValue;
@@ -1928,14 +1929,14 @@ final class WriteScenarios {
             if (entity.hasSiteGroup()) {
                 groups++;
                 check(entity.getSiteGroup().getCompleteness()
-                        == ai.pipestream.sync.v1.AclCompleteness.ACL_COMPLETENESS_COMPLETE,
+                        == AclCompleteness.ACL_COMPLETENESS_COMPLETE,
                         "a group's members are not complete");
                 entity.getSiteGroup().getMembersList().forEach(WriteScenarios::checkPrincipal);
             }
             if (entity.hasSiteAdmins()) {
                 admins += entity.getSiteAdmins().getAdminsCount();
                 check(entity.getSiteAdmins().getCompleteness()
-                        == ai.pipestream.sync.v1.AclCompleteness.ACL_COMPLETENESS_COMPLETE,
+                        == AclCompleteness.ACL_COMPLETENESS_COMPLETE,
                         "the site's administrators are not complete");
                 for (ai.pipestream.microsoft.v1.SitePrincipal admin : entity.getSiteAdmins().getAdminsList()) {
                     checkPrincipal(admin);
@@ -1945,7 +1946,7 @@ final class WriteScenarios {
             if (entity.hasSiteAcl()) {
                 acls++;
                 check(entity.getSiteAcl().getCompleteness()
-                        == ai.pipestream.sync.v1.AclCompleteness.ACL_COMPLETENESS_COMPLETE,
+                        == AclCompleteness.ACL_COMPLETENESS_COMPLETE,
                         "role assignments are not complete");
                 check(entity.getSiteAcl().getAssignmentsCount() > 0, "role assignments are empty");
                 for (SiteRoleAssignment assignment : entity.getSiteAcl().getAssignmentsList()) {

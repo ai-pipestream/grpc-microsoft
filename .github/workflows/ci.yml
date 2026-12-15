@@ -159,12 +159,15 @@ jobs:
           version: v2
           modules:
             - path: grpc-microsoft/grpc-microsoft-api/src/main/proto
-            - path: grpc-integration/grpc-sync-api/src/main/proto
+            - path: grpc-integration/grpc-integration-api/src/main/proto
+          deps:
+            - buf.build/googleapis/googleapis
           lint:
             use:
               - STANDARD
               - COMMENTS
           YAML
+          cp grpc-integration/buf.lock buf.lock
       # A checksummed release download behaves the same on GitHub and
       # Forgejo; a release lookup through the GitHub API needs a GitHub
       # token, which a Forgejo run does not have.

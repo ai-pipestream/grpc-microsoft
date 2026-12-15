@@ -13,6 +13,7 @@ mcp = "2.2.1"
 
 [libraries]
 integration-sync-api = { module = "ai.pipestream.integration:grpc-sync-api", version.ref = "integration" }
+integration-api = { module = "ai.pipestream.integration:grpc-integration-api", version.ref = "integration" }
 integration-sync-service = { module = "ai.pipestream.integration:grpc-sync-service", version.ref = "integration" }
 integration-okf = { module = "ai.pipestream.integration:grpc-okf", version.ref = "integration" }
 integration-output-spi = { module = "ai.pipestream.integration:grpc-output-spi", version.ref = "integration" }
