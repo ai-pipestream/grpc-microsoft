@@ -5,10 +5,15 @@ import ai.pipestream.integration.v1.ConnectorServiceGrpc;
 import ai.pipestream.integration.v1.DiscoverRequest;
 import ai.pipestream.integration.v1.Entity;
 import ai.pipestream.integration.v1.EntityRef;
+import ai.pipestream.integration.v1.ExtractEvent;
+import ai.pipestream.integration.v1.ExtractRequest;
+import ai.pipestream.integration.v1.PassCompleted;
 import ai.pipestream.integration.v1.ProbeRequest;
 import ai.pipestream.integration.v1.ProbeResponse;
+import ai.pipestream.integration.v1.ScopeCursor;
 import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
+import ai.pipestream.microsoft.v1.ExtractOptions;
 import ai.pipestream.microsoft.v1.GetSiteRequest;
 import ai.pipestream.microsoft.v1.ListDrivesRequest;
 import ai.pipestream.microsoft.v1.ListSitesRequest;
@@ -106,7 +111,7 @@ class MicrosoftLiveSmokeIT {
     }
 
     @Test
-    void connectorServiceProbesAndDiscoversTheSiteAndItsDrives() throws Exception {
+    void connectorServiceProbesDiscoversAndExtractsTheSite() throws Exception {
         assumeTrue(notBlank(System.getenv(MicrosoftConnectorConfig.ENV_TENANT_ID)));
         assumeTrue(notBlank(System.getenv(MicrosoftConnectorConfig.ENV_CLIENT_ID)));
         assumeTrue(notBlank(System.getenv(MicrosoftConnectorConfig.ENV_CLIENT_SECRET)),
@@ -156,6 +161,29 @@ class MicrosoftLiveSmokeIT {
                         .isEqualTo(sites.get(0).getRef()));
                 System.out.println("[MicrosoftLiveSmokeIT] ConnectorService Probe, Discover -> 1 site, "
                         + children.size() + " drive(s) and list(s)");
+
+                ExtractRequest full = ExtractRequest.newBuilder().setConnection(connection)
+                        .setOptions(Any.pack(ExtractOptions.newBuilder().setIncludeLists(true).build())).build();
+                List<ExtractEvent> first = new ArrayList<>();
+                stub.extract(full).forEachRemaining(response -> first.add(response.getEvent()));
+                PassCompleted firstPass = first.getLast().getPassCompleted();
+                assertThat(firstPass.getFull()).isTrue();
+                assertThat(firstPass.getCursorsList()).isNotEmpty();
+                assertThat(first).filteredOn(ExtractEvent::hasScopeCompleted)
+                        .filteredOn(event -> event.getScopeCompleted().getScope().getKind().equals("drive"))
+                        .allSatisfy(event -> assertThat(event.getScopeCompleted().getEnumeratedKindsList())
+                                .containsExactly("drive_item"));
+                List<ExtractEvent> second = new ArrayList<>();
+                stub.extract(full.toBuilder().addAllSince(firstPass.getCursorsList()).build())
+                        .forEachRemaining(response -> second.add(response.getEvent()));
+                PassCompleted secondPass = second.getLast().getPassCompleted();
+                assertThat(secondPass.getFull()).isFalse();
+                assertThat(secondPass.getCursorsList()).extracting(ScopeCursor::getScope)
+                        .containsExactlyInAnyOrderElementsOf(firstPass.getCursorsList().stream()
+                                .map(ScopeCursor::getScope).toList());
+                System.out.println("[MicrosoftLiveSmokeIT] ConnectorService Extract -> full pass "
+                        + firstPass.getEntityCountsMap() + ", pass from its cursors "
+                        + secondPass.getEntityCountsMap());
             } finally {
                 channel.shutdownNow();
                 server.shutdownNow();

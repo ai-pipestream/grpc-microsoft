@@ -3,6 +3,7 @@ package ai.pipestream.microsoft;
 import ai.pipestream.microsoft.v1.ChangeOperation;
 import ai.pipestream.microsoft.v1.ChangeSource;
 import ai.pipestream.microsoft.v1.DeltaPreferences;
+import ai.pipestream.microsoft.v1.DeltaResync;
 import ai.pipestream.microsoft.v1.Drive;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.ListItem;
@@ -31,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -255,6 +257,11 @@ public final class MicrosoftCrawler {
     private final Map<String, SharePointRest.Web> sites = new HashMap<>();
     /** Site id to what its change log says of this pass. */
     private final Map<String, Rescoped> rescoped = new HashMap<>();
+    /** Whether a delta link Graph no longer accepts fails the pass instead of starting its scope again. */
+    private boolean failOnExpiredLink;
+    /** Drives and lists of the current pass whose delta link Graph no longer accepted. */
+    private final Set<SweepScope> resynced = new HashSet<>();
+
     /** Drive and list sweeps of the current pass; the pass runs them one after another. */
     private int sweeps;
     /** Drives and lists the current pass enumerated in full, in sweep order. */
@@ -323,6 +330,48 @@ public final class MicrosoftCrawler {
     }
 
     /**
+     * Makes a delta link Graph no longer accepts ({@code 410 Gone}) fail the
+     * pass with {@link ExpiredDeltaLinkException} before anything of its
+     * drive or list is emitted, instead of sweeping that scope in full again.
+     *
+     * @return this crawler
+     */
+    MicrosoftCrawler failOnExpiredLink() {
+        this.failOnExpiredLink = true;
+        return this;
+    }
+
+    /**
+     * Whether Graph no longer accepted the delta link of a drive or list in
+     * the current pass, so the scope was swept in full again.
+     *
+     * @param scope the drive or list
+     * @return true when its link was rejected
+     */
+    boolean resynced(SweepScope scope) {
+        return resynced.contains(scope);
+    }
+
+    /** A delta link of the pass's cursor that Graph no longer accepts. */
+    static final class ExpiredDeltaLinkException extends IOException {
+
+        private static final long serialVersionUID = 1L;
+
+        /** The drive or list whose link expired. */
+        private final transient SweepScope scope;
+
+        ExpiredDeltaLinkException(SweepScope scope) {
+            super("Graph no longer accepts the delta link of " + scope.kind() + " scope " + scope.id());
+            this.scope = scope;
+        }
+
+        /** @return the drive or list whose link expired */
+        SweepScope scope() {
+            return scope;
+        }
+    }
+
+    /**
      * Runs the pass. The request budget the connection's clients used while
      * it ran is logged when it ends.
      *
@@ -356,6 +405,7 @@ public final class MicrosoftCrawler {
         sweeps = 0;
         crawled.clear();
         rescoped.clear();
+        resynced.clear();
 
         List<Site> sites = new ArrayList<>();
         for (String siteId : scopeSites()) {
@@ -480,7 +530,8 @@ public final class MicrosoftCrawler {
             String base = "/sites/" + GraphPaths.site(site.getId()) + "/drives";
             pager.forEach(List.of(base + "?$select=" + GraphPaths.DRIVE_SELECT, base), Map.of(), node -> {
                 Drive drive = mapper.toDrive(node, site.getId());
-                if (options.includeSystem() || !drive.getIsSystem()) {
+                boolean allowed = !config.hasDriveAllowlist() || config.driveIds().contains(drive.getId());
+                if (allowed && (options.includeSystem() || !drive.getIsSystem())) {
                     drives.putIfAbsent(drive.getId(), drive);
                 }
                 return true;
@@ -528,7 +579,11 @@ public final class MicrosoftCrawler {
                 List.of(base + "?$select=" + GraphPaths.driveItemSelect(options.publication()), base),
                 link, DeltaHeaders.prefer(options.preferences()), new GraphPager.DeltaVisitor() {
                     @Override
-                    public void resync(ai.pipestream.microsoft.v1.DeltaResync resync) {
+                    public void resync(DeltaResync resync) throws ExpiredDeltaLinkException {
+                        if (failOnExpiredLink) {
+                            throw new ExpiredDeltaLinkException(SweepScope.drive(drive.getId()));
+                        }
+                        resynced.add(SweepScope.drive(drive.getId()));
                         source[0] = ChangeSource.CHANGE_SOURCE_CRAWL;
                         readUnder[0] = runId;
                     }
@@ -684,7 +739,11 @@ public final class MicrosoftCrawler {
         GraphPager.DeltaOutcome outcome = pager.delta(reader.deltaCandidates(), link, Map.of(),
                 new GraphPager.DeltaVisitor() {
                     @Override
-                    public void resync(ai.pipestream.microsoft.v1.DeltaResync resync) {
+                    public void resync(DeltaResync resync) throws ExpiredDeltaLinkException {
+                        if (failOnExpiredLink) {
+                            throw new ExpiredDeltaLinkException(SweepScope.list(siteId, list.getId()));
+                        }
+                        resynced.add(SweepScope.list(siteId, list.getId()));
                         source[0] = ChangeSource.CHANGE_SOURCE_CRAWL;
                         readUnder[0] = runId;
                     }

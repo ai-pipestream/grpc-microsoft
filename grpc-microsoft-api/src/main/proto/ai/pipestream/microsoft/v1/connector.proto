@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package ai.pipestream.microsoft.v1;
 
+import "ai/pipestream/microsoft/v1/microsoft_service.proto";
+
 option java_multiple_files = true;
 option java_package = "ai.pipestream.microsoft.v1";
 option java_outer_classname = "ConnectorProto";
@@ -55,4 +57,24 @@ message DiscoverOptions {
   bool include_personal_sites = 2;
   // Under a site, include the hidden system lists and drives.
   bool include_system = 3;
+}
+
+// Options of ACTION_EXTRACT, for every kind a pass emits. A pass covers the
+// sites ExtractRequest.scope names, or the connection's sites; each site's
+// drives (the connection's drive_ids when it names any) and, with
+// include_lists, its lists.
+message ExtractOptions {
+  // Only drive items under this folder path are emitted; empty = the whole
+  // drive. A drive swept under a folder is never listed in full.
+  string folder_path = 1;
+  // Sweep the non-library lists of each site and emit their items.
+  bool include_lists = 2;
+  // Per-item expansions read for drive items; unset = list columns only.
+  DriveItemInclude item_include = 3;
+  // Per-item expansions read for list items.
+  ListItemInclude list_item_include = 4;
+  // Delta preferences of every drive sweep.
+  DeltaPreferences delta_preferences = 5;
+  // Also sweep system drives and hidden or system lists.
+  bool include_system = 6;
 }

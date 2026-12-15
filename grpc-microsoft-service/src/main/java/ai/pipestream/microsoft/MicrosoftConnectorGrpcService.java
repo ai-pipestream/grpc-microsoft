@@ -9,6 +9,8 @@ import ai.pipestream.integration.v1.DiscoverRequest;
 import ai.pipestream.integration.v1.DiscoverResponse;
 import ai.pipestream.integration.v1.Entity;
 import ai.pipestream.integration.v1.EntityRef;
+import ai.pipestream.integration.v1.ExtractRequest;
+import ai.pipestream.integration.v1.ExtractResponse;
 import ai.pipestream.integration.v1.ProbeRequest;
 import ai.pipestream.integration.v1.ProbeResponse;
 import ai.pipestream.microsoft.v1.AuthMode;
@@ -16,8 +18,10 @@ import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.DiscoverOptions;
 import ai.pipestream.microsoft.v1.Drive;
+import ai.pipestream.microsoft.v1.ExtractOptions;
 import ai.pipestream.microsoft.v1.SharePointList;
 import ai.pipestream.microsoft.v1.Site;
+import ai.pipestream.microsoft.v1.SyncCursor;
 import ai.pipestream.server.FlowControlInterceptor;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.protobuf.InvalidProtocolBufferException;
@@ -25,6 +29,7 @@ import com.google.protobuf.Message;
 import io.grpc.BindableService;
 import io.grpc.ServerInterceptors;
 import io.grpc.ServerServiceDefinition;
+import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
 import java.io.IOException;
 import java.net.http.HttpClient;
@@ -34,11 +39,13 @@ import java.security.NoSuchAlgorithmException;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 
 import static ai.pipestream.microsoft.ConnectorErrors.invalid;
@@ -61,6 +68,7 @@ public final class MicrosoftConnectorGrpcService
     private final InstantSource clock;
     private final MicrosoftMapper mapper = new MicrosoftMapper();
     private final Map<String, Tenant> tenants = new ConcurrentHashMap<>();
+    private final SharePointRest sharePoint = new SharePointRest(SharePointRest::certificateTokens);
 
     /** One tenant as a connection signs in to it, kept while its settings and credentials stay the same. */
     private record Tenant(byte[] fingerprint, ConnectorSettings settings, MicrosoftSessions.Session session) {
@@ -174,6 +182,42 @@ public final class MicrosoftConnectorGrpcService
         } catch (Throwable t) {
             observer.onError(ConnectorErrors.of(t));
         }
+    }
+
+    @Override
+    public void extract(ExtractRequest request, StreamObserver<ExtractResponse> observer) {
+        try {
+            ExtractOptions options = request.hasOptions()
+                    ? unpack(request.getOptions(), ExtractOptions.class, "options")
+                    : ExtractOptions.getDefaultInstance();
+            Tenant tenant = tenant(request.getConnection());
+            MicrosoftSessions.Session session = tenant.session();
+            MicrosoftExtract extract = new MicrosoftExtract(session, siteId -> sharePoint.web(session, siteId),
+                    clock);
+            SyncCursor since = extract.check(request, tenant.settings().getSiteIdsList(),
+                    session.config().authConfig().certificate() != null);
+            BooleanSupplier cancelled = observer instanceof ServerCallStreamObserver<ExtractResponse> call
+                    ? call::isCancelled : () -> false;
+            extract.run(request, options, since, extractedSites(tenant, request), event -> observer.onNext(
+                    ExtractResponse.newBuilder().setEvent(event).build()), cancelled);
+            observer.onCompleted();
+        } catch (Throwable t) {
+            observer.onError(ConnectorErrors.of(t));
+        }
+    }
+
+    /** The sites a pass covers: those its scope names, or the connection's, or every site but personal ones. */
+    private List<String> extractedSites(Tenant tenant, ExtractRequest request)
+            throws IOException, InterruptedException {
+        if (request.getScopeCount() > 0) {
+            return request.getScopeList().stream().map(EntityRef::getNativeId).distinct().toList();
+        }
+        if (tenant.settings().getSiteIdsCount() > 0) {
+            return List.copyOf(new LinkedHashSet<>(tenant.settings().getSiteIdsList()));
+        }
+        List<String> ids = new ArrayList<>();
+        sites(tenant, DiscoverOptions.getDefaultInstance(), site -> ids.add(site.getId()));
+        return ids;
     }
 
     /** The kinds a Discover returns: sites at the top level, drives and lists under a site. */
