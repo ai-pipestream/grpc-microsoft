@@ -1974,7 +1974,13 @@ public final class MicrosoftGrpcService
         observer.onCompleted();
     }
 
+    /** Takes the failure of an rpc body on the thread that ends the call with it, when bound. */
+    static final ScopedValue<Consumer<Throwable>> FAILURE_TAP = ScopedValue.newInstance();
+
     private static void fail(StreamObserver<?> observer, Throwable t) {
+        if (FAILURE_TAP.isBound()) {
+            FAILURE_TAP.get().accept(t);
+        }
         observer.onError(GraphErrors.toException(t));
     }
 

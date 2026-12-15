@@ -8,6 +8,7 @@ import "ai/pipestream/microsoft/v1/drive.proto";
 import "ai/pipestream/microsoft/v1/events.proto";
 import "ai/pipestream/microsoft/v1/list.proto";
 import "ai/pipestream/microsoft/v1/permission.proto";
+import "ai/pipestream/microsoft/v1/rpc_role.proto";
 import "ai/pipestream/microsoft/v1/site.proto";
 import "ai/pipestream/microsoft/v1/site_change.proto";
 import "ai/pipestream/microsoft/v1/site_security.proto";
@@ -44,99 +45,139 @@ service MicrosoftService {
   // GET /me. The signed-in user (delegated). App-only tokens have no /me;
   // the server reports FAILED_PRECONDITION in that case — ProbeConnection
   // or ListAllSites is the app-only probe.
-  rpc GetMe(GetMeRequest) returns (GetMeResponse);
+  rpc GetMe(GetMeRequest) returns (GetMeResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // Probe a catalog (or inline) connection: GET /sites?search=* on a
   // delegated token, GET /sites/getAllSites on an application token, and
   // report which auth mode the token has and whether the call worked. Does
   // not start a crawl.
-  rpc ProbeConnection(ProbeConnectionRequest) returns (ProbeConnectionResponse);
+  rpc ProbeConnection(ProbeConnectionRequest) returns (ProbeConnectionResponse) {
+    option (rpc_role) = {kind: RPC_KIND_GENERIC, generic_action: "Probe"};
+  }
 
   // --- Sites -------------------------------------------------------------
 
   // GET /sites?search={query}. Keyword search over sites the credentials
   // can see; walks pages up to the requested limit.
-  rpc ListSites(ListSitesRequest) returns (ListSitesResponse);
+  rpc ListSites(ListSitesRequest) returns (ListSitesResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /sites/getAllSites. Every site collection in the tenant, personal
   // (OneDrive) sites included, as a stream. Application permission only.
-  rpc ListAllSites(ListAllSitesRequest) returns (stream ListAllSitesResponse);
+  rpc ListAllSites(ListAllSitesRequest) returns (stream ListAllSitesResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /sites/{site-id}. One site by composite id, or by
   // `{hostname}:/{server-relative-path}` (Graph accepts both in the id
   // segment).
-  rpc GetSite(GetSiteRequest) returns (GetSiteResponse);
+  rpc GetSite(GetSiteRequest) returns (GetSiteResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /sites/{site-id}/sites. Subsites of a site as a stream.
-  rpc ListSubsites(ListSubsitesRequest) returns (stream ListSubsitesResponse);
+  rpc ListSubsites(ListSubsitesRequest) returns (stream ListSubsitesResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /sites/delta. Created, updated and deleted sites since a delta
   // link, or a full enumeration when none is given. Application permission
   // only.
-  rpc DeltaSites(DeltaSitesRequest) returns (stream DeltaSitesResponse);
+  rpc DeltaSites(DeltaSitesRequest) returns (stream DeltaSitesResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // --- Drives and drive items --------------------------------------------
 
   // GET /sites/{site-id}/drives, /users/{user-id}/drives,
   // /groups/{group-id}/drives, or /me/drives when no scope is given.
-  rpc ListDrives(ListDrivesRequest) returns (ListDrivesResponse);
+  rpc ListDrives(ListDrivesRequest) returns (ListDrivesResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /drives/{drive-id}. One drive by id.
-  rpc GetDrive(GetDriveRequest) returns (GetDriveResponse);
+  rpc GetDrive(GetDriveRequest) returns (GetDriveResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /drives/{drive-id}/root:/{path}:/children or
   // /drives/{drive-id}/items/{folder-id}/children. Children of a folder as
   // a stream; REST pagination stays hidden. Not guaranteed complete while
   // writes happen; use DeltaDriveItems for a consistent full enumeration.
-  rpc ListChildren(ListChildrenRequest) returns (stream ListChildrenResponse);
+  rpc ListChildren(ListChildrenRequest) returns (stream ListChildrenResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /drives/{drive-id}/items/{item-id} or /drives/{drive-id}/root:/{path}.
   // One drive item (metadata always; expansions on request).
-  rpc GetItem(GetItemRequest) returns (GetItemResponse);
+  rpc GetItem(GetItemRequest) returns (GetItemResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /drives/{drive-id}/items/{item-id}/content, or
   // .../versions/{version-id}/content when a version is named. The item's
   // metadata first, then the binary as a stream of chunks.
-  rpc DownloadContent(DownloadContentRequest) returns (stream DownloadContentResponse);
+  rpc DownloadContent(DownloadContentRequest) returns (stream DownloadContentResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /drives/{drive-id}/root/delta (or /items/{item-id}/delta on OneDrive
   // personal). Changed items (deletes carry the `deleted` facet) since a
   // delta link, or a full enumeration when none is given, ending with the new
   // delta link. HTTP 410 Gone on a stale link becomes a leading DeltaResync
   // event followed by the fresh enumeration.
-  rpc DeltaDriveItems(DeltaDriveItemsRequest) returns (stream DeltaDriveItemsResponse);
+  rpc DeltaDriveItems(DeltaDriveItemsRequest) returns (stream DeltaDriveItemsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /drives/{drive-id}/items/{item-id}/versions. Previous versions of a
   // drive item as a stream.
-  rpc ListItemVersions(ListItemVersionsRequest) returns (stream ListItemVersionsResponse);
+  rpc ListItemVersions(ListItemVersionsRequest) returns (stream ListItemVersionsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // --- Lists, list items, columns, content types -------------------------
 
   // GET /sites/{site-id}/lists. Lists of a site (document libraries
   // included) as a stream.
-  rpc ListLists(ListListsRequest) returns (stream ListListsResponse);
+  rpc ListLists(ListListsRequest) returns (stream ListListsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /sites/{site-id}/lists/{list-id} or /drives/{drive-id}/list. One
   // list by id, or the list behind a document library.
-  rpc GetList(GetListRequest) returns (GetListResponse);
+  rpc GetList(GetListRequest) returns (GetListResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /sites/{site-id}/lists/{list-id}/items?$expand=fields. Items of a
   // list with their column values as a stream.
-  rpc ListListItems(ListListItemsRequest) returns (stream ListListItemsResponse);
+  rpc ListListItems(ListListItemsRequest) returns (stream ListListItemsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /sites/{site-id}/lists/{list-id}/items/{item-id}?$expand=fields.
   // One list item with its column values.
-  rpc GetListItem(GetListItemRequest) returns (GetListItemResponse);
+  rpc GetListItem(GetListItemRequest) returns (GetListItemResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /sites/{site-id}/lists/{list-id}/items/delta. Changed list items
   // (deletes carry the `deleted` facet) since a delta link, or a full
   // enumeration when none is given, ending with the new delta link.
-  rpc DeltaListItems(DeltaListItemsRequest) returns (stream DeltaListItemsResponse);
+  rpc DeltaListItems(DeltaListItemsRequest) returns (stream DeltaListItemsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /sites/{site-id}/columns, /sites/{site-id}/lists/{list-id}/columns,
   // or /sites/{site-id}/contentTypes/{content-type-id}/columns. Column
   // definitions of a site, list, or content type as a stream.
-  rpc ListColumns(ListColumnsRequest) returns (stream ListColumnsResponse);
+  rpc ListColumns(ListColumnsRequest) returns (stream ListColumnsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // --- Permissions --------------------------------------------------------
 
@@ -144,96 +185,138 @@ service MicrosoftService {
   // /sites/{site-id}/lists/{list-id}/items/{item-id}/permissions,
   // /sites/{site-id}/lists/{list-id}/permissions, or
   // /sites/{site-id}/permissions. The ACL of one resource as a stream.
-  rpc ListPermissions(ListPermissionsRequest) returns (stream ListPermissionsResponse);
+  rpc ListPermissions(ListPermissionsRequest) returns (stream ListPermissionsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /drives/{drive-id}/items/{item-id}/permissions/{permission-id} (or
   // the list item, list or site route). One permission.
-  rpc GetPermission(GetPermissionRequest) returns (GetPermissionResponse);
+  rpc GetPermission(GetPermissionRequest) returns (GetPermissionResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // POST /drives/{drive-id}/items/{item-id}/createLink or
   // /sites/{site-id}/lists/{list-id}/items/{item-id}/createLink. Creates a
   // sharing link, or answers the one of that type and scope the application
   // already made. The item gets its own permissions. PERMISSION_DENIED when
   // the site does not allow links of that scope.
-  rpc CreateSharingLink(CreateSharingLinkRequest) returns (CreateSharingLinkResponse);
+  rpc CreateSharingLink(CreateSharingLinkRequest) returns (CreateSharingLinkResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // POST /drives/{drive-id}/items/{item-id}/invite. Grants people or groups
   // access to a drive item. Sends mail only when `send_invitation` is set.
-  rpc InviteRecipients(InviteRecipientsRequest) returns (InviteRecipientsResponse);
+  rpc InviteRecipients(InviteRecipientsRequest) returns (InviteRecipientsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // PATCH /drives/{drive-id}/items/{item-id}/permissions/{permission-id}.
   // Changes the roles, the expiry or the password of a permission the item
   // has of its own.
-  rpc UpdatePermission(UpdatePermissionRequest) returns (UpdatePermissionResponse);
+  rpc UpdatePermission(UpdatePermissionRequest) returns (UpdatePermissionResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // DELETE /drives/{drive-id}/items/{item-id}/permissions/{permission-id}
   // (or the list item route). Removes a permission the item has of its own;
   // an inherited one is refused.
-  rpc DeletePermission(DeletePermissionRequest) returns (DeletePermissionResponse);
+  rpc DeletePermission(DeletePermissionRequest) returns (DeletePermissionResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // POST /shares/{share-id}/permission/grant, with the share id of the link's
   // permission. Lets people or groups use a sharing link.
-  rpc GrantLinkAccess(GrantLinkAccessRequest) returns (GrantLinkAccessResponse);
+  rpc GrantLinkAccess(GrantLinkAccessRequest) returns (GrantLinkAccessResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // POST /drives/{drive-id}/items/{item-id}/permissions/{permission-id}/revokeGrants.
   // Takes people or groups off a sharing link.
-  rpc RevokeLinkAccess(RevokeLinkAccessRequest) returns (RevokeLinkAccessResponse);
+  rpc RevokeLinkAccess(RevokeLinkAccessRequest) returns (RevokeLinkAccessResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // --- Directory ------------------------------------------------------------
 
   // GET /users. Every user of the tenant as a stream. Application permission
   // User.Read.All.
-  rpc ListUsers(ListUsersRequest) returns (stream ListUsersResponse);
+  rpc ListUsers(ListUsersRequest) returns (stream ListUsersResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /groups. Every group of the tenant as a stream. Application
   // permission GroupMember.Read.All.
-  rpc ListGroups(ListGroupsRequest) returns (stream ListGroupsResponse);
+  rpc ListGroups(ListGroupsRequest) returns (stream ListGroupsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /groups/{group-id}/transitiveMembers. The members of a group, the
   // members of its nested groups included, as a stream.
-  rpc ListGroupTransitiveMembers(ListGroupTransitiveMembersRequest) returns (stream ListGroupTransitiveMembersResponse);
+  rpc ListGroupTransitiveMembers(ListGroupTransitiveMembersRequest) returns (stream ListGroupTransitiveMembersResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /groups/{group-id}/owners. The owners of a group as a stream.
   // Application permission GroupMember.Read.All.
-  rpc ListGroupOwners(ListGroupOwnersRequest) returns (stream ListGroupOwnersResponse);
+  rpc ListGroupOwners(ListGroupOwnersRequest) returns (stream ListGroupOwnersResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /users/{user-id}/transitiveMemberOf. The groups a user belongs to,
   // directly or through nested groups, as a stream.
-  rpc ListUserTransitiveMemberOf(ListUserTransitiveMemberOfRequest) returns (stream ListUserTransitiveMemberOfResponse);
+  rpc ListUserTransitiveMemberOf(ListUserTransitiveMemberOfRequest) returns (stream ListUserTransitiveMemberOfResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /groups/delta. Groups that were created, changed or deleted, and
   // optionally the members added to or removed from them, since a delta
   // link. Application permission GroupMember.Read.All.
-  rpc DeltaGroups(DeltaGroupsRequest) returns (stream DeltaGroupsResponse);
+  rpc DeltaGroups(DeltaGroupsRequest) returns (stream DeltaGroupsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /users/delta. Users that were created, changed or deleted since a
   // delta link. Application permission User.Read.All.
-  rpc DeltaUsers(DeltaUsersRequest) returns (stream DeltaUsersResponse);
+  rpc DeltaUsers(DeltaUsersRequest) returns (stream DeltaUsersResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // GET /groups/{group-id}. One group. Application permission
   // GroupMember.Read.All.
-  rpc GetGroup(GetGroupRequest) returns (GetGroupResponse);
+  rpc GetGroup(GetGroupRequest) returns (GetGroupResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // POST /groups. Creates a group. Application permission
   // Group.ReadWrite.All. For a short time after, Entra can answer NOT_FOUND
   // to a read or a write of the new group; send it again.
-  rpc CreateGroup(CreateGroupRequest) returns (CreateGroupResponse);
+  rpc CreateGroup(CreateGroupRequest) returns (CreateGroupResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // PATCH /groups/{group-id}. Changes the name, description, mail alias or
   // visibility of a group. Application permission Group.ReadWrite.All.
-  rpc UpdateGroup(UpdateGroupRequest) returns (UpdateGroupResponse);
+  rpc UpdateGroup(UpdateGroupRequest) returns (UpdateGroupResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // DELETE /groups/{group-id}. Deletes a group. Application permission
   // Group.ReadWrite.All.
-  rpc DeleteGroup(DeleteGroupRequest) returns (DeleteGroupResponse);
+  rpc DeleteGroup(DeleteGroupRequest) returns (DeleteGroupResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // POST /groups/{group-id}/members/$ref. Adds a user, group or other
   // directory object to a group. Application permission Group.ReadWrite.All.
-  rpc AddGroupMember(AddGroupMemberRequest) returns (AddGroupMemberResponse);
+  rpc AddGroupMember(AddGroupMemberRequest) returns (AddGroupMemberResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // DELETE /groups/{group-id}/members/{member-id}/$ref. Takes a direct
   // member out of a group. Application permission Group.ReadWrite.All.
-  rpc RemoveGroupMember(RemoveGroupMemberRequest) returns (RemoveGroupMemberResponse);
+  rpc RemoveGroupMember(RemoveGroupMemberRequest) returns (RemoveGroupMemberResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // --- Term store ---
   //
@@ -241,84 +324,118 @@ service MicrosoftService {
   // answered NOT_FOUND for the store and an empty list of groups.
 
   // The term store of a site. GET /sites/{site-id}/termStore.
-  rpc GetTermStore(GetTermStoreRequest) returns (GetTermStoreResponse);
+  rpc GetTermStore(GetTermStoreRequest) returns (GetTermStoreResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // The term groups of a site's term store, as a stream.
   // GET /sites/{site-id}/termStore/groups.
-  rpc ListTermGroups(ListTermGroupsRequest) returns (stream ListTermGroupsResponse);
+  rpc ListTermGroups(ListTermGroupsRequest) returns (stream ListTermGroupsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // The term sets of one term group, as a stream.
   // GET /sites/{site-id}/termStore/groups/{group-id}/sets.
-  rpc ListTermSets(ListTermSetsRequest) returns (stream ListTermSetsResponse);
+  rpc ListTermSets(ListTermSetsRequest) returns (stream ListTermSetsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // The terms directly under a term set or under one of its terms, as a
   // stream. GET /sites/{site-id}/termStore/sets/{set-id}/children and
   // GET /sites/{site-id}/termStore/sets/{set-id}/terms/{term-id}/children.
-  rpc ListTerms(ListTermsRequest) returns (stream ListTermsResponse);
+  rpc ListTerms(ListTermsRequest) returns (stream ListTermsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // --- SharePoint site security ---
 
   // The SharePoint groups of a site, as a stream. Needs a certificate
   // credential. SharePoint REST: GET {web}/_api/web/sitegroups.
-  rpc ListSiteGroups(ListSiteGroupsRequest) returns (stream ListSiteGroupsResponse);
+  rpc ListSiteGroups(ListSiteGroupsRequest) returns (stream ListSiteGroupsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // The members of one SharePoint group, as a stream. Needs a certificate
   // credential. SharePoint REST: GET {web}/_api/web/sitegroups/getbyid({id})/users.
-  rpc ListSiteGroupMembers(ListSiteGroupMembersRequest) returns (stream ListSiteGroupMembersResponse);
+  rpc ListSiteGroupMembers(ListSiteGroupMembersRequest) returns (stream ListSiteGroupMembersResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // The role assignments on a site, list or list item, each with its
   // principal and permission levels, as a stream. Needs a certificate
   // credential. SharePoint REST: GET {securable}/roleassignments.
-  rpc ListSiteRoleAssignments(ListSiteRoleAssignmentsRequest) returns (stream ListSiteRoleAssignmentsResponse);
+  rpc ListSiteRoleAssignments(ListSiteRoleAssignmentsRequest) returns (stream ListSiteRoleAssignmentsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // Whether a site, list or list item has its own role assignments or
   // inherits its parent's. Needs a certificate credential.
   // SharePoint REST: GET {securable}?$select=HasUniqueRoleAssignments.
-  rpc GetSiteRoleInheritance(GetSiteRoleInheritanceRequest) returns (GetSiteRoleInheritanceResponse);
+  rpc GetSiteRoleInheritance(GetSiteRoleInheritanceRequest) returns (GetSiteRoleInheritanceResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // POST {web}/_api/.../breakroleinheritance or resetroleinheritance. Gives a
   // list or list item its own role assignments, or makes it inherit its
   // parent's again.
-  rpc SetSiteRoleInheritance(SetSiteRoleInheritanceRequest) returns (SetSiteRoleInheritanceResponse);
+  rpc SetSiteRoleInheritance(SetSiteRoleInheritanceRequest) returns (SetSiteRoleInheritanceResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // Creates a SharePoint group in a site. Needs a certificate credential.
   // SharePoint REST: POST {web}/_api/web/sitegroups.
-  rpc CreateSiteGroup(CreateSiteGroupRequest) returns (CreateSiteGroupResponse);
+  rpc CreateSiteGroup(CreateSiteGroupRequest) returns (CreateSiteGroupResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // Deletes a SharePoint group of a site, and with it every role assignment
   // the group holds. Needs a certificate credential.
   // SharePoint REST: POST {web}/_api/web/sitegroups/removebyid({id}).
-  rpc DeleteSiteGroup(DeleteSiteGroupRequest) returns (DeleteSiteGroupResponse);
+  rpc DeleteSiteGroup(DeleteSiteGroupRequest) returns (DeleteSiteGroupResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // Adds a user or a directory group to a SharePoint group. Needs a
   // certificate credential.
   // SharePoint REST: POST {web}/_api/web/sitegroups/getbyid({id})/users.
-  rpc AddSiteGroupMember(AddSiteGroupMemberRequest) returns (AddSiteGroupMemberResponse);
+  rpc AddSiteGroupMember(AddSiteGroupMemberRequest) returns (AddSiteGroupMemberResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // Removes a member from a SharePoint group. Needs a certificate credential.
   // SharePoint REST: POST {web}/_api/web/sitegroups/getbyid({id})/users/removebyid({member id}).
-  rpc RemoveSiteGroupMember(RemoveSiteGroupMemberRequest) returns (RemoveSiteGroupMemberResponse);
+  rpc RemoveSiteGroupMember(RemoveSiteGroupMemberRequest) returns (RemoveSiteGroupMemberResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // The permission levels of a site, as a stream. Needs a certificate
   // credential. SharePoint REST: GET {web}/_api/web/roledefinitions.
-  rpc ListSiteRoleDefinitions(ListSiteRoleDefinitionsRequest) returns (stream ListSiteRoleDefinitionsResponse);
+  rpc ListSiteRoleDefinitions(ListSiteRoleDefinitionsRequest) returns (stream ListSiteRoleDefinitionsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // Grants a principal a permission level on a site, list or list item that
   // has its own role assignments. Needs a certificate credential. SharePoint
   // REST: POST {securable}/roleassignments/addroleassignment(principalid,roledefid).
-  rpc AddSiteRoleAssignment(AddSiteRoleAssignmentRequest) returns (AddSiteRoleAssignmentResponse);
+  rpc AddSiteRoleAssignment(AddSiteRoleAssignmentRequest) returns (AddSiteRoleAssignmentResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // Takes a permission level from a principal on a site, list or list item
   // that has its own role assignments. Needs a certificate credential.
   // SharePoint REST: POST {securable}/roleassignments/removeroleassignment(principalid,roledefid).
-  rpc RemoveSiteRoleAssignment(RemoveSiteRoleAssignmentRequest) returns (RemoveSiteRoleAssignmentResponse);
+  rpc RemoveSiteRoleAssignment(RemoveSiteRoleAssignmentRequest) returns (RemoveSiteRoleAssignmentResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // What changed in a site, its site collection or one of its lists since a
   // change token, as a stream that ends with the token to resume from. Names
   // changes to role assignments, role inheritance, groups and group members.
   // A token SharePoint cannot parse is INVALID_ARGUMENT. Needs a certificate
   // credential. SharePoint REST: POST {scope}/getchanges.
-  rpc ListSiteChanges(ListSiteChangesRequest) returns (stream ListSiteChangesResponse);
+  rpc ListSiteChanges(ListSiteChangesRequest) returns (stream ListSiteChangesResponse) {
+    option (rpc_role) = {kind: RPC_KIND_READ};
+  }
 
   // --- Sync ----------------------------------------------------------------
 
@@ -328,7 +445,9 @@ service MicrosoftService {
   // snapshot per completed drive / list sweep, then the terminal resume
   // cursor. Deliberately bounded; a continuously tailing rpc is a possible
   // additive later.
-  rpc Sync(SyncRequest) returns (stream SyncResponse);
+  rpc Sync(SyncRequest) returns (stream SyncResponse) {
+    option (rpc_role) = {kind: RPC_KIND_GENERIC, generic_action: "Extract"};
+  }
 
   // --- Writes ------------------------------------------------------------
   //
@@ -341,50 +460,74 @@ service MicrosoftService {
   // file from a header, content chunks and an end frame; answers progress,
   // then the stored item. A call over the server's limit of uploads in
   // progress is RESOURCE_EXHAUSTED at its header.
-  rpc UploadItem(stream UploadItemRequest) returns (stream UploadItemResponse);
+  rpc UploadItem(stream UploadItemRequest) returns (stream UploadItemResponse) {
+    option (rpc_role) = {kind: RPC_KIND_GENERIC, generic_action: "Write"};
+  }
 
   // POST /drives/{drive-id}/items/{parent-id}/children. Creates a folder.
-  rpc CreateFolder(CreateFolderRequest) returns (CreateFolderResponse);
+  rpc CreateFolder(CreateFolderRequest) returns (CreateFolderResponse) {
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
+  }
 
   // PATCH /drives/{drive-id}/items/{item-id}. Renames, moves or describes a
   // drive item.
-  rpc UpdateDriveItem(UpdateDriveItemRequest) returns (UpdateDriveItemResponse);
+  rpc UpdateDriveItem(UpdateDriveItemRequest) returns (UpdateDriveItemResponse) {
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
+  }
 
   // DELETE /drives/{drive-id}/items/{item-id}, or POST .../permanentDelete.
   // Moves a drive item to the recycle bin, or deletes it for good.
-  rpc DeleteDriveItem(DeleteDriveItemRequest) returns (DeleteDriveItemResponse);
+  rpc DeleteDriveItem(DeleteDriveItemRequest) returns (DeleteDriveItemResponse) {
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
+  }
 
   // POST /drives/{drive-id}/items/{item-id}/versions/{version-id}/restoreVersion.
   // Makes an earlier version the current one.
-  rpc RestoreDriveItemVersion(RestoreDriveItemVersionRequest) returns (RestoreDriveItemVersionResponse);
+  rpc RestoreDriveItemVersion(RestoreDriveItemVersionRequest) returns (RestoreDriveItemVersionResponse) {
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
+  }
 
   // POST /drives/{drive-id}/items/{item-id}/copy. Copies a drive item;
   // answers progress, then the new item.
-  rpc CopyDriveItem(CopyDriveItemRequest) returns (stream CopyDriveItemResponse);
+  rpc CopyDriveItem(CopyDriveItemRequest) returns (stream CopyDriveItemResponse) {
+    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+  }
 
   // POST /sites/{site-id}/lists/{list-id}/items. Creates a list item.
-  rpc CreateListItem(CreateListItemRequest) returns (CreateListItemResponse);
+  rpc CreateListItem(CreateListItemRequest) returns (CreateListItemResponse) {
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
+  }
 
   // PATCH /sites/{site-id}/lists/{list-id}/items/{item-id}/fields or
   // /drives/{drive-id}/items/{item-id}/listItem/fields. Sets column values
   // on a list item.
-  rpc UpdateListItemFields(UpdateListItemFieldsRequest) returns (UpdateListItemFieldsResponse);
+  rpc UpdateListItemFields(UpdateListItemFieldsRequest) returns (UpdateListItemFieldsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
+  }
 
   // DELETE /sites/{site-id}/lists/{list-id}/items/{item-id}. Deletes a list
   // item.
-  rpc DeleteListItem(DeleteListItemRequest) returns (DeleteListItemResponse);
+  rpc DeleteListItem(DeleteListItemRequest) returns (DeleteListItemResponse) {
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
+  }
 
   // POST /sites/{site-id}/columns or /sites/{site-id}/lists/{list-id}/columns.
   // Creates the columns that are missing.
-  rpc EnsureColumns(EnsureColumnsRequest) returns (EnsureColumnsResponse);
+  rpc EnsureColumns(EnsureColumnsRequest) returns (EnsureColumnsResponse) {
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
+  }
 
   // POST /sites/{site-id}/lists. Creates a list or document library when it
   // is missing.
-  rpc EnsureList(EnsureListRequest) returns (EnsureListResponse);
+  rpc EnsureList(EnsureListRequest) returns (EnsureListResponse) {
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
+  }
 
   // POST /$batch. Runs a stream of writes in batches and answers each op
   // once, with its response or its error.
-  rpc Mutate(stream MutateRequest) returns (stream MutateResponse);
+  rpc Mutate(stream MutateRequest) returns (stream MutateResponse) {
+    option (rpc_role) = {kind: RPC_KIND_GENERIC, generic_action: "Write"};
+  }
 }
 
 // ============================================================================

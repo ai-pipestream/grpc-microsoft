@@ -474,6 +474,26 @@ final class MicrosoftWrite implements WriteTarget {
         }
     }
 
+    /**
+     * The receipt of an entity a custom action wrote: the entity as Fetch
+     * reads it after the action, or the ref alone for one it deleted.
+     *
+     * @param ref the entity
+     * @param deleted whether the action deleted it
+     * @param idempotencyKey the action's key
+     * @param log the receipt's text
+     * @return the receipt
+     * @throws InterruptedException when the calling thread is interrupted
+     */
+    WriteReceipt receiptOf(EntityRef ref, boolean deleted, String idempotencyKey, String log)
+            throws InterruptedException {
+        WriteReceipt.Builder receipt = WriteReceipt.newBuilder().setIdempotencyKey(idempotencyKey);
+        if (deleted) {
+            return receipt.setEntity(ref).setWrittenAt(now()).setReceipt(log).build();
+        }
+        return written(receipt, ref, log);
+    }
+
     /** The receipt of a change that was made: the entity as Fetch now reads it. */
     private WriteReceipt written(WriteReceipt.Builder receipt, EntityRef ref, String log)
             throws InterruptedException {

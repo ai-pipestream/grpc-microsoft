@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package ai.pipestream.microsoft.v1;
+
+import "google/protobuf/descriptor.proto";
+
+option java_multiple_files = true;
+option java_outer_classname = "RpcRoleProto";
+option java_package = "ai.pipestream.microsoft.v1";
+
+// ============================================================================
+// RPC ROLE - what each rpc of MicrosoftService is to the connector platform.
+// Every rpc carries one, and MicrosoftActions reads it from the service
+// descriptor to declare and run the connector's custom actions.
+// ============================================================================
+
+// The kind of an rpc of MicrosoftService.
+enum RpcKind {
+  // Not set; no rpc carries it.
+  RPC_KIND_UNSPECIFIED = 0;
+  // Reads Microsoft 365. A custom action.
+  RPC_KIND_READ = 1;
+  // Served by a generic action of the platform (`RpcRole.generic_action`).
+  // Never a custom action.
+  RPC_KIND_GENERIC = 2;
+  // Changes Microsoft 365 and names the entities it wrote in the
+  // connector's write table. A custom action that sends a receipt for each.
+  RPC_KIND_WRITE = 3;
+  // Changes Microsoft 365 and is no custom action.
+  RPC_KIND_UNDECLARED_CHANGE = 4;
+}
+
+// What an rpc is to the connector platform.
+message RpcRole {
+  // The kind of rpc.
+  RpcKind kind = 1;
+  // The generic action of the platform that serves an rpc of kind
+  // RPC_KIND_GENERIC: `Extract`, `Probe` or `Write`.
+  string generic_action = 2;
+}
+
+extend google.protobuf.MethodOptions {
+  // What the rpc is to the connector platform.
+  RpcRole rpc_role = 50711;
+}
