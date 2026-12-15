@@ -1,0 +1,374 @@
+package ai.pipestream.microsoft;
+
+import ai.pipestream.integration.v1.ConnectionContext;
+import ai.pipestream.integration.v1.ConnectorDescriptor;
+import ai.pipestream.integration.v1.ConnectorServiceGrpc;
+import ai.pipestream.integration.v1.DescribeRequest;
+import ai.pipestream.integration.v1.DescribeResponse;
+import ai.pipestream.integration.v1.DiscoverRequest;
+import ai.pipestream.integration.v1.DiscoverResponse;
+import ai.pipestream.integration.v1.Entity;
+import ai.pipestream.integration.v1.EntityRef;
+import ai.pipestream.integration.v1.ProbeRequest;
+import ai.pipestream.integration.v1.ProbeResponse;
+import ai.pipestream.microsoft.v1.AuthMode;
+import ai.pipestream.microsoft.v1.ConnectorSecrets;
+import ai.pipestream.microsoft.v1.ConnectorSettings;
+import ai.pipestream.microsoft.v1.DiscoverOptions;
+import ai.pipestream.microsoft.v1.Drive;
+import ai.pipestream.microsoft.v1.SharePointList;
+import ai.pipestream.microsoft.v1.Site;
+import ai.pipestream.server.FlowControlInterceptor;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.google.protobuf.InvalidProtocolBufferException;
+import com.google.protobuf.Message;
+import io.grpc.BindableService;
+import io.grpc.ServerInterceptors;
+import io.grpc.ServerServiceDefinition;
+import io.grpc.stub.StreamObserver;
+import java.io.IOException;
+import java.net.http.HttpClient;
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.InstantSource;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
+
+import static ai.pipestream.microsoft.ConnectorErrors.invalid;
+import static ai.pipestream.microsoft.ConnectorErrors.unpack;
+
+/**
+ * The connector platform's {@code ConnectorService} for Microsoft 365.
+ * Every call signs in as the Entra application a {@code ConnectionContext}
+ * names, with the settings and secrets it carries.
+ */
+public final class MicrosoftConnectorGrpcService
+        implements ConnectorServiceGrpc.AsyncService, BindableService, AutoCloseable {
+
+    private static final int DEFAULT_EVIDENCE = 5;
+    private static final MicrosoftValidator VALIDATOR = MicrosoftValidator.create();
+
+    private final ConnectorDescriptor descriptor;
+    private final MicrosoftLimits limits;
+    private final HttpClient http;
+    private final InstantSource clock;
+    private final MicrosoftMapper mapper = new MicrosoftMapper();
+    private final Map<String, Tenant> tenants = new ConcurrentHashMap<>();
+
+    /** One tenant as a connection signs in to it, kept while its settings and credentials stay the same. */
+    private record Tenant(byte[] fingerprint, ConnectorSettings settings, MicrosoftSessions.Session session) {
+    }
+
+    /**
+     * Creates the service.
+     *
+     * @param limits the request budget of each connection's Graph client
+     */
+    public MicrosoftConnectorGrpcService(MicrosoftLimits limits) {
+        this(limits, MicrosoftSessions.newHttpClient(), InstantSource.system());
+    }
+
+    /**
+     * Creates the service on a given HTTP client and clock.
+     *
+     * @param limits the request budget of each connection's Graph client
+     * @param http the HTTP client every Entra and Graph call sends through; {@link #close()} shuts it down
+     * @param clock the time source of {@code Entity.observed_at}
+     */
+    MicrosoftConnectorGrpcService(MicrosoftLimits limits, HttpClient http, InstantSource clock) {
+        this.limits = Objects.requireNonNull(limits, "limits");
+        this.http = Objects.requireNonNull(http, "http");
+        this.clock = Objects.requireNonNull(clock, "clock");
+        String version = MicrosoftConnectorGrpcService.class.getPackage().getImplementationVersion();
+        this.descriptor = MicrosoftKinds.descriptor(version == null ? "" : version);
+    }
+
+    /**
+     * The service definition, with every server-streaming rpc behind
+     * {@link FlowControlInterceptor}.
+     *
+     * @return the bound service
+     */
+    @Override
+    public ServerServiceDefinition bindService() {
+        return ServerInterceptors.intercept(ConnectorServiceGrpc.bindService(this), new FlowControlInterceptor());
+    }
+
+    /** Ends the requests in flight and releases the HTTP client. */
+    @Override
+    public void close() {
+        http.shutdownNow();
+    }
+
+    @Override
+    public void describe(DescribeRequest request, StreamObserver<DescribeResponse> observer) {
+        observer.onNext(DescribeResponse.newBuilder().setConnector(descriptor).build());
+        observer.onCompleted();
+    }
+
+    @Override
+    public void probe(ProbeRequest request, StreamObserver<ProbeResponse> observer) {
+        try {
+            if (request.getLimit() < 0) {
+                throw invalid("limit must not be negative");
+            }
+            Tenant tenant = tenant(request.getConnection());
+            int cap = request.getLimit() > 0 ? request.getLimit() : DEFAULT_EVIDENCE;
+            ProbeResponse.Builder response = ProbeResponse.newBuilder();
+            try {
+                List<EntityRef> evidence = new ArrayList<>();
+                sites(tenant, DiscoverOptions.getDefaultInstance(), site -> {
+                    evidence.add(ref(request.getConnection(), MicrosoftKinds.SITE, site.getId()));
+                    return evidence.size() < cap;
+                });
+                response.setOk(true).setIdentity(tenant.settings().getClientId()).addAllEvidence(evidence);
+            } catch (IOException | RuntimeException e) {
+                response.clear().setOk(false).setErrorMessage(scrub(String.valueOf(e.getMessage()),
+                        request.getConnection()));
+            }
+            observer.onNext(response.build());
+            observer.onCompleted();
+        } catch (Throwable t) {
+            observer.onError(ConnectorErrors.of(t));
+        }
+    }
+
+    @Override
+    public void discover(DiscoverRequest request, StreamObserver<DiscoverResponse> observer) {
+        try {
+            if (request.getLimit() < 0) {
+                throw invalid("limit must not be negative");
+            }
+            DiscoverOptions options = request.hasOptions()
+                    ? unpack(request.getOptions(), DiscoverOptions.class, "options")
+                    : DiscoverOptions.getDefaultInstance();
+            Set<String> kinds = kinds(request);
+            Tenant tenant = tenant(request.getConnection());
+            ConnectionContext connection = request.getConnection();
+            int cap = request.getLimit();
+            int[] sent = {0};
+            Predicate<Entity> send = entity -> {
+                observer.onNext(DiscoverResponse.newBuilder().setEntity(entity).build());
+                sent[0]++;
+                return cap <= 0 || sent[0] < cap;
+            };
+            if (!request.hasParent()) {
+                sites(tenant, options, site -> send.test(MicrosoftEntities.site(connection, site, clock.instant())));
+            } else {
+                String siteId = request.getParent().getNativeId();
+                boolean more = !kinds.contains(MicrosoftKinds.DRIVE) || drives(tenant, siteId, options,
+                        drive -> send.test(MicrosoftEntities.drive(connection, drive, clock.instant())));
+                if (more && kinds.contains(MicrosoftKinds.LIST)) {
+                    lists(tenant, siteId, options, list -> send.test(
+                            MicrosoftEntities.list(connection, list, clock.instant())));
+                }
+            }
+            observer.onCompleted();
+        } catch (Throwable t) {
+            observer.onError(ConnectorErrors.of(t));
+        }
+    }
+
+    /** The kinds a Discover returns: sites at the top level, drives and lists under a site. */
+    private static Set<String> kinds(DiscoverRequest request) {
+        Set<String> allowed = request.hasParent() ? Set.of(MicrosoftKinds.DRIVE, MicrosoftKinds.LIST)
+                : Set.of(MicrosoftKinds.SITE);
+        if (request.hasParent()) {
+            EntityRef parent = request.getParent();
+            if (!parent.getKind().equals(MicrosoftKinds.SITE)) {
+                throw invalid("only a site has containers to discover, not " + parent.getKind());
+            }
+            if (parent.getNativeId().isBlank()) {
+                throw invalid("parent.native_id is required");
+            }
+        }
+        Set<String> kinds = new HashSet<>();
+        for (String kind : request.getKindsList()) {
+            if (!allowed.contains(kind)) {
+                throw invalid("Discover " + (request.hasParent() ? "under a site" : "at the top level")
+                        + " returns " + String.join(" and ", allowed.stream().sorted().toList()) + ", not " + kind);
+            }
+            kinds.add(kind);
+        }
+        return kinds.isEmpty() ? allowed : kinds;
+    }
+
+    /**
+     * Reads the sites of a connection: those it names, the result of a keyword
+     * search, or every site the application sees.
+     *
+     * @return false when {@code visitor} stopped the read
+     */
+    private boolean sites(Tenant tenant, DiscoverOptions options, Predicate<Site> visitor)
+            throws IOException, InterruptedException {
+        GraphPager pager = tenant.session().pager();
+        List<String> named = tenant.settings().getSiteIdsList();
+        if (!options.getSearch().isBlank()) {
+            String base = "/sites?search=" + GraphPaths.query(options.getSearch());
+            return forEach(pager, base, "&", GraphPaths.SITE_SELECT, node -> {
+                Site site = valid(mapper.toSite(node));
+                return named.isEmpty() || named.contains(site.getId()) ? visitor.test(site) : true;
+            });
+        }
+        if (!named.isEmpty()) {
+            for (String id : named) {
+                String route = "/sites/" + GraphPaths.site(id);
+                Site site = valid(mapper.toSite(pager.get(
+                        List.of(route + "?$select=" + GraphPaths.SITE_SELECT, route), Map.of())));
+                if (!visitor.test(site)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return forEach(pager, "/sites/getAllSites", "?", GraphPaths.SITE_SELECT, node -> {
+            Site site = valid(mapper.toSite(node));
+            return !options.getIncludePersonalSites() && site.getIsPersonalSite() || visitor.test(site);
+        });
+    }
+
+    /** Reads the drives of a site the connection covers. */
+    private boolean drives(Tenant tenant, String siteId, DiscoverOptions options, Predicate<Drive> visitor)
+            throws IOException, InterruptedException {
+        List<String> allowed = tenant.settings().getDriveIdsList();
+        String base = "/sites/" + GraphPaths.site(siteId) + "/drives";
+        return forEach(tenant.session().pager(), base, "?", GraphPaths.DRIVE_SELECT, node -> {
+            Drive drive = valid(mapper.toDrive(node, siteId));
+            boolean covered = allowed.isEmpty() || allowed.contains(drive.getId());
+            boolean shown = options.getIncludeSystem() || !drive.getIsSystem();
+            return !covered || !shown || visitor.test(drive);
+        });
+    }
+
+    /** Reads the lists of a site. */
+    private boolean lists(Tenant tenant, String siteId, DiscoverOptions options, Predicate<SharePointList> visitor)
+            throws IOException, InterruptedException {
+        String base = "/sites/" + GraphPaths.site(siteId) + "/lists";
+        return forEach(tenant.session().pager(), base, "?", GraphPaths.LIST_SELECT, node -> {
+            SharePointList list = valid(mapper.toList(node, siteId));
+            return !options.getIncludeSystem() && list.getIsSystem() || visitor.test(list);
+        });
+    }
+
+    /**
+     * Walks every page of a listing, with the projection first and Graph's
+     * default one when Graph refuses it.
+     *
+     * @return false when {@code visitor} stopped the walk
+     */
+    private static boolean forEach(GraphPager pager, String base, String separator, String select,
+            Predicate<JsonNode> visitor)
+            throws IOException, InterruptedException {
+        boolean[] stopped = {false};
+        pager.forEach(List.of(base + separator + "$select=" + select, base), Map.of(), node -> {
+            if (!visitor.test(node)) {
+                stopped[0] = true;
+                return false;
+            }
+            return true;
+        });
+        return !stopped[0];
+    }
+
+    private static <T extends Message> T valid(T message) {
+        VALIDATOR.requireValid(message);
+        return message;
+    }
+
+    /** The tenant a connection context names, checked, with a Graph session of its own. */
+    private Tenant tenant(ConnectionContext connection) {
+        if (!connection.hasSettings()) {
+            throw invalid("connection.settings is required");
+        }
+        if (!connection.hasSecrets()) {
+            throw invalid("connection.secrets is required");
+        }
+        ConnectorSettings settings = unpack(connection.getSettings(), ConnectorSettings.class,
+                "connection.settings");
+        ConnectorSecrets secrets = unpack(connection.getSecrets(), ConnectorSecrets.class, "connection.secrets");
+        if (settings.getTenantId().isBlank() || settings.getClientId().isBlank()) {
+            throw invalid("connection.settings needs tenant_id and client_id");
+        }
+        boolean secret = !secrets.getClientSecret().isBlank();
+        boolean certificate = !secrets.getClientCertificatePem().isBlank();
+        if (secret == certificate) {
+            throw invalid("connection.secrets needs exactly one of client_secret and client_certificate_pem");
+        }
+        for (String url : List.of(settings.getGraphBaseUrl(), settings.getAuthority())) {
+            if (!url.isBlank() && !url.startsWith("https://") && !url.startsWith("http://")) {
+                throw invalid("connection.settings graph_base_url and authority must be http or https URLs");
+            }
+        }
+        byte[] fingerprint = fingerprint(settings, secrets);
+        String key = connection.getConnectionId();
+        return tenants.compute(key, (id, cached) -> cached != null
+                && MessageDigest.isEqual(cached.fingerprint(), fingerprint)
+                ? cached : new Tenant(fingerprint, settings, session(id, settings, secrets)));
+    }
+
+    private MicrosoftSessions.Session session(String connectionId, ConnectorSettings settings,
+            ConnectorSecrets secrets) {
+        MicrosoftConnectorConfig config;
+        try {
+            config = MicrosoftConnectorConfig.builder()
+                    .tenantId(settings.getTenantId())
+                    .clientId(settings.getClientId())
+                    .clientSecret(secrets.getClientSecret())
+                    .clientCertificatePem(secrets.getClientCertificatePem())
+                    .driveIds(settings.getDriveIdsList())
+                    .graphBaseUrl(settings.getGraphBaseUrl())
+                    .authority(settings.getAuthority())
+                    .build();
+        } catch (IllegalArgumentException e) {
+            throw invalid("connection.secrets client_certificate_pem: " + e.getMessage());
+        }
+        GraphAuth auth = new GraphAuth(config.authConfig(), http);
+        GraphClient client = new GraphClient(config.graphBaseUrl(), MicrosoftSessions.tokenSupplier(auth),
+                AuthMode.AUTH_MODE_APPLICATION, http::send, limits);
+        return new MicrosoftSessions.Session(connectionId, config, new GraphFiles(client), () -> auth);
+    }
+
+    /** SHA-256 over the settings and secrets of a connection. */
+    private static byte[] fingerprint(ConnectorSettings settings, ConnectorSecrets secrets) {
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        for (byte[] part : List.of(settings.toByteArray(), secrets.toByteArray())) {
+            digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(part.length).array());
+            digest.update(part);
+        }
+        return digest.digest();
+    }
+
+    /** A message with the connection's secrets taken out. */
+    private static String scrub(String message, ConnectionContext connection) {
+        String scrubbed = message;
+        if (connection.getSecrets().is(ConnectorSecrets.class)) {
+            try {
+                ConnectorSecrets secrets = connection.getSecrets().unpack(ConnectorSecrets.class);
+                for (String secret : List.of(secrets.getClientSecret(), secrets.getClientCertificatePem())) {
+                    if (!secret.isBlank()) {
+                        scrubbed = scrubbed.replace(secret, "[redacted]");
+                    }
+                }
+            } catch (InvalidProtocolBufferException e) {
+                return "the probe failed";
+            }
+        }
+        return scrubbed;
+    }
+
+    private static EntityRef ref(ConnectionContext connection, String kind, String nativeId) {
+        return MicrosoftEntities.ref(connection.getConnectionId(), kind, nativeId);
+    }
+}

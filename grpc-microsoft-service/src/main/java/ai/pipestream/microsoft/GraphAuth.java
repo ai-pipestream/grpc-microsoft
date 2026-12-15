@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -314,8 +315,12 @@ public final class GraphAuth implements AutoCloseable {
 
     private static Token token(JsonNode response) throws IOException {
         if (response.has("error")) {
-            throw new IOException("Token request failed: " + response.path("error").asText()
-                    + " - " + response.path("error_description").asText());
+            String message = "Token request failed: " + response.path("error").asText()
+                    + " - " + response.path("error_description").asText();
+            if (REJECTED.contains(response.path("error").asText())) {
+                throw new RejectedCredentialsException(message);
+            }
+            throw new IOException(message);
         }
         String accessToken = response.path("access_token").asText("");
         if (accessToken.isBlank()) {
@@ -327,6 +332,24 @@ public final class GraphAuth implements AutoCloseable {
                 Instant.now().plusSeconds(response.path("expires_in").asLong(3600)),
                 response.path("refresh_token").isMissingNode()
                         ? null : response.path("refresh_token").asText());
+    }
+
+    /** The OAuth errors of a token request whose client id, secret or certificate Entra refuses. */
+    private static final Set<String> REJECTED = Set.of("invalid_client", "unauthorized_client");
+
+    /** Entra refused the application's credentials. */
+    public static final class RejectedCredentialsException extends IOException {
+
+        private static final long serialVersionUID = 1L;
+
+        /**
+         * Creates the failure.
+         *
+         * @param message what Entra answered; never the secret
+         */
+        public RejectedCredentialsException(String message) {
+            super(message);
+        }
     }
 
     /** How much of an unusable response body to quote back in the failure message. */

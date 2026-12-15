@@ -1,0 +1,116 @@
+package ai.pipestream.microsoft;
+
+import com.google.protobuf.Any;
+import com.google.protobuf.InvalidProtocolBufferException;
+import com.google.protobuf.Message;
+import com.google.rpc.ErrorInfo;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
+import io.grpc.protobuf.StatusProto;
+
+/**
+ * The failures of the connector platform's {@code ConnectorService}: gRPC
+ * statuses that carry a {@code google.rpc.ErrorInfo} with one of the
+ * contract's reasons where the contract names one.
+ */
+final class ConnectorErrors {
+
+    /** Domain of every {@code ErrorInfo} reason of the contract. */
+    static final String DOMAIN = "integration.pipestream.ai";
+    /** Reason of credentials Entra or Graph rejected. */
+    static final String UPSTREAM_UNAUTHENTICATED = "UPSTREAM_UNAUTHENTICATED";
+    /** Reason of a request Graph throttled. */
+    static final String RATE_LIMITED = "RATE_LIMITED";
+
+    private ConnectorErrors() {
+    }
+
+    /**
+     * Maps a failure of a call. A status a handler built is kept as it is.
+     * Credentials Entra refuses and a 401 of Graph are UNAUTHENTICATED with
+     * UPSTREAM_UNAUTHENTICATED; a 429 of Graph is RESOURCE_EXHAUSTED with
+     * RATE_LIMITED and the wait Graph named; everything else maps as the
+     * connector's own service maps it.
+     *
+     * @param failure what the handler threw
+     * @return the status to end the call with
+     */
+    static StatusRuntimeException of(Throwable failure) {
+        if (failure instanceof StatusRuntimeException status) {
+            return status;
+        }
+        GraphAuth.RejectedCredentialsException rejected = rejected(failure);
+        if (rejected != null) {
+            return StatusProto.toStatusRuntimeException(com.google.rpc.Status.newBuilder()
+                    .setCode(Status.Code.UNAUTHENTICATED.value())
+                    .setMessage(String.valueOf(rejected.getMessage()))
+                    .addDetails(reason(UPSTREAM_UNAUTHENTICATED))
+                    .build());
+        }
+        StatusRuntimeException mapped = GraphErrors.toException(failure);
+        int http = httpStatus(failure);
+        String reason = http == 401 ? UPSTREAM_UNAUTHENTICATED : http == 429 ? RATE_LIMITED : "";
+        if (reason.isEmpty()) {
+            return mapped;
+        }
+        com.google.rpc.Status detailed = StatusProto.fromThrowable(mapped);
+        com.google.rpc.Status.Builder builder = detailed == null
+                ? com.google.rpc.Status.newBuilder().setCode(mapped.getStatus().getCode().value())
+                        .setMessage(String.valueOf(mapped.getStatus().getDescription()))
+                : detailed.toBuilder();
+        return StatusProto.toStatusRuntimeException(builder.addDetails(reason(reason)).build());
+    }
+
+    /**
+     * An argument the request got wrong.
+     *
+     * @param message what is wrong
+     * @return INVALID_ARGUMENT
+     */
+    static StatusRuntimeException invalid(String message) {
+        return Status.INVALID_ARGUMENT.withDescription(message).asRuntimeException();
+    }
+
+    /**
+     * Unpacks a connector-owned message the caller sent as {@code Any}.
+     *
+     * @param <T> the message type
+     * @param any the packed value
+     * @param type the expected type
+     * @param field the request field, for the error
+     * @return the message
+     */
+    static <T extends Message> T unpack(Any any, Class<T> type, String field) {
+        if (!any.is(type)) {
+            throw invalid(field + " must be a " + type.getSimpleName() + " of this connector, not "
+                    + any.getTypeUrl());
+        }
+        try {
+            return any.unpack(type);
+        } catch (InvalidProtocolBufferException e) {
+            throw invalid(field + " does not parse as " + type.getSimpleName());
+        }
+    }
+
+    private static Any reason(String reason) {
+        return Any.pack(ErrorInfo.newBuilder().setReason(reason).setDomain(DOMAIN).build());
+    }
+
+    private static GraphAuth.RejectedCredentialsException rejected(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof GraphAuth.RejectedCredentialsException rejected) {
+                return rejected;
+            }
+        }
+        return null;
+    }
+
+    private static int httpStatus(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof GraphClient.GraphApiException graph) {
+                return graph.status();
+            }
+        }
+        return 0;
+    }
+}

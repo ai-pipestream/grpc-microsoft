@@ -171,9 +171,11 @@ public final class MicrosoftServer {
             closables.add(renewer);
         }
         closables.add(service);
+        MicrosoftConnectorGrpcService connector = new MicrosoftConnectorGrpcService(limits);
+        closables.add(connector);
         Server server = startNetty(
                 intSetting(ENV_GRPC_PORT, System.getenv(ENV_GRPC_PORT), DEFAULT_GRPC_PORT),
-                service, changes);
+                service, changes, connector);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             server.shutdown();
             try {
