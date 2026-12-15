@@ -9,6 +9,7 @@ import ai.pipestream.integration.v1.KindRole;
 import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.DiscoverOptions;
+import ai.pipestream.microsoft.v1.ExtractOptions;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import com.google.protobuf.DescriptorProtos.FileDescriptorSet;
 import com.google.protobuf.Descriptors.FieldDescriptor;
@@ -43,13 +44,18 @@ final class MicrosoftKinds {
     /** The kinds Discover returns, at the top level or under a site. */
     static final Set<String> DISCOVERED = Set.of(SITE, DRIVE, LIST);
 
+    /** The kinds a pass with {@code include_security} sets {@code Entity.access} on. */
+    private static final Set<String> REPORTS_ACCESS = Set.of(SITE, DRIVE, "drive_item", LIST, "list_item");
+    /** The kinds whose incremental sweeps report deletes (Graph delta). */
+    private static final Set<String> DELTA_DELETES = Set.of("drive_item", "list_item");
+
     /** The kinds {@code Entity.parents} of a kind may name. */
     private static final Map<String, List<String>> PARENT_KINDS = Map.ofEntries(
             Map.entry(DRIVE, List.of(SITE)),
             Map.entry(LIST, List.of(SITE)),
             Map.entry("drive_item", List.of(DRIVE, "drive_item")),
             Map.entry("list_item", List.of(LIST)),
-            Map.entry("permission", List.of(DRIVE, "drive_item")),
+            Map.entry("permission", List.of(DRIVE, "drive_item", LIST, "list_item")),
             Map.entry("site_acl", List.of(SITE, LIST, "list_item")),
             Map.entry("site_group", List.of(SITE)),
             Map.entry("site_admins", List.of(SITE)));
@@ -96,12 +102,18 @@ final class MicrosoftKinds {
                 .setRole(role(id))
                 .setScoped(scoped(id))
                 .addAllParentKinds(PARENT_KINDS.getOrDefault(id, List.of()))
-                .setCapabilities(KindCapabilities.getDefaultInstance())
+                .setCapabilities(KindCapabilities.newBuilder()
+                        .setReportsAccess(REPORTS_ACCESS.contains(id))
+                        .setIncrementalReportsDeletes(DELTA_DELETES.contains(id)))
                 .setTopLevel(id.equals(SITE))
                 .setBinary(id.equals("drive_item"));
         if (DISCOVERED.contains(id)) {
             kind.addActions(ActionSupport.newBuilder().setAction(Action.ACTION_DISCOVER)
                     .setOptionsType(DiscoverOptions.getDescriptor().getFullName()));
+        }
+        if (MicrosoftExtract.EXTRACTED.contains(id)) {
+            kind.addActions(ActionSupport.newBuilder().setAction(Action.ACTION_EXTRACT)
+                    .setOptionsType(ExtractOptions.getDescriptor().getFullName()));
         }
         return kind.build();
     }

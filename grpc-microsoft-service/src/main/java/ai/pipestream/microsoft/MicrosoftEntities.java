@@ -1,11 +1,24 @@
 package ai.pipestream.microsoft;
 
+import ai.pipestream.integration.v1.AclCompleteness;
 import ai.pipestream.integration.v1.ConnectionContext;
+import ai.pipestream.integration.v1.Content;
 import ai.pipestream.integration.v1.Entity;
+import ai.pipestream.integration.v1.EntityAccess;
 import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.microsoft.v1.Drive;
+import ai.pipestream.microsoft.v1.DriveItem;
+import ai.pipestream.microsoft.v1.GraphUser;
+import ai.pipestream.microsoft.v1.ListItem;
+import ai.pipestream.microsoft.v1.MicrosoftEntity;
+import ai.pipestream.microsoft.v1.Permission;
+import ai.pipestream.microsoft.v1.PermissionTarget;
 import ai.pipestream.microsoft.v1.SharePointList;
 import ai.pipestream.microsoft.v1.Site;
+import ai.pipestream.microsoft.v1.SiteAcl;
+import ai.pipestream.microsoft.v1.SiteAdmins;
+import ai.pipestream.microsoft.v1.SiteGroupMembers;
+import ai.pipestream.microsoft.v1.SiteSecurable;
 import com.google.protobuf.Any;
 import com.google.protobuf.Message;
 import com.google.protobuf.Timestamp;
@@ -22,7 +35,7 @@ final class MicrosoftEntities {
      *
      * @param connectionId the catalog connection; empty for an unsaved one
      * @param kind the kind id
-     * @param nativeId the Graph id
+     * @param nativeId the Graph id, or the connector's id of a record Graph gives none
      * @return the ref
      */
     static EntityRef ref(String connectionId, String kind, String nativeId) {
@@ -35,7 +48,7 @@ final class MicrosoftEntities {
     }
 
     /**
-     * A site, which has no scope or parent.
+     * A site as Discover returns it.
      *
      * @param connection the connection it was read through
      * @param site the site
@@ -43,13 +56,12 @@ final class MicrosoftEntities {
      * @return the envelope
      */
     static Entity site(ConnectionContext connection, Site site, Instant observed) {
-        return envelope(connection, MicrosoftKinds.SITE, site.getId(), site, site.getEtag(),
-                site.getDisplayName().isBlank() ? site.getName() : site.getDisplayName(), site.getWebUrl(),
-                site.hasLastModifiedAt() ? site.getLastModifiedAt() : null, observed).build();
+        return toEntity(connection.getConnectionId(), MicrosoftEntity.newBuilder().setEntityId(site.getId())
+                .setSite(site).build(), observed, false, false);
     }
 
     /**
-     * A drive, scoped to and under its site.
+     * A drive as Discover returns it.
      *
      * @param connection the connection it was read through
      * @param drive the drive; its {@code site_id} names the site
@@ -57,13 +69,12 @@ final class MicrosoftEntities {
      * @return the envelope
      */
     static Entity drive(ConnectionContext connection, Drive drive, Instant observed) {
-        return underSite(connection, drive.getSiteId(), envelope(connection, MicrosoftKinds.DRIVE, drive.getId(),
-                drive, drive.getEtag(), drive.getName(), drive.getWebUrl(),
-                drive.hasLastModifiedAt() ? drive.getLastModifiedAt() : null, observed));
+        return toEntity(connection.getConnectionId(), MicrosoftEntity.newBuilder().setEntityId(drive.getId())
+                .setDrive(drive).build(), observed, false, false);
     }
 
     /**
-     * A list, scoped to and under its site.
+     * A list as Discover returns it.
      *
      * @param connection the connection it was read through
      * @param list the list; its {@code site_id} names the site
@@ -71,33 +82,229 @@ final class MicrosoftEntities {
      * @return the envelope
      */
     static Entity list(ConnectionContext connection, SharePointList list, Instant observed) {
-        return underSite(connection, list.getSiteId(), envelope(connection, MicrosoftKinds.LIST, list.getId(),
-                list, list.getEtag(), list.getDisplayName().isBlank() ? list.getName() : list.getDisplayName(),
-                list.getWebUrl(), list.hasLastModifiedAt() ? list.getLastModifiedAt() : null, observed));
+        return toEntity(connection.getConnectionId(), MicrosoftEntity.newBuilder().setEntityId(list.getId())
+                .setList(list).build(), observed, false, false);
     }
 
-    private static Entity underSite(ConnectionContext connection, String siteId, Entity.Builder entity) {
-        if (siteId.isBlank()) {
-            throw new IllegalStateException(entity.getRef().getKind() + " " + entity.getRef().getNativeId()
-                    + " was read under no site");
-        }
-        EntityRef site = ref(connection.getConnectionId(), MicrosoftKinds.SITE, siteId);
-        return entity.setScope(site).addParents(site).build();
-    }
-
-    private static Entity.Builder envelope(ConnectionContext connection, String kind, String id, Message payload,
-            String etag, String title, String webUrl, Timestamp modified, Instant observed) {
+    /**
+     * One record of the crawler as an envelope: the payload is the record's
+     * entity, scoped to the site, drive or list it lives in. With security the
+     * ACL owner a drive, list or item names moves out of the payload into
+     * {@code Entity.access}.
+     *
+     * @param connectionId the catalog connection
+     * @param record the crawler's record
+     * @param observed when it was read
+     * @param security whether the pass read security
+     * @param partial whether the envelope is not the canonical one
+     * @return the envelope
+     */
+    static Entity toEntity(String connectionId, MicrosoftEntity record, Instant observed, boolean security,
+            boolean partial) {
         Entity.Builder entity = Entity.newBuilder()
-                .setRef(ref(connection.getConnectionId(), kind, id))
-                .setRevisionId(etag)
-                .setTitle(title)
-                .setSourceUri(webUrl)
-                .setPayload(Any.pack(payload))
-                .setObservedAt(Timestamp.newBuilder().setSeconds(observed.getEpochSecond())
-                        .setNanos(observed.getNano()));
+                .setRef(ref(connectionId, kind(record), record.getEntityId()))
+                .setObservedAt(timestamp(observed))
+                .setPartial(partial);
+        switch (record.getEntityCase()) {
+            case SITE -> site(entity, connectionId, record.getSite(), security);
+            case DRIVE -> drive(entity, connectionId, record.getDrive(), security);
+            case DRIVE_ITEM -> driveItem(entity, connectionId, record.getDriveItem(), security);
+            case LIST -> list(entity, connectionId, record.getList(), security);
+            case LIST_ITEM -> listItem(entity, connectionId, record.getListItem(), security);
+            case USER -> user(entity, record.getUser());
+            case PERMISSION -> permission(entity, connectionId, record.getPermission());
+            case SITE_GROUP -> siteGroup(entity, connectionId, record.getSiteGroup());
+            case SITE_ACL -> siteAcl(entity, connectionId, record.getSiteAcl());
+            case SITE_ADMINS -> siteAdmins(entity, connectionId, record.getSiteAdmins());
+            case ENTITY_NOT_SET -> throw new IllegalStateException("record " + record.getEntityId() + " has no entity");
+        }
+        return entity.build();
+    }
+
+    /**
+     * The identity-only envelope of a record a pass found deleted.
+     *
+     * @param connectionId the catalog connection
+     * @param record the deleted record
+     * @param observed when the delete was read
+     * @return the envelope: ref, scope and parents only
+     */
+    static Entity deleted(String connectionId, MicrosoftEntity record, Instant observed) {
+        Entity full = toEntity(connectionId, record, observed, false, false);
+        Entity.Builder entity = Entity.newBuilder().setRef(full.getRef()).setObservedAt(full.getObservedAt())
+                .addAllParents(full.getParentsList());
+        if (full.hasScope()) {
+            entity.setScope(full.getScope());
+        }
+        return entity.build();
+    }
+
+    /**
+     * The kind id of a record: the name of its {@code MicrosoftEntity} arm.
+     *
+     * @param record the record
+     * @return the kind
+     */
+    static String kind(MicrosoftEntity record) {
+        if (record.getEntityCase() == MicrosoftEntity.EntityCase.ENTITY_NOT_SET) {
+            throw new IllegalStateException("record " + record.getEntityId() + " has no entity");
+        }
+        return MicrosoftEntity.getDescriptor().findFieldByNumber(record.getEntityCase().getNumber()).getName();
+    }
+
+    private static void site(Entity.Builder entity, String connectionId, Site site, boolean security) {
+        common(entity, site, site.getEtag(), site.getDisplayName().isBlank() ? site.getName() : site.getDisplayName(),
+                site.getWebUrl(), site.hasLastModifiedAt() ? site.getLastModifiedAt() : null);
+        if (security) {
+            entity.setAccess(access(connectionId, MicrosoftEntityIds.siteAcl(
+                    SiteSecurable.newBuilder().setSiteId(site.getId()).build())));
+        }
+    }
+
+    private static void drive(Entity.Builder entity, String connectionId, Drive drive, boolean security) {
+        underSite(entity, connectionId, drive.getSiteId());
+        String owner = drive.getAclOwnerId();
+        common(entity, drive.toBuilder().clearAclOwnerId().build(), drive.getEtag(), drive.getName(),
+                drive.getWebUrl(), drive.hasLastModifiedAt() ? drive.getLastModifiedAt() : null);
+        if (security) {
+            entity.setAccess(access(connectionId, owner));
+        }
+    }
+
+    private static void list(Entity.Builder entity, String connectionId, SharePointList list, boolean security) {
+        underSite(entity, connectionId, list.getSiteId());
+        String owner = list.getAclOwnerId();
+        common(entity, list.toBuilder().clearAclOwnerId().build(), list.getEtag(),
+                list.getDisplayName().isBlank() ? list.getName() : list.getDisplayName(), list.getWebUrl(),
+                list.hasLastModifiedAt() ? list.getLastModifiedAt() : null);
+        if (security) {
+            entity.setAccess(access(connectionId, owner));
+        }
+    }
+
+    private static void driveItem(Entity.Builder entity, String connectionId, DriveItem item, boolean security) {
+        require(item.getDriveId(), entity, "drive");
+        EntityRef drive = ref(connectionId, MicrosoftKinds.DRIVE, item.getDriveId());
+        entity.setScope(drive);
+        entity.addParents(item.getIsRoot() || item.getParentId().isBlank() ? drive
+                : ref(connectionId, "drive_item", item.getParentId()));
+        String owner = item.getAclOwnerId();
+        common(entity, item.toBuilder().clearAclOwnerId().build(), item.getEtag(), item.getName(), item.getWebUrl(),
+                item.hasLastModifiedAt() ? item.getLastModifiedAt() : null);
+        entity.setContentRevisionId(item.getCtag());
+        if (item.hasFile()) {
+            entity.setContent(Content.newBuilder()
+                    .setMediaType(item.getFile().getMimeType())
+                    .setSizeBytes(item.getSize())
+                    .setReference(GraphPaths.drive(item.getDriveId()) + "/items/" + item.getId()));
+        }
+        if (security) {
+            entity.setAccess(access(connectionId, owner));
+        }
+    }
+
+    private static void listItem(Entity.Builder entity, String connectionId, ListItem item, boolean security) {
+        require(item.getListId(), entity, "list");
+        EntityRef list = ref(connectionId, MicrosoftKinds.LIST, item.getListId());
+        entity.setScope(list).addParents(list);
+        String owner = item.getAclOwnerId();
+        common(entity, item.toBuilder().clearAclOwnerId().build(), item.getEtag(), item.getName(), item.getWebUrl(),
+                item.hasLastModifiedAt() ? item.getLastModifiedAt() : null);
+        if (security) {
+            entity.setAccess(access(connectionId, owner));
+        }
+    }
+
+    private static void user(Entity.Builder entity, GraphUser user) {
+        common(entity, user, "", user.getDisplayName(), "", null);
+    }
+
+    private static void permission(Entity.Builder entity, String connectionId, Permission permission) {
+        PermissionTarget target = permission.getTarget();
+        switch (target.getTargetCase()) {
+            case DRIVE_ITEM -> {
+                entity.setScope(ref(connectionId, MicrosoftKinds.DRIVE, target.getDriveItem().getDriveId()));
+                entity.addParents(ref(connectionId, "drive_item", target.getDriveItem().getItemId()));
+            }
+            case LIST_ITEM -> {
+                entity.setScope(ref(connectionId, MicrosoftKinds.LIST, target.getListItem().getListId()));
+                entity.addParents(ref(connectionId, "list_item",
+                        target.getListItem().getListId() + "/" + target.getListItem().getItemId()));
+            }
+            case LIST -> {
+                EntityRef list = ref(connectionId, MicrosoftKinds.LIST, target.getList().getListId());
+                entity.setScope(list).addParents(list);
+            }
+            default -> throw new IllegalStateException("permission " + permission.getId() + " has no target");
+        }
+        common(entity, permission, "", String.join(", ", permission.getRolesList()), "", null);
+    }
+
+    private static void siteGroup(Entity.Builder entity, String connectionId, SiteGroupMembers group) {
+        underSite(entity, connectionId, group.getSiteId());
+        common(entity, group, "", group.getGroup().getTitle(), "", null);
+        entity.setAccess(EntityAccess.newBuilder().setCompleteness(group.getCompleteness()));
+    }
+
+    private static void siteAdmins(Entity.Builder entity, String connectionId, SiteAdmins admins) {
+        underSite(entity, connectionId, admins.getSiteId());
+        common(entity, admins, "", "Site collection administrators", "", null);
+        entity.setAccess(EntityAccess.newBuilder().setCompleteness(admins.getCompleteness()));
+    }
+
+    private static void siteAcl(Entity.Builder entity, String connectionId, SiteAcl acl) {
+        SiteSecurable securable = acl.getSecurable();
+        switch (securable.getSecurableCase()) {
+            case SITE_ID -> underSite(entity, connectionId, securable.getSiteId());
+            case LIST -> {
+                entity.setScope(ref(connectionId, MicrosoftKinds.SITE, securable.getList().getSiteId()));
+                entity.addParents(ref(connectionId, MicrosoftKinds.LIST, securable.getList().getListId()));
+            }
+            case LIST_ITEM -> {
+                entity.setScope(ref(connectionId, MicrosoftKinds.SITE, securable.getListItem().getSiteId()));
+                entity.addParents(ref(connectionId, "list_item",
+                        securable.getListItem().getListId() + "/" + securable.getListItem().getItemId()));
+            }
+            default -> throw new IllegalStateException("site_acl " + entity.getRef().getNativeId()
+                    + " has no securable");
+        }
+        common(entity, acl, "", entity.getRef().getNativeId(), "", null);
+        entity.setAccess(EntityAccess.newBuilder().setCompleteness(acl.getCompleteness()));
+    }
+
+    private static void underSite(Entity.Builder entity, String connectionId, String siteId) {
+        require(siteId, entity, "site");
+        EntityRef site = ref(connectionId, MicrosoftKinds.SITE, siteId);
+        entity.setScope(site).addParents(site);
+    }
+
+    private static void require(String id, Entity.Builder entity, String container) {
+        if (id.isBlank()) {
+            throw new IllegalStateException(entity.getRef().getKind() + " " + entity.getRef().getNativeId()
+                    + " was read under no " + container);
+        }
+    }
+
+    private static void common(Entity.Builder entity, Message payload, String etag, String title, String webUrl,
+            Timestamp modified) {
+        entity.setRevisionId(etag).setTitle(title).setSourceUri(webUrl).setPayload(Any.pack(payload));
         if (modified != null) {
             entity.setModifiedAt(modified);
         }
-        return entity;
+    }
+
+    /** The access of an entity whose ACL owner is {@code owner}; UNAVAILABLE when the pass found none. */
+    private static EntityAccess access(String connectionId, String owner) {
+        if (owner.isBlank()) {
+            return EntityAccess.newBuilder().setCompleteness(AclCompleteness.ACL_COMPLETENESS_UNAVAILABLE).build();
+        }
+        return EntityAccess.newBuilder()
+                .addControls(ref(connectionId, "site_acl", owner))
+                .setCompleteness(AclCompleteness.ACL_COMPLETENESS_COMPLETE)
+                .build();
+    }
+
+    private static Timestamp timestamp(Instant instant) {
+        return Timestamp.newBuilder().setSeconds(instant.getEpochSecond()).setNanos(instant.getNano()).build();
     }
 }
