@@ -34,6 +34,11 @@ option java_package = "ai.pipestream.microsoft.v1";
 // the server answers FAILED_PRECONDITION when the held token cannot call
 // the route (for example /me or /me/drives on an app-only token, or
 // /sites/getAllSites and /sites/delta on a delegated token).
+//
+// Every rpc reads and writes through the process connection (the
+// environment the server starts with). A saved connection is reached only
+// through ConnectorService.InvokeAction, which runs these rpcs with the
+// connection the platform resolves.
 // ============================================================================
 
 // Reads and writes SharePoint Online and OneDrive through Microsoft Graph.
@@ -43,18 +48,10 @@ service MicrosoftService {
   // --- Identity and connection ------------------------------------------
 
   // GET /me. The signed-in user (delegated). App-only tokens have no /me;
-  // the server reports FAILED_PRECONDITION in that case — ProbeConnection
-  // or ListAllSites is the app-only probe.
+  // the server reports FAILED_PRECONDITION in that case; ListAllSites is the
+  // app-only probe.
   rpc GetMe(GetMeRequest) returns (GetMeResponse) {
     option (rpc_role) = {kind: RPC_KIND_READ};
-  }
-
-  // Probe a catalog (or inline) connection: GET /sites?search=* on a
-  // delegated token, GET /sites/getAllSites on an application token, and
-  // report which auth mode the token has and whether the call worked. Does
-  // not start a crawl.
-  rpc ProbeConnection(ProbeConnectionRequest) returns (ProbeConnectionResponse) {
-    option (rpc_role) = {kind: RPC_KIND_GENERIC, generic_action: "Probe"};
   }
 
   // --- Sites -------------------------------------------------------------
@@ -666,8 +663,6 @@ enum AuthMode {
 
 // Request for the signed-in Graph user.
 message GetMeRequest {
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 1;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -676,43 +671,6 @@ message GetMeRequest {
 message GetMeResponse {
   // The user Graph returned for /me.
   GraphUser user = 1;
-  // Extensible key-value metadata (extension-metadata map - see convention).
-  map<string, string> metadata = 99;
-}
-
-// Request to probe whether a catalog (or inline) connection can reach Graph.
-message ProbeConnectionRequest {
-  // Catalog connection to probe. Empty = use inline fields or the process
-  // default.
-  string connection_id = 1;
-  // Inline Entra tenant id for a probe that has not been saved yet.
-  string tenant_id = 2;
-  // Inline application (client) id for an unsaved probe.
-  string client_id = 3;
-  // Inline client secret for an unsaved probe. Never logged or echoed.
-  string client_secret = 4;
-  // Max site ids to return as evidence the token works; 0 = 5.
-  int32 limit = 5;
-  // Inline certificate credential for an unsaved probe: the private key and
-  // the certificate in PEM. Signs in instead of client_secret when set.
-  // Never logged or echoed.
-  string client_certificate_pem = 6;
-  // Extensible key-value metadata (extension-metadata map - see convention).
-  map<string, string> metadata = 99;
-}
-
-// Result of a connection probe.
-message ProbeConnectionResponse {
-  // True when the probe call succeeded.
-  bool ok = 1;
-  // Catalog id that was probed; empty for a purely inline probe.
-  string connection_id = 2;
-  // Auth mode the token turned out to have.
-  AuthMode auth_mode = 3;
-  // Site ids the token can see (capped by the request limit).
-  repeated string site_ids = 4;
-  // Failure detail when ok is false. Never contains the secret.
-  string error_message = 5;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -728,8 +686,6 @@ message ListSitesRequest {
   // Maximum sites to return; 0 = no cap (the server walks every
   // @odata.nextLink page). Use ListAllSites for tenant-wide enumeration.
   int32 limit = 2;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 3;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -746,8 +702,6 @@ message ListSitesResponse {
 message ListAllSitesRequest {
   // When false, personal (OneDrive) sites are filtered out of the stream.
   bool include_personal_sites = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -763,8 +717,6 @@ message GetSiteRequest {
   // Site id, or `{hostname}:/{server-relative-path}` (e.g.
   // `contoso.sharepoint.com:/sites/finance`).
   string site_id = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -781,8 +733,6 @@ message GetSiteResponse {
 message ListSubsitesRequest {
   // Parent site id.
   string site_id = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -799,8 +749,6 @@ message DeltaSitesRequest {
   // full enumeration of every site; `latest` = emit no sites, only the
   // current delta link. The server validates the link as for DeltaDriveItems.
   string delta_link = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -834,8 +782,6 @@ message ListDrivesRequest {
   string user_id = 2;
   // Group id; the group's (Teams) drives.
   string group_id = 3;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 4;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -852,8 +798,6 @@ message ListDrivesResponse {
 message GetDriveRequest {
   // Drive id.
   string drive_id = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -877,8 +821,6 @@ message ListChildrenRequest {
   string folder_id = 3;
   // Per-item expansions to fetch; unset = metadata only.
   DriveItemInclude include = 4;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 5;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -901,8 +843,6 @@ message GetItemRequest {
   // Per-item expansions to fetch; unset = metadata plus list columns (the
   // first-revision behaviour).
   DriveItemInclude include = 4;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 5;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -936,8 +876,6 @@ message DownloadContentRequest {
   // Per-item expansions to fetch on the leading metadata message; unset =
   // metadata plus list columns.
   DriveItemInclude include = 8;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 9;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -975,8 +913,6 @@ message DeltaDriveItemsRequest {
   DeltaPreferences preferences = 4;
   // Per-item expansions to fetch; unset = metadata only.
   DriveItemInclude include = 5;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 6;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1003,8 +939,6 @@ message ListItemVersionsRequest {
   string drive_id = 1;
   // Item id whose versions are listed.
   string item_id = 2;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 3;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1025,8 +959,6 @@ message ListListsRequest {
   string site_id = 1;
   // When false, hidden and system lists are filtered out of the stream.
   bool include_hidden = 2;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 3;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1046,8 +978,6 @@ message GetListRequest {
   // Drive id whose backing list is wanted (/drives/{id}/list) when list_id
   // is empty.
   string drive_id = 3;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 4;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1073,8 +1003,6 @@ message ListListItemsRequest {
   string filter = 3;
   // Per-item expansions to fetch; unset = fields only.
   ListItemInclude include = 4;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 5;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1095,8 +1023,6 @@ message GetListItemRequest {
   string item_id = 3;
   // Per-item expansions to fetch; unset = fields only.
   ListItemInclude include = 4;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 5;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1121,8 +1047,6 @@ message DeltaListItemsRequest {
   string delta_link = 3;
   // Per-item expansions to fetch; unset = fields only.
   ListItemInclude include = 4;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 5;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1151,8 +1075,6 @@ message ListColumnsRequest {
   // content type of the list when list_id is set (a list item names one of
   // these), else a content type of the site. Both empty = the site's columns.
   string content_type_id = 3;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 4;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1172,8 +1094,6 @@ message ListColumnsResponse {
 message ListPermissionsRequest {
   // The resource whose ACL is listed.
   PermissionTarget target = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1190,8 +1110,6 @@ message GetPermissionRequest {
   PermissionTarget target = 1;
   // Permission id.
   string permission_id = 2;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 3;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1223,8 +1141,6 @@ message CreateSharingLinkRequest {
   repeated SharingRecipient recipients = 7;
   // True mails the link to `recipients`.
   bool send_notification = 8;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 9;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1259,8 +1175,6 @@ message InviteRecipientsRequest {
   // False removes the permissions the item inherits when it is shared for the
   // first time. Unset = Graph's default (keep them).
   optional bool retain_inherited_permissions = 9;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 10;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1285,8 +1199,6 @@ message UpdatePermissionRequest {
   bool clear_expires_at = 5;
   // New password. Unset = leave it. OneDrive personal only.
   optional string password = 6;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 7;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1303,8 +1215,6 @@ message DeletePermissionRequest {
   PermissionTarget target = 1;
   // Permission id.
   string permission_id = 2;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 3;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1322,8 +1232,6 @@ message GrantLinkAccessRequest {
   repeated SharingRecipient recipients = 3;
   // Roles to grant: `read` or `write`. At least one.
   repeated string roles = 4;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 5;
   // The link's `share_id` from the answer that created it. Empty = the
   // permission is read to find it. Graph leaves it out of that read for an app
   // whose site grant is `write`; the call then answers FAILED_PRECONDITION.
@@ -1346,8 +1254,6 @@ message RevokeLinkAccessRequest {
   string permission_id = 2;
   // Who may no longer use the link. At least one.
   repeated SharingRecipient grantees = 3;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 4;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1364,8 +1270,6 @@ message RevokeLinkAccessResponse {
 
 // Request to list the users of the tenant.
 message ListUsersRequest {
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 1;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1378,8 +1282,6 @@ message ListUsersResponse {
 
 // Request to list the groups of the tenant.
 message ListGroupsRequest {
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 1;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1394,8 +1296,6 @@ message ListGroupsResponse {
 message ListGroupTransitiveMembersRequest {
   // Graph object id of the group.
   string group_id = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1410,8 +1310,6 @@ message ListGroupTransitiveMembersResponse {
 message ListUserTransitiveMemberOfRequest {
   // Graph object id or user principal name of the user.
   string user_id = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1431,8 +1329,6 @@ message DeltaGroupsRequest {
   // Also report membership changes. On a full enumeration this lists every
   // direct member of every group.
   bool include_members = 2;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 3;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1458,8 +1354,6 @@ message DeltaUsersRequest {
   // every user; `latest` = emit no users, only the current delta link. The
   // server validates the link as for DeltaDriveItems.
   string delta_link = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1482,8 +1376,6 @@ message DeltaUsersResponse {
 message GetGroupRequest {
   // Graph object id of the group.
   string group_id = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1502,8 +1394,6 @@ message CreateGroupRequest {
   // not mail-enabled. id, mail and security_identifier are Graph's to set
   // and must be empty.
   GraphGroup group = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1527,8 +1417,6 @@ message UpdateGroupRequest {
   optional string mail_nickname = 4;
   // New visibility: `Public` or `Private`. Microsoft 365 groups only.
   optional string visibility = 5;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 6;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1541,8 +1429,6 @@ message UpdateGroupResponse {}
 message DeleteGroupRequest {
   // Graph object id of the group.
   string group_id = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1556,8 +1442,6 @@ message AddGroupMemberRequest {
   string group_id = 1;
   // Graph object id of the user, group or other directory object to add.
   string member_id = 2;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 3;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1571,8 +1455,6 @@ message RemoveGroupMemberRequest {
   string group_id = 1;
   // Graph object id of the member.
   string member_id = 2;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 3;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1596,8 +1478,6 @@ message SyncRequest {
   string folder_path = 2;
   // When true, file bytes are inlined on file items up to max_inline_bytes.
   bool include_content = 3;
-  // Catalog connection to crawl. Empty = the process-default (env) connection.
-  string connection_id = 4;
   // The resume cursor a previous Sync ended with. Empty = full enumeration
   // (and the server starts tracking delta links for the next pass); set =
   // incremental pass emitting only changes, deletes included, since then.
@@ -1674,8 +1554,6 @@ message SetSiteRoleInheritanceRequest {
   // When breaking inheritance on a list or folder: also make everything
   // under it that has its own role assignments inherit again.
   bool clear_subscopes = 4;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 5;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1694,8 +1572,6 @@ message CreateSiteGroupRequest {
   string title = 2;
   // Description; empty = none.
   string description = 3;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 4;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1712,8 +1588,6 @@ message DeleteSiteGroupRequest {
   string site_id = 1;
   // Id of the SharePoint group within the site collection.
   int32 group_id = 2;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 3;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1734,8 +1608,6 @@ message AddSiteGroupMemberRequest {
     // User principal name of an Entra user.
     string user_principal_name = 4;
   }
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 5;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1754,8 +1626,6 @@ message RemoveSiteGroupMemberRequest {
   int32 group_id = 2;
   // Id of the member within the site collection (`SitePrincipal.id`).
   int32 member_id = 3;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 4;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1767,8 +1637,6 @@ message RemoveSiteGroupMemberResponse {}
 message ListSiteRoleDefinitionsRequest {
   // Site id.
   string site_id = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1787,8 +1655,6 @@ message AddSiteRoleAssignmentRequest {
   int32 principal_id = 2;
   // Id of the permission level (`SiteRoleDefinition.id`).
   int64 role_definition_id = 3;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 4;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1804,8 +1670,6 @@ message RemoveSiteRoleAssignmentRequest {
   int32 principal_id = 2;
   // Id of the permission level (`SiteRoleDefinition.id`).
   int64 role_definition_id = 3;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 4;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1817,8 +1681,6 @@ message RemoveSiteRoleAssignmentResponse {}
 message ListSiteGroupsRequest {
   // Site id.
   string site_id = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1835,8 +1697,6 @@ message ListSiteGroupMembersRequest {
   string site_id = 1;
   // Id of the SharePoint group within the site collection.
   int32 group_id = 2;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 3;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1851,8 +1711,6 @@ message ListSiteGroupMembersResponse {
 message ListSiteRoleAssignmentsRequest {
   // What to read the role assignments of.
   SiteSecurable securable = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1880,8 +1738,6 @@ message ListSiteChangesRequest {
   repeated SiteChangeObject objects = 5;
   // Only entries of these types. Empty = every type.
   repeated SiteChangeType types = 6;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 7;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1901,8 +1757,6 @@ message ListSiteChangesResponse {
 message GetSiteRoleInheritanceRequest {
   // What to read.
   SiteSecurable securable = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1920,8 +1774,6 @@ message GetSiteRoleInheritanceResponse {
 message GetTermStoreRequest {
   // Site id.
   string site_id = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1936,8 +1788,6 @@ message GetTermStoreResponse {
 message ListTermGroupsRequest {
   // Site id.
   string site_id = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1954,8 +1804,6 @@ message ListTermSetsRequest {
   string site_id = 1;
   // Id of the term group.
   string group_id = 2;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 3;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1975,8 +1823,6 @@ message ListTermsRequest {
   // Id of the term whose children to list. Empty = the terms at the root of
   // the set.
   string parent_term_id = 3;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 4;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -1991,8 +1837,6 @@ message ListTermsResponse {
 message ListGroupOwnersRequest {
   // Graph object id of the group.
   string group_id = 1;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 2;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }

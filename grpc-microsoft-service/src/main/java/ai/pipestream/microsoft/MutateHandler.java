@@ -10,7 +10,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -112,7 +111,7 @@ final class MutateHandler implements StreamObserver<MutateRequest> {
     }
 
     private void send(List<MutateRequest> batch) throws InterruptedException {
-        Map<String, List<Planned<?>>> byConnection = new LinkedHashMap<>();
+        List<Planned<?>> ops = new ArrayList<>();
         for (MutateRequest request : batch) {
             try {
                 Optional<String> failedDependency = request.getDependsOnList().stream()
@@ -128,21 +127,18 @@ final class MutateHandler implements StreamObserver<MutateRequest> {
                     responses.onNext(planned.answer(null));
                     continue;
                 }
-                byConnection.computeIfAbsent(planned.session().connectionId(),
-                        id -> new ArrayList<>()).add(planned);
+                ops.add(planned);
             } catch (InterruptedException e) {
                 throw e;
             } catch (Exception e) {
                 refuse(request, GraphErrors.toWriteError(e));
             }
         }
-        for (List<Planned<?>> ops : byConnection.values()) {
-            sendBatch(ops);
-        }
+        sendBatch(ops);
     }
 
     /**
-     * Sends the ops of one connection as fully parallel batches: an op goes in the batch after
+     * Sends the ops as fully parallel batches: an op goes in the batch after
      * the ones it depends on, and is refused when one of those failed.
      */
     private void sendBatch(List<Planned<?>> ops) throws InterruptedException {
@@ -226,30 +222,25 @@ final class MutateHandler implements StreamObserver<MutateRequest> {
 
     private Planned<?> plan(MutateRequest request) throws IOException, InterruptedException {
         return switch (request.getOpCase()) {
-            case CREATE_FOLDER -> planned(request, request.getCreateFolder().getConnectionId(),
+            case CREATE_FOLDER -> planned(request,
                     session -> plans.createFolder(request.getCreateFolder()),
                     MutateResponse.Builder::setCreateFolder);
             case UPDATE_DRIVE_ITEM -> planned(request,
-                    request.getUpdateDriveItem().getConnectionId(),
                     session -> plans.updateDriveItem(session, request.getUpdateDriveItem()),
                     MutateResponse.Builder::setUpdateDriveItem);
             case DELETE_DRIVE_ITEM -> planned(request,
-                    request.getDeleteDriveItem().getConnectionId(),
                     session -> plans.deleteDriveItem(request.getDeleteDriveItem()),
                     MutateResponse.Builder::setDeleteDriveItem);
             case RESTORE_DRIVE_ITEM_VERSION -> planned(request,
-                    request.getRestoreDriveItemVersion().getConnectionId(),
                     session -> plans.restoreDriveItemVersion(request.getRestoreDriveItemVersion()),
                     MutateResponse.Builder::setRestoreDriveItemVersion);
-            case CREATE_LIST_ITEM -> planned(request, request.getCreateListItem().getConnectionId(),
+            case CREATE_LIST_ITEM -> planned(request,
                     session -> plans.createListItem(session, request.getCreateListItem()),
                     MutateResponse.Builder::setCreateListItem);
             case UPDATE_LIST_ITEM_FIELDS -> planned(request,
-                    request.getUpdateListItemFields().getConnectionId(),
-                    session -> plans.updateListItemFields(session,
-                            request.getUpdateListItemFields()),
+                    session -> plans.updateListItemFields(session, request.getUpdateListItemFields()),
                     MutateResponse.Builder::setUpdateListItemFields);
-            case DELETE_LIST_ITEM -> planned(request, request.getDeleteListItem().getConnectionId(),
+            case DELETE_LIST_ITEM -> planned(request,
                     session -> plans.deleteListItem(request.getDeleteListItem()),
                     MutateResponse.Builder::setDeleteListItem);
             case OP_NOT_SET -> throw new IllegalArgumentException("the op is empty");
@@ -267,9 +258,9 @@ final class MutateHandler implements StreamObserver<MutateRequest> {
                 throws IOException, InterruptedException;
     }
 
-    private <R> Planned<R> planned(MutateRequest request, String connectionId, Planner<R> planner,
+    private <R> Planned<R> planned(MutateRequest request, Planner<R> planner,
             BiConsumer<MutateResponse.Builder, R> setter) throws IOException, InterruptedException {
-        MicrosoftSessions.Session session = sessions.resolve(connectionId);
+        MicrosoftSessions.Session session = sessions.session();
         return new Planned<>(request, session, planner.plan(session), setter);
     }
 }

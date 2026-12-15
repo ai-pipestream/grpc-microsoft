@@ -2,23 +2,21 @@ package ai.pipestream.microsoft;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ai.pipestream.integration.v1.ConnectionContext;
+import ai.pipestream.integration.v1.ConnectorServiceGrpc;
+import ai.pipestream.integration.v1.InvokeActionRequest;
+import ai.pipestream.microsoft.v1.ConnectorSecrets;
+import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.ListSiteGroupsRequest;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
-import ai.pipestream.sync.v1.Connection;
-import ai.pipestream.sync.v1.ConnectionKind;
-import ai.pipestream.sync.v1.ConnectionServiceGrpc;
-import ai.pipestream.sync.v1.GetConnectionRequest;
-import ai.pipestream.sync.v1.GetConnectionResponse;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.google.protobuf.Timestamp;
+import com.google.protobuf.Any;
 import com.sun.net.httpserver.HttpServer;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
-import io.grpc.Status;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
-import io.grpc.stub.StreamObserver;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
@@ -27,12 +25,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.Signature;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -43,7 +41,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** A SharePoint REST token is requested with the credential of the session that makes the call. */
+/**
+ * A SharePoint REST token is requested with the credential of the session that makes the call:
+ * the process connection of {@code MicrosoftService}, or a saved connection that
+ * {@code ConnectorService.InvokeAction} carries.
+ */
 class SharePointTokenSessionTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -55,18 +57,18 @@ class SharePointTokenSessionTest {
     private record TokenRequest(String path, Map<String, String> form, String issued) {
     }
 
-    private final Map<String, Connection> rows = new ConcurrentHashMap<>();
     private final List<TokenRequest> tokenRequests = new CopyOnWriteArrayList<>();
     private final AtomicInteger issued = new AtomicInteger();
     private final ExecutorService executor = Executors.newCachedThreadPool();
     private FakeGraphServer fake;
     private HttpServer authority;
-    private Server catalog;
     private Server server;
-    private ManagedChannel catalogChannel;
     private ManagedChannel channel;
     private MicrosoftGrpcService service;
     private MicrosoftServiceGrpc.MicrosoftServiceBlockingStub stub;
+    private MicrosoftConnectorGrpcService connector;
+    private Server connectorServer;
+    private ManagedChannel connectorChannel;
 
     @BeforeEach
     void start() throws Exception {
@@ -92,41 +94,35 @@ class SharePointTokenSessionTest {
             exchange.close();
         });
         authority.start();
-        String catalogName = InProcessServerBuilder.generateName();
-        catalog = InProcessServerBuilder.forName(catalogName).directExecutor()
-                .addService(new ConnectionServiceGrpc.ConnectionServiceImplBase() {
-                    @Override
-                    public void getConnection(GetConnectionRequest request,
-                            StreamObserver<GetConnectionResponse> observer) {
-                        Connection row = rows.get(request.getConnectionId());
-                        if (row == null || !request.getIncludeSecret()) {
-                            observer.onError(Status.NOT_FOUND.asRuntimeException());
-                            return;
-                        }
-                        observer.onNext(GetConnectionResponse.newBuilder().setConnection(row).build());
-                        observer.onCompleted();
-                    }
-                }).build().start();
-        catalogChannel = InProcessChannelBuilder.forName(catalogName).directExecutor().build();
         MicrosoftConnectorConfig defaults = MicrosoftConnectorConfig.builder().tenantId("default-tenant")
                 .clientId("default-client").clientCertificatePem(pem(FIRST)).graphBaseUrl(fake.baseUrl())
-                .authority("http://127.0.0.1:" + authority.getAddress().getPort()).build();
+                .authority(authorityUrl()).build();
         service = new MicrosoftGrpcService(defaults,
                 new GraphFiles(new GraphClient(fake.baseUrl(), () -> "default-graph-token")), 0, null,
-                ConnectionServiceGrpc.newBlockingStub(catalogChannel),
                 MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES);
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(executor).addService(service).build().start();
         channel = InProcessChannelBuilder.forName(name).build();
         stub = MicrosoftServiceGrpc.newBlockingStub(channel);
+        connector = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS, MicrosoftSessions.newHttpClient(),
+                InstantSource.system());
+        String connectorName = InProcessServerBuilder.generateName();
+        connectorServer = InProcessServerBuilder.forName(connectorName).executor(executor).addService(connector)
+                .build().start();
+        connectorChannel = InProcessChannelBuilder.forName(connectorName).build();
+    }
+
+    private String authorityUrl() {
+        return "http://127.0.0.1:" + authority.getAddress().getPort();
     }
 
     @AfterEach
     void stop() {
+        connectorChannel.shutdownNow();
+        connectorServer.shutdownNow();
+        connector.close();
         channel.shutdownNow();
         server.shutdownNow();
-        catalogChannel.shutdownNow();
-        catalog.shutdownNow();
         executor.shutdownNow();
         authority.stop(0);
         fake.close();
@@ -145,16 +141,28 @@ class SharePointTokenSessionTest {
                 .generateCertificate(new ByteArrayInputStream(block.getBytes(StandardCharsets.US_ASCII)));
     }
 
-    private void row(String tenantId, String clientId, String pemName, long updatedAtSeconds) throws Exception {
-        rows.put("contoso", Connection.newBuilder().setConnectionId("contoso")
-                .setKind(ConnectionKind.CONNECTION_KIND_MICROSOFT).setTenantId(tenantId).setClientId(clientId)
-                .setClientCertificatePem(pem(pemName))
-                .setUpdatedAt(Timestamp.newBuilder().setSeconds(updatedAtSeconds)).build());
+    /** A saved connection signed in with the certificate in {@code pemName}. */
+    private ConnectionContext saved(String connectionId, String tenantId, String clientId, String pemName)
+            throws Exception {
+        return ConnectionContext.newBuilder().setConnectionId(connectionId)
+                .setSettings(Any.pack(ConnectorSettings.newBuilder().setTenantId(tenantId).setClientId(clientId)
+                        .setGraphBaseUrl(fake.baseUrl()).setAuthority(authorityUrl()).build()))
+                .setSecrets(Any.pack(ConnectorSecrets.newBuilder().setClientCertificatePem(pem(pemName)).build()))
+                .build();
     }
 
-    private void listSiteGroups(String connectionId) {
-        stub.listSiteGroups(ListSiteGroupsRequest.newBuilder().setSiteId("s1").setConnectionId(connectionId)
-                .build()).forEachRemaining(group -> { });
+    /** Lists the site groups of the process connection through {@code MicrosoftService}. */
+    private void listSiteGroups() {
+        stub.listSiteGroups(ListSiteGroupsRequest.newBuilder().setSiteId("s1").build())
+                .forEachRemaining(group -> { });
+    }
+
+    /** Lists the site groups of a saved connection through {@code ConnectorService.InvokeAction}. */
+    private void listSiteGroups(ConnectionContext connection) {
+        ConnectorServiceGrpc.newBlockingStub(connectorChannel).invokeAction(InvokeActionRequest.newBuilder()
+                .setConnection(connection).setCustomActionId("list_site_groups")
+                .setRequest(Any.pack(ListSiteGroupsRequest.newBuilder().setSiteId("s1").build())).build())
+                .forEachRemaining(frame -> { });
     }
 
     /** The token requests for the SharePoint host, in order. */
@@ -186,38 +194,36 @@ class SharePointTokenSessionTest {
 
     @Test
     void aReplacedCertificateSignsTheNextSharePointToken() throws Exception {
-        row("contoso-tenant", "contoso-client", FIRST, 100);
-        listSiteGroups("contoso");
-        listSiteGroups("contoso");
+        ConnectionContext first = saved("contoso", "contoso-tenant", "contoso-client", FIRST);
+        listSiteGroups(first);
+        listSiteGroups(first);
 
         assertThat(sharePointTokenRequests()).hasSize(1);
-        TokenRequest first = sharePointTokenRequests().get(0);
-        claimsSignedBy(first, FIRST);
+        TokenRequest firstToken = sharePointTokenRequests().get(0);
+        claimsSignedBy(firstToken, FIRST);
 
-        row("contoso-tenant", "contoso-client", SECOND, 200);
-        listSiteGroups("contoso");
-        listSiteGroups("contoso");
+        ConnectionContext replaced = saved("contoso", "contoso-tenant", "contoso-client", SECOND);
+        listSiteGroups(replaced);
+        listSiteGroups(replaced);
 
         assertThat(sharePointTokenRequests()).hasSize(2);
         TokenRequest second = sharePointTokenRequests().get(1);
         claimsSignedBy(second, SECOND);
         assertThat(second.path()).isEqualTo("/contoso-tenant/oauth2/v2.0/token");
         assertThat(second.form()).containsEntry("client_id", "contoso-client");
-        assertThat(sharePointBearers()).containsExactly("Bearer " + first.issued(),
-                "Bearer " + first.issued(), "Bearer " + second.issued(), "Bearer " + second.issued());
+        assertThat(sharePointBearers()).containsExactly("Bearer " + firstToken.issued(),
+                "Bearer " + firstToken.issued(), "Bearer " + second.issued(), "Bearer " + second.issued());
     }
 
     @Test
     void aChangedClientAndTenantAreUsedForTheNextSharePointToken() throws Exception {
-        row("contoso-tenant", "contoso-client", FIRST, 100);
-        listSiteGroups("contoso");
+        listSiteGroups(saved("contoso", "contoso-tenant", "contoso-client", FIRST));
         assertThat(sharePointTokenRequests()).singleElement().satisfies(request -> {
             assertThat(request.path()).isEqualTo("/contoso-tenant/oauth2/v2.0/token");
             assertThat(request.form()).containsEntry("client_id", "contoso-client");
         });
 
-        row("fabrikam-tenant", "fabrikam-client", FIRST, 200);
-        listSiteGroups("contoso");
+        listSiteGroups(saved("contoso", "fabrikam-tenant", "fabrikam-client", FIRST));
 
         assertThat(sharePointTokenRequests()).hasSize(2);
         TokenRequest second = sharePointTokenRequests().get(1);
@@ -231,9 +237,9 @@ class SharePointTokenSessionTest {
 
     @Test
     void theDefaultConnectionRequestsItsSharePointTokenOnce() throws Exception {
-        listSiteGroups("");
-        listSiteGroups("");
-        listSiteGroups(MicrosoftSessions.DEFAULT_CONNECTION_ID);
+        listSiteGroups();
+        listSiteGroups();
+        listSiteGroups();
 
         assertThat(sharePointTokenRequests()).hasSize(1);
         TokenRequest only = sharePointTokenRequests().get(0);
@@ -245,7 +251,7 @@ class SharePointTokenSessionTest {
 
     @Test
     void concurrentFirstCallsRequestOneSharePointToken() throws Exception {
-        row("contoso-tenant", "contoso-client", FIRST, 100);
+        ConnectionContext contoso = saved("contoso", "contoso-tenant", "contoso-client", FIRST);
         int callers = 8;
         CountDownLatch go = new CountDownLatch(1);
         List<Future<?>> calls = new ArrayList<>();
@@ -253,7 +259,7 @@ class SharePointTokenSessionTest {
             for (int i = 0; i < callers; i++) {
                 calls.add(pool.submit(() -> {
                     go.await();
-                    listSiteGroups("contoso");
+                    listSiteGroups(contoso);
                     return null;
                 }));
             }
@@ -269,15 +275,13 @@ class SharePointTokenSessionTest {
     }
 
     @Test
-    void eachInlineSessionSignsWithItsOwnCredential() throws Exception {
-        SharePointRest rest = new SharePointRest(SharePointRest::certificateTokens);
-        String site = fake.baseUrl() + "/sites/Team";
-        MicrosoftSessions.Session one = service.sessions().inline("tenant-one", "client-one", "", pem(FIRST));
-        MicrosoftSessions.Session two = service.sessions().inline("tenant-two", "client-two", "", pem(SECOND));
+    void eachSavedConnectionSignsWithItsOwnCredential() throws Exception {
+        ConnectionContext one = saved("one", "tenant-one", "client-one", FIRST);
+        ConnectionContext two = saved("two", "tenant-two", "client-two", SECOND);
 
-        rest.webAt(one, site).get("/web/sitegroups");
-        rest.webAt(one, site).get("/web/sitegroups");
-        rest.webAt(two, site).get("/web/sitegroups");
+        listSiteGroups(one);
+        listSiteGroups(one);
+        listSiteGroups(two);
 
         assertThat(sharePointTokenRequests()).hasSize(2);
         TokenRequest first = sharePointTokenRequests().get(0);
@@ -288,5 +292,10 @@ class SharePointTokenSessionTest {
         assertThat(claimsSignedBy(second, SECOND).path("iss").asText()).isEqualTo("client-two");
         assertThat(sharePointBearers()).containsExactly("Bearer " + first.issued(), "Bearer " + first.issued(),
                 "Bearer " + second.issued());
+        List<TokenRequest> graphTokens = tokenRequests.stream()
+                .filter(request -> !sharePointTokenRequests().contains(request)).toList();
+        assertThat(graphTokens).hasSize(2);
+        assertThat(claimsSignedBy(graphTokens.get(0), FIRST).path("iss").asText()).isEqualTo("client-one");
+        assertThat(claimsSignedBy(graphTokens.get(1), SECOND).path("iss").asText()).isEqualTo("client-two");
     }
 }

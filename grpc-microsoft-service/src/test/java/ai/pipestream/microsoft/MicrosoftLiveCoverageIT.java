@@ -113,7 +113,6 @@ class MicrosoftLiveCoverageIT {
     /** The Graph route each rpc is served by (the main one, for the report). */
     private static final Map<String, String> ROUTES = Map.ofEntries(
             Map.entry("GetMe", "GET /me"),
-            Map.entry("ProbeConnection", "GET /sites/getAllSites"),
             Map.entry("ListSites", "GET /sites?search="),
             Map.entry("ListAllSites", "GET /sites/getAllSites"),
             Map.entry("GetSite", "GET /sites/{site-id}"),
@@ -365,22 +364,7 @@ class MicrosoftLiveCoverageIT {
     // ======================================================================
 
     private void exercise() {
-        // ------------------------------------------------ identity / probe --
-        unary("ProbeConnection", "ProbeConnection [configured credentials]",
-                s -> s.probeConnection(ProbeConnectionRequest.newBuilder().setLimit(3).build()),
-                MicrosoftLiveCoverageIT::probeDetail);
-        unary("ProbeConnection", "ProbeConnection [inline credentials]",
-                s -> s.probeConnection(ProbeConnectionRequest.newBuilder().setTenantId(config.tenantId())
-                        .setClientId(config.clientId()).setClientSecret(config.clientSecret())
-                        .setLimit(1).build()),
-                MicrosoftLiveCoverageIT::probeDetail);
-        if (notBlank(config.clientCertificatePem())) {
-            unary("ProbeConnection", "ProbeConnection [inline certificate, no secret]",
-                    s -> s.probeConnection(ProbeConnectionRequest.newBuilder().setTenantId(config.tenantId())
-                            .setClientId(config.clientId())
-                            .setClientCertificatePem(config.clientCertificatePem()).setLimit(1).build()),
-                    MicrosoftLiveCoverageIT::probeDetail);
-        }
+        // ------------------------------------------------------- identity --
         unary("GetMe", "GetMe [app-only token]",
                 s -> s.getMe(GetMeRequest.getDefaultInstance()),
                 r -> "user " + r.getUser().getId());
@@ -692,11 +676,6 @@ class MicrosoftLiveCoverageIT {
         }
         kinds.put("distinct non-public domains", own.size());
         return kinds;
-    }
-
-    private static String probeDetail(ProbeConnectionResponse r) {
-        return "ok=" + r.getOk() + ", " + r.getAuthMode().name() + ", " + r.getSiteIdsCount() + " site id(s)"
-                + (r.getOk() ? "" : ", " + r.getErrorMessage());
     }
 
     /** Drives of a site, for candidate ranking only; the real call below reports errors. */

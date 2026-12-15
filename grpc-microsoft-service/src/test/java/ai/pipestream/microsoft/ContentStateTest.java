@@ -49,7 +49,7 @@ class ContentStateTest {
                 AuthMode.AUTH_MODE_UNSPECIFIED));
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(executor)
-                .addService(new MicrosoftGrpcService(config, files, 0, null, null, 4))
+                .addService(new MicrosoftGrpcService(config, files, 0, null, 4))
                 .build().start();
         channel = InProcessChannelBuilder.forName(name).build();
         stub = MicrosoftServiceGrpc.newBlockingStub(channel);

@@ -56,8 +56,6 @@ import ai.pipestream.microsoft.v1.ListSubsitesRequest;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
 import ai.pipestream.microsoft.v1.Permission;
 import ai.pipestream.microsoft.v1.PermissionTarget;
-import ai.pipestream.microsoft.v1.ProbeConnectionRequest;
-import ai.pipestream.microsoft.v1.ProbeConnectionResponse;
 import ai.pipestream.microsoft.v1.RetentionBehavior;
 import ai.pipestream.microsoft.v1.SharePointList;
 import ai.pipestream.microsoft.v1.Site;
@@ -126,7 +124,7 @@ class MicrosoftRpcSurfaceTest {
         GraphFiles files = new GraphFiles(new GraphClient(fake.baseUrl(), () -> "token", mode));
         String name = InProcessServerBuilder.generateName();
         servers.add(InProcessServerBuilder.forName(name).executor(executor)
-                .addService(new MicrosoftGrpcService(config, files, 0, null, null, 4,
+                .addService(new MicrosoftGrpcService(config, files, 0, null, 4,
                         downloadMaxChunkBytes))
                 .build().start());
         ManagedChannel channel = InProcessChannelBuilder.forName(name).build();
@@ -183,34 +181,6 @@ class MicrosoftRpcSurfaceTest {
         assertThat(code(() -> appStub.getMe(GetMeRequest.getDefaultInstance())))
                 .isEqualTo(Status.Code.FAILED_PRECONDITION);
         assertThat(fake.requestsTo("/me")).hasSize(1);
-    }
-
-    @Test
-    void probeConnectionReportsAuthModeAndNeverEchoesAnInlineSecret() {
-        fake.stub("/sites/getAllSites", MicrosoftFixtures.sitesJson(
-                MicrosoftFixtures.siteJson("s1", "A"), MicrosoftFixtures.siteJson("s2", "B"),
-                MicrosoftFixtures.siteJson("s3", "C")));
-        ProbeConnectionResponse ok = appStub.probeConnection(ProbeConnectionRequest.newBuilder()
-                .setLimit(2).build());
-        assertThat(fake.only("/sites/getAllSites").query()).isEqualTo("$select=id");
-        assertThat(ok.getOk()).isTrue();
-        assertThat(ok.getAuthMode()).isEqualTo(AuthMode.AUTH_MODE_APPLICATION);
-        assertThat(ok.getSiteIdsList()).containsExactly("s1", "s2");
-        assertThat(ok.getConnectionId()).isEqualTo("default");
-
-        fake.stub("/tenant-x/oauth2/v2.0/token", new FakeGraphServer.Stub(401,
-                "{\"error\":\"invalid_client\",\"error_description\":\"AADSTS7000215 bad secret\"}"
-                        .getBytes(StandardCharsets.UTF_8), Map.of("content-type", "application/json")));
-        ProbeConnectionResponse failed = stub.probeConnection(ProbeConnectionRequest.newBuilder()
-                .setTenantId("tenant-x").setClientId("app-x").setClientSecret("s3cr3t-value").build());
-        assertThat(failed.getOk()).isFalse();
-        assertThat(failed.getConnectionId()).isEmpty();
-        assertThat(failed.getAuthMode()).isEqualTo(AuthMode.AUTH_MODE_APPLICATION);
-        assertThat(failed.getErrorMessage()).contains("invalid_client").doesNotContain("s3cr3t-value");
-        assertThat(failed.toString()).doesNotContain("s3cr3t-value");
-
-        assertThat(code(() -> stub.probeConnection(ProbeConnectionRequest.newBuilder()
-                .setTenantId("tenant-x").build()))).isEqualTo(Status.Code.INVALID_ARGUMENT);
     }
 
     // ------------------------------------------------------------ sites
@@ -656,16 +626,16 @@ class MicrosoftRpcSurfaceTest {
                 .tenantId("tenant-1").clientId("client-1").clientSecret("env-secret")
                 .graphBaseUrl(fake.baseUrl()).authority(fake.baseUrl()).build();
         GraphFiles files = new GraphFiles(new GraphClient(fake.baseUrl(), () -> "token"));
-        assertThatThrownBy(() -> new MicrosoftGrpcService(config, files, 0, null, null, 9, 8))
+        assertThatThrownBy(() -> new MicrosoftGrpcService(config, files, 0, null, 9, 8))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("downloadChunkBytes 9")
                 .hasMessageContaining("downloadMaxChunkBytes 8");
-        assertThatThrownBy(() -> new MicrosoftGrpcService(config, files, 0, null, null, 1, 0))
+        assertThatThrownBy(() -> new MicrosoftGrpcService(config, files, 0, null, 1, 0))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new MicrosoftGrpcService(config, files, 0, null, null,
+        assertThatThrownBy(() -> new MicrosoftGrpcService(config, files, 0, null,
                 MicrosoftGrpcService.DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES + 1))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(new MicrosoftGrpcService(config, files, 0, null, null, 8, 8)).isNotNull();
+        assertThat(new MicrosoftGrpcService(config, files, 0, null, 8, 8)).isNotNull();
     }
 
     private static byte[] chunks(List<DownloadContentResponse> stream) throws java.io.IOException {

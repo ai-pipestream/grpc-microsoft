@@ -595,7 +595,7 @@ public final class MicrosoftConnectorGrpcService
 
     /** A tenant with the {@code MicrosoftService} its custom actions run on, signed in as the connection. */
     private Tenant tenant(byte[] fingerprint, ConnectorSettings settings, MicrosoftSessions.Session session) {
-        MicrosoftGrpcService vendor = new MicrosoftGrpcService(session.config(), session.files(), 0L, null, null,
+        MicrosoftGrpcService vendor = new MicrosoftGrpcService(session.config(), session.files(), 0L, null,
                 MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES, MicrosoftGrpcService.DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES,
                 http);
         return new Tenant(fingerprint, settings, session, vendor.bindService());

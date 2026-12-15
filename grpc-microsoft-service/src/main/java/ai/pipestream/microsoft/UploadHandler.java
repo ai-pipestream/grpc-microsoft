@@ -198,7 +198,7 @@ final class UploadHandler implements StreamObserver<UploadItemRequest> {
             throw new IllegalArgumentException(
                     "size, resume_offset and fragment_bytes must not be negative");
         }
-        session = sessions.resolve(first.getConnectionId());
+        session = sessions.session();
         itemRoute = GraphPaths.childByName(first.getDriveId(), first.getParentId(),
                 first.getParentPath(), first.getName());
         WritePlans.conflict(first.getConflictBehavior());

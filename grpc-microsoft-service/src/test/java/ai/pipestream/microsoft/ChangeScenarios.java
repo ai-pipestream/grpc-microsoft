@@ -206,7 +206,7 @@ final class ChangeScenarios {
      * The renewer of a run: its clock stands at the run's start, so the
      * expirations it asks for are the same when the run is replayed.
      */
-    static SubscriptionRenewer renewer(SubscriptionRenewer.Graphs graphs, NotificationBus bus,
+    static SubscriptionRenewer renewer(Supplier<GraphSubscriptions> graphs, NotificationBus bus,
             Backend backend) {
         return new SubscriptionRenewer(graphs, bus, backend.clientState(),
                 java.time.Clock.fixed(backend.startedAt(), java.time.ZoneOffset.UTC), RENEW_BEFORE);
@@ -567,7 +567,7 @@ final class ChangeScenarios {
     private String findAfterRestart() throws Exception {
         String id = need(subscriptionId, "a subscription");
         SubscriptionRenewer fresh = restarted.get();
-        int found = fresh.adopt("");
+        int found = fresh.adopt();
         check(fresh.renewals().stream().anyMatch(one -> one.getSubscription().getId().equals(id)),
                 "a new renewer did not find the subscription");
         return found + " subscription(s) with this run's clientState found";

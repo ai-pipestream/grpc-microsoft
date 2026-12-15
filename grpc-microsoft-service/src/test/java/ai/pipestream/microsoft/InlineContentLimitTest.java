@@ -11,8 +11,6 @@ import ai.pipestream.microsoft.v1.SyncResponse;
 import com.google.protobuf.ByteString;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
-import io.grpc.Status;
-import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import org.junit.jupiter.api.AfterEach;
@@ -31,7 +29,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Inline content ({@code Sync} with {@code include_content}) is held to the tighter of the configured limit and
@@ -64,7 +61,7 @@ class InlineContentLimitTest {
                 AuthMode.AUTH_MODE_UNSPECIFIED));
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(executor)
-                .addService(new MicrosoftGrpcService(config, files, 0, null, null, 4))
+                .addService(new MicrosoftGrpcService(config, files, 0, null, 4))
                 .build().start();
         channel = InProcessChannelBuilder.forName(name).build();
         stub = MicrosoftServiceGrpc.newBlockingStub(channel);

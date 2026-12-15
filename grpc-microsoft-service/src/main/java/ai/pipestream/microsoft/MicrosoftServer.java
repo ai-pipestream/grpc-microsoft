@@ -89,18 +89,7 @@ public final class MicrosoftServer {
         java.util.List<AutoCloseable> closables = new java.util.ArrayList<>();
         java.util.List<MicrosoftChangeSink> sinks = new java.util.ArrayList<>();
         GraphFiles files = new GraphFiles(client);
-        ai.pipestream.sync.v1.ConnectionServiceGrpc.ConnectionServiceBlockingStub connections = null;
         if (SyncTableMicrosoftChangeSink.enabled()) {
-            boolean plaintext = !"false".equalsIgnoreCase(java.util.Objects.toString(
-                    System.getenv(SyncTableMicrosoftChangeSink.ENV_PLAINTEXT), "true"));
-            io.grpc.ManagedChannelBuilder<?> catalogBuilder = io.grpc.ManagedChannelBuilder
-                    .forTarget(System.getenv(SyncTableMicrosoftChangeSink.ENV_TARGET).trim());
-            if (plaintext) {
-                catalogBuilder.usePlaintext();
-            }
-            io.grpc.ManagedChannel catalog = catalogBuilder.build();
-            closables.add(catalog::shutdownNow);
-            connections = ai.pipestream.sync.v1.ConnectionServiceGrpc.newBlockingStub(catalog);
             SyncTableMicrosoftChangeSink syncTable = SyncTableMicrosoftChangeSink.fromEnvironment();
             sinks.add(syncTable);
             closables.add(syncTable);
@@ -131,7 +120,7 @@ public final class MicrosoftServer {
         MicrosoftGrpcService service = new MicrosoftGrpcService(config, files,
                 longSetting(ENV_ATTACHMENT_MAX_BYTES, System.getenv(ENV_ATTACHMENT_MAX_BYTES),
                         MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES),
-                downstream, connections,
+                downstream,
                 intSetting(ENV_DOWNLOAD_CHUNK_BYTES, System.getenv(ENV_DOWNLOAD_CHUNK_BYTES),
                         MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES),
                 intSetting(ENV_DOWNLOAD_MAX_CHUNK_BYTES, System.getenv(ENV_DOWNLOAD_MAX_CHUNK_BYTES),
@@ -160,7 +149,7 @@ public final class MicrosoftServer {
                             System.getenv(SubscriptionRenewer.ENV_RENEW_BEFORE_MINUTES)));
             try {
                 LOG.log(System.Logger.Level.INFO, "microsoft-proxy keeps {0} subscription(s) alive",
-                        renewer.adopt(""));
+                        renewer.adopt());
             } catch (Exception e) {
                 LOG.log(System.Logger.Level.WARNING,
                         "the subscriptions of the default connection were not read: {0}", e.toString());

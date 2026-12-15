@@ -1,15 +1,8 @@
 package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.AuthMode;
-import ai.pipestream.sync.v1.Connection;
-import ai.pipestream.sync.v1.ConnectionKind;
-import ai.pipestream.sync.v1.ConnectionServiceGrpc;
-import ai.pipestream.sync.v1.GetConnectionRequest;
-import ai.pipestream.sync.v1.RecordProbeRequest;
 import io.grpc.Status;
-import io.grpc.StatusRuntimeException;
 
-import java.io.IOException;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Map;
@@ -19,23 +12,13 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Resolves a request's {@code connection_id} to an authorized Graph session: the
- * process-default (environment) connection, a catalog connection read from
- * {@code ConnectionService} (secret or certificate included, held in memory only), or an
- * unsaved inline credential set for {@code ProbeConnection}. Catalog and inline
- * sessions use the client-credentials flow against the default config's
- * authority and Graph endpoint, so their auth mode is application. Each has a
- * client of its own with the request limits of the default connection's client.
- *
- * <p>Every catalog and inline session, and the SharePoint token requests of every
- * session, send through one HTTP client, which {@link #close()} shuts down. Each
- * session keeps its own tokens. A catalog session is replaced when its row's
- * {@code updated_at} changes and dropped when the catalog answers
- * {@code NOT_FOUND} for its id.</p>
+ * The process connection (the environment) as an authorized Graph session, and the
+ * HTTP client its Entra token requests and the SharePoint token requests of every
+ * session send through, which {@link #close()} shuts down.
  */
 final class MicrosoftSessions implements AutoCloseable {
 
-    /** Catalog id that means the process-default connection. */
+    /** Connection id of the process connection. */
     static final String DEFAULT_CONNECTION_ID = SyncTableMicrosoftChangeSink.DEFAULT_CONNECTION_ID;
 
     /**
@@ -53,8 +36,7 @@ final class MicrosoftSessions implements AutoCloseable {
         /**
          * Creates a session.
          *
-         * @param connectionId catalog id, {@link #DEFAULT_CONNECTION_ID}, or empty for an
-         *        inline probe
+         * @param connectionId the connection id receipts and ledger rows carry
          * @param config the connection's credentials and crawl scope (site id, drive
          *        allowlist)
          * @param files the authorized Graph files API
@@ -69,7 +51,7 @@ final class MicrosoftSessions implements AutoCloseable {
             this.auth = auth;
         }
 
-        /** Catalog id, {@link #DEFAULT_CONNECTION_ID}, or empty for an inline probe. */
+        /** The connection id receipts and ledger rows carry. */
         String connectionId() {
             return connectionId;
         }
@@ -117,13 +99,8 @@ final class MicrosoftSessions implements AutoCloseable {
         }
     }
 
-    private record Cached(long updatedAtSeconds, Session session) {
-    }
-
     private final MicrosoftConnectorConfig defaultConfig;
     private final Session defaultSession;
-    private final ConnectionServiceGrpc.ConnectionServiceBlockingStub connections;
-    private final Map<String, Cached> cache = new ConcurrentHashMap<>();
     /** The HTTP client the sessions share; {@code null} until the first use of one that is made here. */
     private HttpClient http;
     /** The default connection's Entra helper; {@code null} until its first use. */
@@ -135,12 +112,9 @@ final class MicrosoftSessions implements AutoCloseable {
      *
      * @param defaultConfig the environment connection's credentials and endpoints
      * @param defaultFiles the environment connection's authorized Graph files API
-     * @param connections {@code ConnectionService} stub; {@code null} when no catalog
-     *        is configured
      */
-    MicrosoftSessions(MicrosoftConnectorConfig defaultConfig, GraphFiles defaultFiles,
-            ConnectionServiceGrpc.ConnectionServiceBlockingStub connections) {
-        this(defaultConfig, defaultFiles, connections, null);
+    MicrosoftSessions(MicrosoftConnectorConfig defaultConfig, GraphFiles defaultFiles) {
+        this(defaultConfig, defaultFiles, null);
     }
 
     /**
@@ -148,17 +122,13 @@ final class MicrosoftSessions implements AutoCloseable {
      *
      * @param defaultConfig the environment connection's credentials and endpoints
      * @param defaultFiles the environment connection's authorized Graph files API
-     * @param connections {@code ConnectionService} stub; {@code null} when no catalog
-     *        is configured
      * @param http the HTTP client the sessions share, which {@link #close()} shuts
      *        down; {@code null} makes one on first use
      */
-    MicrosoftSessions(MicrosoftConnectorConfig defaultConfig, GraphFiles defaultFiles,
-            ConnectionServiceGrpc.ConnectionServiceBlockingStub connections, HttpClient http) {
+    MicrosoftSessions(MicrosoftConnectorConfig defaultConfig, GraphFiles defaultFiles, HttpClient http) {
         this.defaultConfig = Objects.requireNonNull(defaultConfig, "defaultConfig");
         this.defaultSession = new Session(DEFAULT_CONNECTION_ID, defaultConfig,
                 Objects.requireNonNull(defaultFiles, "defaultFiles"), this::defaultAuth);
-        this.connections = connections;
         this.http = http;
     }
 
@@ -172,9 +142,8 @@ final class MicrosoftSessions implements AutoCloseable {
     }
 
     /**
-     * Shuts down the shared HTTP client. Requests of catalog and inline sessions
-     * fail from then on, and a session that would have to be built is refused with
-     * {@code UNAVAILABLE}.
+     * Shuts down the shared HTTP client. Token requests through it fail from then
+     * on, and a sign-in that would need it is refused with {@code UNAVAILABLE}.
      */
     @Override
     public synchronized void close() {
@@ -202,128 +171,12 @@ final class MicrosoftSessions implements AutoCloseable {
     }
 
     /**
-     * How many catalog connections have a session now.
+     * The process connection.
      *
-     * @return the number of cached sessions
-     */
-    int cachedSessions() {
-        return cache.size();
-    }
-
-    /**
-     * The session for {@code connectionId}.
-     *
-     * @param connectionId empty or {@code default} = the environment connection
      * @return the session
      */
-    Session resolve(String connectionId) {
-        if (connectionId == null || connectionId.isBlank()
-                || connectionId.equals(DEFAULT_CONNECTION_ID)) {
-            return defaultSession;
-        }
-        if (connections == null) {
-            throw Status.FAILED_PRECONDITION
-                    .withDescription("connection_id " + connectionId
-                            + " needs ConnectionService, which is not configured")
-                    .asRuntimeException();
-        }
-        Connection row;
-        try {
-            row = connections.getConnection(GetConnectionRequest.newBuilder()
-                    .setConnectionId(connectionId)
-                    .setIncludeSecret(true)
-                    .build()).getConnection();
-        } catch (StatusRuntimeException e) {
-            if (e.getStatus().getCode() == Status.Code.NOT_FOUND) {
-                cache.remove(connectionId);
-            }
-            throw e;
-        }
-        if (row.getKind() != ConnectionKind.CONNECTION_KIND_UNSPECIFIED
-                && row.getKind() != ConnectionKind.CONNECTION_KIND_MICROSOFT) {
-            throw Status.INVALID_ARGUMENT
-                    .withDescription("connection " + connectionId + " is not a Microsoft connection")
-                    .asRuntimeException();
-        }
-        if (row.getTenantId().isBlank() || row.getClientId().isBlank()
-                || (row.getClientSecret().isBlank() && row.getClientCertificatePem().isBlank())) {
-            throw Status.FAILED_PRECONDITION
-                    .withDescription("connection " + connectionId + " is missing credentials")
-                    .asRuntimeException();
-        }
-        long updated = row.getUpdatedAt().getSeconds();
-        return cache.compute(connectionId, (id, cached) ->
-                cached != null && cached.updatedAtSeconds() == updated
-                        ? cached : new Cached(updated, session(row))).session();
-    }
-
-    private Session session(Connection row) {
-        MicrosoftConnectorConfig config = MicrosoftConnectorConfig.builder()
-                .tenantId(row.getTenantId())
-                .clientId(row.getClientId())
-                .clientSecret(row.getClientSecret())
-                .clientCertificatePem(row.getClientCertificatePem())
-                .siteId(row.getSiteId())
-                .driveIds(row.getDriveIdsList())
-                .graphBaseUrl(defaultConfig.graphBaseUrl())
-                .authority(defaultConfig.authority())
-                .build();
-        return clientCredentials(row.getConnectionId(), config);
-    }
-
-    /**
-     * A throwaway session for an unsaved credential set.
-     *
-     * @param tenantId Entra tenant
-     * @param clientId application id
-     * @param clientSecret client secret; never logged
-     * @param clientCertificatePem private key and certificate in PEM; never logged
-     * @return the session
-     */
-    Session inline(String tenantId, String clientId, String clientSecret, String clientCertificatePem) {
-        MicrosoftConnectorConfig config = MicrosoftConnectorConfig.builder()
-                .tenantId(tenantId)
-                .clientId(clientId)
-                .clientSecret(clientSecret)
-                .clientCertificatePem(clientCertificatePem)
-                .graphBaseUrl(defaultConfig.graphBaseUrl())
-                .authority(defaultConfig.authority())
-                .build();
-        return clientCredentials("", config);
-    }
-
-    /**
-     * Records a probe result on the catalog row; best effort.
-     *
-     * @param connectionId catalog id; blank or default skips
-     * @param ok whether the probe worked
-     * @param errorMessage failure detail (already scrubbed of secrets)
-     */
-    void recordProbe(String connectionId, boolean ok, String errorMessage) {
-        if (connections == null || connectionId == null || connectionId.isBlank()
-                || connectionId.equals(DEFAULT_CONNECTION_ID)) {
-            return;
-        }
-        try {
-            RecordProbeRequest.Builder record = RecordProbeRequest.newBuilder()
-                    .setConnectionId(connectionId)
-                    .setOk(ok);
-            if (!ok && errorMessage != null) {
-                record.setErrorMessage(errorMessage);
-            }
-            connections.recordProbe(record.build());
-        } catch (RuntimeException ignored) {
-            // catalog status is best-effort
-        }
-    }
-
-    /** A client-credentials session whose Entra and Graph calls send through the shared HTTP client. */
-    private Session clientCredentials(String connectionId, MicrosoftConnectorConfig config) {
-        HttpClient shared = http();
-        GraphAuth auth = new GraphAuth(config.authConfig(), shared);
-        GraphFiles files = new GraphFiles(new GraphClient(config.graphBaseUrl(), tokenSupplier(auth),
-                AuthMode.AUTH_MODE_APPLICATION, shared::send, defaultSession.graph().limits()));
-        return new Session(connectionId, config, files, () -> auth);
+    Session session() {
+        return defaultSession;
     }
 
     /**
