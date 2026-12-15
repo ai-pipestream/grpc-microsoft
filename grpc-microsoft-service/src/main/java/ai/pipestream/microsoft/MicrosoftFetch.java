@@ -1,0 +1,210 @@
+package ai.pipestream.microsoft;
+
+import ai.pipestream.integration.v1.Entity;
+import ai.pipestream.integration.v1.EntityRef;
+import ai.pipestream.integration.v1.FetchRequest;
+import ai.pipestream.microsoft.v1.ConnectorSettings;
+import ai.pipestream.microsoft.v1.Drive;
+import ai.pipestream.microsoft.v1.DriveItem;
+import ai.pipestream.microsoft.v1.DriveItemInclude;
+import ai.pipestream.microsoft.v1.ListItem;
+import ai.pipestream.microsoft.v1.MicrosoftEntity;
+import ai.pipestream.microsoft.v1.SharePointList;
+import ai.pipestream.microsoft.v1.SharepointIds;
+import ai.pipestream.microsoft.v1.Site;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.google.protobuf.Timestamp;
+import io.grpc.Status;
+import java.io.IOException;
+import java.net.URI;
+import java.time.Instant;
+import java.time.InstantSource;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static ai.pipestream.microsoft.ConnectorErrors.invalid;
+
+/**
+ * Reads one entity of a connection for Fetch: the same envelope a pass
+ * sends for it, read again from Graph by the parts of its native id.
+ */
+final class MicrosoftFetch {
+
+    /** The kinds Fetch reads. */
+    static final Set<String> FETCHED = Set.of(MicrosoftKinds.SITE, MicrosoftKinds.DRIVE, "drive_item",
+            MicrosoftKinds.LIST, "list_item", "user");
+
+    private static final MicrosoftValidator VALIDATOR = MicrosoftValidator.create();
+
+    private final MicrosoftSessions.Session session;
+    private final ConnectorSettings settings;
+    private final InstantSource clock;
+    private final MicrosoftMapper mapper = new MicrosoftMapper();
+
+    /**
+     * Creates the reader of one connection.
+     *
+     * @param session the connection's Graph session
+     * @param settings the connection's settings, whose site and drive ids bound what it reads
+     * @param clock the time source of {@code Entity.observed_at}
+     */
+    MicrosoftFetch(MicrosoftSessions.Session session, ConnectorSettings settings, InstantSource clock) {
+        this.session = session;
+        this.settings = settings;
+        this.clock = clock;
+    }
+
+    /**
+     * Reads the entity a request names.
+     *
+     * @param request the fetch
+     * @return the envelope, its content as a reference only
+     * @throws IOException when Graph cannot be read (404 when the entity is gone)
+     * @throws InterruptedException when the calling thread is interrupted
+     * @throws io.grpc.StatusRuntimeException INVALID_ARGUMENT for a ref this connector cannot read;
+     *         FAILED_PRECONDITION / CONTENT_UNAVAILABLE for a revision that is not the current one
+     */
+    Entity read(FetchRequest request) throws IOException, InterruptedException {
+        EntityRef ref = request.getRef();
+        String connectionId = request.getConnection().getConnectionId();
+        if (!ref.getConnectorId().equals(MicrosoftKinds.CONNECTOR_ID) || !ref.getConnectionId().equals(connectionId)) {
+            throw invalid("ref must name an entity of this connection (connector " + MicrosoftKinds.CONNECTOR_ID + ")");
+        }
+        if (!FETCHED.contains(ref.getKind())) {
+            throw invalid("Fetch reads " + String.join(", ", FETCHED.stream().sorted().toList()) + ", not "
+                    + ref.getKind());
+        }
+        Instant observed = clock.instant();
+        MicrosoftEntity record = record(ref.getKind(), ref.getNativeId()).toBuilder()
+                .setIngestedAt(Timestamp.newBuilder().setSeconds(observed.getEpochSecond())
+                        .setNanos(observed.getNano()))
+                .build();
+        VALIDATOR.requireValid(record);
+        Entity entity = MicrosoftEntities.toEntity(connectionId, record, observed, false, false);
+        if (!request.getRevisionId().isEmpty() && !request.getRevisionId().equals(entity.getRevisionId())) {
+            throw ConnectorErrors.contentUnavailable(ref.getKind() + " " + ref.getNativeId()
+                    + " is no longer at revision " + request.getRevisionId()
+                    + "; this connector reads the current revision only");
+        }
+        return entity;
+    }
+
+    /** Reads the record of one kind by its native id. */
+    private MicrosoftEntity record(String kind, String nativeId) throws IOException, InterruptedException {
+        MicrosoftEntity.Builder record = MicrosoftEntity.newBuilder();
+        switch (kind) {
+            case MicrosoftKinds.SITE -> {
+                Site site = site(parts(nativeId, 1, kind).get(0));
+                record.setEntityId(site.getId()).setSite(site);
+            }
+            case MicrosoftKinds.DRIVE -> {
+                Drive drive = drive(parts(nativeId, 1, kind).get(0));
+                record.setEntityId(drive.getId()).setDrive(drive);
+            }
+            case MicrosoftKinds.LIST -> {
+                List<String> ids = parts(nativeId, 2, kind);
+                allowSite(ids.get(0));
+                String route = GraphPaths.list(ids.get(0), ids.get(1));
+                SharePointList list = mapper.toList(get(List.of(route + "?$select=" + GraphPaths.LIST_SELECT, route)),
+                        ids.get(0));
+                record.setEntityId(list.getId()).setList(list);
+            }
+            case "drive_item" -> {
+                List<String> ids = parts(nativeId, 2, kind);
+                DriveItem item = driveItem(ids.get(0), ids.get(1));
+                record.setEntityId(item.getId()).setDriveItem(item);
+            }
+            case "list_item" -> {
+                List<String> ids = parts(nativeId, 3, kind);
+                allowSite(ids.get(0));
+                ListItemReader reader = new ListItemReader(session.pager(), mapper, ids.get(0), ids.get(1), false,
+                        false);
+                ListItem item = reader.read(get(reader.itemCandidates(ids.get(2))));
+                record.setEntityId(MicrosoftEntityIds.listItem(item)).setListItem(item);
+            }
+            default -> {
+                String route = "/users/" + GraphPaths.segment(parts(nativeId, 1, kind).get(0), "user id");
+                record.setEntityId(nativeId).setUser(mapper.toUser(get(List.of(
+                        route + "?$select=" + GraphPaths.USER_SELECT, route))));
+            }
+        }
+        return record.build();
+    }
+
+    private Site site(String siteId) throws IOException, InterruptedException {
+        allowSite(siteId);
+        String route = "/sites/" + GraphPaths.site(siteId);
+        return mapper.toSite(get(List.of(route + "?$select=" + GraphPaths.SITE_SELECT, route)));
+    }
+
+    /** A drive with the site its SharePoint ids name; the drive must be one the connection covers. */
+    private Drive drive(String driveId) throws IOException, InterruptedException {
+        allowDrive(driveId);
+        String route = GraphPaths.drive(driveId);
+        Drive drive = mapper.toDrive(get(List.of(route + "?$select=" + GraphPaths.DRIVE_SELECT, route)));
+        String siteId = siteId(drive.getSharepointIds());
+        if (siteId.isEmpty()) {
+            throw Status.FAILED_PRECONDITION.withDescription("drive " + driveId
+                    + " names no SharePoint site; this connector reads the drives of sites").asRuntimeException();
+        }
+        allowSite(siteId);
+        return drive.toBuilder().setSiteId(siteId).build();
+    }
+
+    /** A drive item as a pass reads it, list columns included. */
+    private DriveItem driveItem(String driveId, String itemId) throws IOException, InterruptedException {
+        allowDrive(driveId);
+        if (!settings.getSiteIdsList().isEmpty()) {
+            drive(driveId);
+        }
+        DriveItemExpander expander = new DriveItemExpander(session.files(), mapper,
+                DriveItemExpander.Flags.of(false, DriveItemInclude.getDefaultInstance(), true));
+        DriveItem item = mapper.toDriveItem(get(expander.candidates(GraphPaths.item(driveId, itemId))), driveId);
+        return expander.expand(item);
+    }
+
+    private JsonNode get(List<String> candidates)
+            throws IOException, InterruptedException {
+        return session.pager().get(candidates, Map.of());
+    }
+
+    private void allowSite(String siteId) {
+        if (!settings.getSiteIdsList().isEmpty() && !settings.getSiteIdsList().contains(siteId)) {
+            throw invalid("site " + siteId + " is outside the connection's site_ids");
+        }
+    }
+
+    private void allowDrive(String driveId) {
+        if (!settings.getDriveIdsList().isEmpty() && !settings.getDriveIdsList().contains(driveId)) {
+            throw invalid("drive " + driveId + " is outside the connection's drive_ids");
+        }
+    }
+
+    /**
+     * The Graph id of the site SharePoint ids name: {@code host,site collection id,web id}.
+     *
+     * @param ids the SharePoint ids of a drive or list
+     * @return the site id; empty when the ids do not name a site
+     */
+    static String siteId(SharepointIds ids) {
+        if (ids.getSiteUrl().isBlank() || ids.getSiteId().isBlank() || ids.getWebId().isBlank()) {
+            return "";
+        }
+        String host = URI.create(ids.getSiteUrl()).getHost();
+        return host == null ? "" : host + "," + ids.getSiteId() + "," + ids.getWebId();
+    }
+
+    /** The parts of a native id joined by {@code /}; there must be exactly {@code count}, none blank. */
+    private static List<String> parts(String nativeId, int count, String kind) {
+        List<String> parts = List.of(nativeId.split("/", -1));
+        if (parts.size() != count || parts.stream().anyMatch(String::isBlank)) {
+            throw invalid("ref.native_id of a " + kind + " is " + switch (count) {
+                case 1 -> "its Graph id";
+                case 2 -> kind.equals(MicrosoftKinds.LIST) ? "site/list" : "drive/item";
+                default -> "site/list/item";
+            });
+        }
+        return parts;
+    }
+}

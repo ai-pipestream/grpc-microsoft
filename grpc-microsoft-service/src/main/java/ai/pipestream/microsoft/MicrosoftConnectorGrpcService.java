@@ -11,6 +11,10 @@ import ai.pipestream.integration.v1.Entity;
 import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.integration.v1.ExtractRequest;
 import ai.pipestream.integration.v1.ExtractResponse;
+import ai.pipestream.integration.v1.FetchCompleted;
+import ai.pipestream.integration.v1.FetchFrame;
+import ai.pipestream.integration.v1.FetchRequest;
+import ai.pipestream.integration.v1.FetchResponse;
 import ai.pipestream.integration.v1.ProbeRequest;
 import ai.pipestream.integration.v1.ProbeResponse;
 import ai.pipestream.microsoft.v1.AuthMode;
@@ -24,14 +28,17 @@ import ai.pipestream.microsoft.v1.Site;
 import ai.pipestream.microsoft.v1.SyncCursor;
 import ai.pipestream.server.FlowControlInterceptor;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.google.protobuf.ByteString;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
 import io.grpc.BindableService;
 import io.grpc.ServerInterceptors;
+import io.grpc.Status;
 import io.grpc.ServerServiceDefinition;
 import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.http.HttpClient;
 import java.nio.ByteBuffer;
 import java.security.MessageDigest;
@@ -42,6 +49,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -60,6 +68,8 @@ public final class MicrosoftConnectorGrpcService
         implements ConnectorServiceGrpc.AsyncService, BindableService, AutoCloseable {
 
     private static final int DEFAULT_EVIDENCE = 5;
+    /** Bytes per content chunk of a Fetch stream. */
+    private static final int CONTENT_CHUNK_BYTES = MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES;
     private static final MicrosoftValidator VALIDATOR = MicrosoftValidator.create();
 
     private final ConnectorDescriptor descriptor;
@@ -204,6 +214,70 @@ public final class MicrosoftConnectorGrpcService
         } catch (Throwable t) {
             observer.onError(ConnectorErrors.of(t));
         }
+    }
+
+    @Override
+    public void fetch(FetchRequest request, StreamObserver<FetchResponse> observer) {
+        try {
+            if (request.getMaxBytes() < 0) {
+                throw invalid("max_bytes must not be negative");
+            }
+            if (request.hasOptions()) {
+                throw invalid("Fetch of this connector takes no options");
+            }
+            if (request.getIncludeSecurity()) {
+                throw Status.FAILED_PRECONDITION.withDescription("Fetch does not read access control yet; "
+                        + "Extract with include_security does").asRuntimeException();
+            }
+            Tenant tenant = tenant(request.getConnection());
+            Entity entity = new MicrosoftFetch(tenant.session(), tenant.settings(), clock).read(request);
+            observer.onNext(FetchResponse.newBuilder().setFrame(FetchFrame.newBuilder().setEntity(entity)).build());
+            FetchCompleted completed = request.getIncludeContent() && entity.getContent().hasReference()
+                    ? content(tenant.session(), entity, request.getMaxBytes(), observer)
+                    : FetchCompleted.getDefaultInstance();
+            observer.onNext(FetchResponse.newBuilder().setFrame(FetchFrame.newBuilder().setCompleted(completed))
+                    .build());
+            observer.onCompleted();
+        } catch (Throwable t) {
+            observer.onError(ConnectorErrors.of(t));
+        }
+    }
+
+    /**
+     * Streams the bytes of a drive item as content chunks.
+     *
+     * @param max the caller's ceiling; 0 = none
+     * @return the terminal frame's counts
+     */
+    private static FetchCompleted content(MicrosoftSessions.Session session, Entity entity, long max,
+            StreamObserver<FetchResponse> observer) throws IOException, InterruptedException {
+        String what = entity.getRef().getKind() + " " + entity.getRef().getNativeId();
+        if (max > 0 && entity.getContent().getSizeBytes() > max) {
+            throw ConnectorErrors.contentTooLarge(what + " is " + entity.getContent().getSizeBytes()
+                    + " bytes, above the requested max_bytes " + max);
+        }
+        MessageDigest digest = sha256();
+        long sent = 0;
+        try (GraphClient.Content content = session.graph().openContent(entity.getContent().getReference()
+                + "/content", "")) {
+            if (max > 0 && content.contentLength() > max) {
+                throw ConnectorErrors.contentTooLarge("the download of " + what + " is " + content.contentLength()
+                        + " bytes, above the requested max_bytes " + max);
+            }
+            InputStream in = content.body();
+            for (byte[] chunk = in.readNBytes(CONTENT_CHUNK_BYTES); chunk.length > 0;
+                    chunk = in.readNBytes(CONTENT_CHUNK_BYTES)) {
+                sent += chunk.length;
+                if (max > 0 && sent > max) {
+                    throw ConnectorErrors.contentTooLarge(what + " exceeded the requested max_bytes " + max);
+                }
+                digest.update(chunk);
+                observer.onNext(FetchResponse.newBuilder().setFrame(FetchFrame.newBuilder()
+                        .setContentChunk(ByteString.copyFrom(chunk))).build());
+            }
+        }
+        return FetchCompleted.newBuilder().setContentBytes(sent)
+                .setSha256(HexFormat.of().formatHex(digest.digest())).build();
     }
 
     /** The sites a pass covers: those its scope names, or the connection's, or every site but personal ones. */
@@ -381,17 +455,20 @@ public final class MicrosoftConnectorGrpcService
 
     /** SHA-256 over the settings and secrets of a connection. */
     private static byte[] fingerprint(ConnectorSettings settings, ConnectorSecrets secrets) {
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        MessageDigest digest = sha256();
         for (byte[] part : List.of(settings.toByteArray(), secrets.toByteArray())) {
             digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(part.length).array());
             digest.update(part);
         }
         return digest.digest();
+    }
+
+    private static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** A message with the connection's secrets taken out. */

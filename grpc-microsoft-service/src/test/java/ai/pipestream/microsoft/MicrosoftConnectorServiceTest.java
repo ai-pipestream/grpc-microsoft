@@ -153,11 +153,13 @@ class MicrosoftConnectorServiceTest {
         assertThat(kinds.get("list_item").getRole()).isEqualTo(KindRole.KIND_ROLE_CONTENT);
         for (String discovered : List.of("site", "drive", "list")) {
             assertThat(kinds.get(discovered).getActionsList()).extracting(ActionSupport::getAction)
-                    .containsExactly(Action.ACTION_DISCOVER, Action.ACTION_EXTRACT);
+                    .containsExactly(Action.ACTION_DISCOVER, Action.ACTION_FETCH, Action.ACTION_EXTRACT);
         }
         assertThat(kinds.get("drive_item").getActionsList()).extracting(ActionSupport::getAction)
-                .containsExactly(Action.ACTION_EXTRACT);
-        assertThat(kinds.get("user").getActionsList()).isEmpty();
+                .containsExactly(Action.ACTION_FETCH, Action.ACTION_EXTRACT);
+        assertThat(kinds.get("user").getActionsList()).extracting(ActionSupport::getAction)
+                .containsExactly(Action.ACTION_FETCH);
+        assertThat(kinds.get("permission").getActionsList()).isEmpty();
         assertThat(descriptor.getTypes().getFileList()).extracting(file -> file.getName())
                 .contains(ConnectorSettings.getDescriptor().getFile().getName(),
                         MicrosoftEntity.getDescriptor().getFile().getName());
@@ -276,7 +278,7 @@ class MicrosoftConnectorServiceTest {
                 .build());
 
         assertThat(children).extracting(entity -> entity.getRef().getKind() + " " + entity.getRef().getNativeId())
-                .containsExactly("drive drive-1", "list list-1");
+                .containsExactly("drive drive-1", "list " + SITE_A + "/list-1");
         assertThat(children).allSatisfy(entity -> {
             assertThat(entity.getScope()).isEqualTo(site);
             assertThat(entity.getParentsList()).containsExactly(site);

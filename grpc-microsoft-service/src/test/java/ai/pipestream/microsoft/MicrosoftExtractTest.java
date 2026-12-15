@@ -179,14 +179,14 @@ class MicrosoftExtractTest {
 
         List<Change> changes = changes(events);
         assertThat(changes).extracting(c -> c.getEntity().getRef().getKind() + ":" + c.getEntity().getRef()
-                .getNativeId()).containsExactly("site:site-a", "drive:drive-1", "drive_item:root",
-                "drive_item:file-1");
+                .getNativeId()).containsExactly("site:site-a", "drive:drive-1", "drive_item:drive-1/root",
+                "drive_item:drive-1/file-1");
         assertThat(changes).allMatch(c -> c.getOperation() == ChangeOperation.CHANGE_OPERATION_UPSERT)
                 .allMatch(c -> c.getSource() == ChangeSource.CHANGE_SOURCE_CRAWL)
                 .allMatch(c -> c.getEntity().getObservedAt().getSeconds() == NOW.getEpochSecond());
         Change file = changes.get(3);
         assertThat(file.getEntity().getScope()).isEqualTo(ref("drive", "drive-1"));
-        assertThat(file.getEntity().getParentsList()).containsExactly(ref("drive_item", "root"));
+        assertThat(file.getEntity().getParentsList()).containsExactly(ref("drive_item", "drive-1/root"));
         assertThat(file.getEntity().getContent().getReference()).isEqualTo("/drives/drive-1/items/file-1");
         assertThat(file.getEntity().hasAccess()).isFalse();
         assertThat(file.getEntity().getPayload().unpack(DriveItem.class).getName()).isEqualTo("notes.txt");
@@ -222,7 +222,7 @@ class MicrosoftExtractTest {
         assertThat(graph.requestsTo("/drives/drive-1/root/delta")).extracting(r -> r.query())
                 .containsExactly("token=d1");
         Change deleted = changes(events).stream()
-                .filter(c -> c.getEntity().getRef().getNativeId().equals("file-2")).findFirst().orElseThrow();
+                .filter(c -> c.getEntity().getRef().getNativeId().equals("drive-1/file-2")).findFirst().orElseThrow();
         assertThat(deleted.getOperation()).isEqualTo(ChangeOperation.CHANGE_OPERATION_DELETE);
         assertThat(deleted.getSource()).isEqualTo(ChangeSource.CHANGE_SOURCE_INCREMENTAL);
         assertThat(deleted.getEntity().hasPayload()).isFalse();
@@ -258,7 +258,7 @@ class MicrosoftExtractTest {
         ScopeCompleted drive = marker(events, "drive", "drive-1");
         assertThat(drive.getReswept()).isTrue();
         assertThat(drive.getEnumeratedKindsList()).containsExactly("drive_item");
-        assertThat(changes(events)).filteredOn(c -> c.getEntity().getRef().getNativeId().equals("file-1"))
+        assertThat(changes(events)).filteredOn(c -> c.getEntity().getRef().getNativeId().equals("drive-1/file-1"))
                 .extracting(Change::getSource).containsExactly(ChangeSource.CHANGE_SOURCE_CRAWL);
         assertThat(pass(events).getCursorsList()).containsExactly(driveCursor("drive-1", "d3"));
     }
@@ -275,7 +275,7 @@ class MicrosoftExtractTest {
 
         assertThat(graph.requestsTo("/drives/drive-1/root/delta")).isEmpty();
         assertThat(changes(events)).extracting(c -> c.getEntity().getRef().getNativeId())
-                .containsExactly("site-a", "drive-2", "root");
+                .containsExactly("site-a", "drive-2", "drive-2/root");
         assertThat(pass(events).getCursorsList()).containsExactly(driveCursor("drive-2", "d1"));
     }
 

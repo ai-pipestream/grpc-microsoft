@@ -10,6 +10,7 @@ import ai.pipestream.microsoft.v1.Drive;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.GraphUser;
 import ai.pipestream.microsoft.v1.ListItem;
+import ai.pipestream.microsoft.v1.ListItemRef;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.Permission;
 import ai.pipestream.microsoft.v1.PermissionTarget;
@@ -102,7 +103,7 @@ final class MicrosoftEntities {
     static Entity toEntity(String connectionId, MicrosoftEntity record, Instant observed, boolean security,
             boolean partial) {
         Entity.Builder entity = Entity.newBuilder()
-                .setRef(ref(connectionId, kind(record), record.getEntityId()))
+                .setRef(ref(connectionId, kind(record), nativeId(record)))
                 .setObservedAt(timestamp(observed))
                 .setPartial(partial);
         switch (record.getEntityCase()) {
@@ -152,6 +153,59 @@ final class MicrosoftEntities {
         return MicrosoftEntity.getDescriptor().findFieldByNumber(record.getEntityCase().getNumber()).getName();
     }
 
+    /**
+     * The native id of a record's envelope: everything a Graph route needs to
+     * read it again. A site and a drive are their Graph id; a list is
+     * {@code site/list}; a drive item {@code drive/item}; a list item
+     * {@code site/list/item}; every other kind is its entity id.
+     *
+     * @param record the record
+     * @return the native id
+     */
+    static String nativeId(MicrosoftEntity record) {
+        return switch (record.getEntityCase()) {
+            case LIST -> listId(record.getList().getSiteId(), record.getList().getId());
+            case DRIVE_ITEM -> driveItemId(record.getDriveItem().getDriveId(), record.getDriveItem().getId());
+            case LIST_ITEM -> listItemId(record.getListItem().getSiteId(), record.getListItem().getListId(),
+                    record.getListItem().getId());
+            default -> record.getEntityId();
+        };
+    }
+
+    /**
+     * The native id of a list.
+     *
+     * @param siteId the site
+     * @param listId the list
+     * @return {@code site/list}
+     */
+    static String listId(String siteId, String listId) {
+        return siteId + "/" + listId;
+    }
+
+    /**
+     * The native id of a drive item.
+     *
+     * @param driveId the drive
+     * @param itemId the item
+     * @return {@code drive/item}
+     */
+    static String driveItemId(String driveId, String itemId) {
+        return driveId + "/" + itemId;
+    }
+
+    /**
+     * The native id of a list item.
+     *
+     * @param siteId the site
+     * @param listId the list
+     * @param itemId the item
+     * @return {@code site/list/item}
+     */
+    static String listItemId(String siteId, String listId, String itemId) {
+        return siteId + "/" + listId + "/" + itemId;
+    }
+
     private static void site(Entity.Builder entity, String connectionId, Site site, boolean security) {
         common(entity, site, site.getEtag(), site.getDisplayName().isBlank() ? site.getName() : site.getDisplayName(),
                 site.getWebUrl(), site.hasLastModifiedAt() ? site.getLastModifiedAt() : null);
@@ -187,7 +241,7 @@ final class MicrosoftEntities {
         EntityRef drive = ref(connectionId, MicrosoftKinds.DRIVE, item.getDriveId());
         entity.setScope(drive);
         entity.addParents(item.getIsRoot() || item.getParentId().isBlank() ? drive
-                : ref(connectionId, "drive_item", item.getParentId()));
+                : ref(connectionId, "drive_item", driveItemId(item.getDriveId(), item.getParentId())));
         String owner = item.getAclOwnerId();
         common(entity, item.toBuilder().clearAclOwnerId().build(), item.getEtag(), item.getName(), item.getWebUrl(),
                 item.hasLastModifiedAt() ? item.getLastModifiedAt() : null);
@@ -205,7 +259,8 @@ final class MicrosoftEntities {
 
     private static void listItem(Entity.Builder entity, String connectionId, ListItem item, boolean security) {
         require(item.getListId(), entity, "list");
-        EntityRef list = ref(connectionId, MicrosoftKinds.LIST, item.getListId());
+        require(item.getSiteId(), entity, "site");
+        EntityRef list = ref(connectionId, MicrosoftKinds.LIST, listId(item.getSiteId(), item.getListId()));
         entity.setScope(list).addParents(list);
         String owner = item.getAclOwnerId();
         common(entity, item.toBuilder().clearAclOwnerId().build(), item.getEtag(), item.getName(), item.getWebUrl(),
@@ -224,15 +279,18 @@ final class MicrosoftEntities {
         switch (target.getTargetCase()) {
             case DRIVE_ITEM -> {
                 entity.setScope(ref(connectionId, MicrosoftKinds.DRIVE, target.getDriveItem().getDriveId()));
-                entity.addParents(ref(connectionId, "drive_item", target.getDriveItem().getItemId()));
+                entity.addParents(ref(connectionId, "drive_item",
+                        driveItemId(target.getDriveItem().getDriveId(), target.getDriveItem().getItemId())));
             }
             case LIST_ITEM -> {
-                entity.setScope(ref(connectionId, MicrosoftKinds.LIST, target.getListItem().getListId()));
+                ListItemRef item = target.getListItem();
+                entity.setScope(ref(connectionId, MicrosoftKinds.LIST, listId(item.getSiteId(), item.getListId())));
                 entity.addParents(ref(connectionId, "list_item",
-                        target.getListItem().getListId() + "/" + target.getListItem().getItemId()));
+                        listItemId(item.getSiteId(), item.getListId(), item.getItemId())));
             }
             case LIST -> {
-                EntityRef list = ref(connectionId, MicrosoftKinds.LIST, target.getList().getListId());
+                EntityRef list = ref(connectionId, MicrosoftKinds.LIST,
+                        listId(target.getList().getSiteId(), target.getList().getListId()));
                 entity.setScope(list).addParents(list);
             }
             default -> throw new IllegalStateException("permission " + permission.getId() + " has no target");
@@ -258,12 +316,14 @@ final class MicrosoftEntities {
             case SITE_ID -> underSite(entity, connectionId, securable.getSiteId());
             case LIST -> {
                 entity.setScope(ref(connectionId, MicrosoftKinds.SITE, securable.getList().getSiteId()));
-                entity.addParents(ref(connectionId, MicrosoftKinds.LIST, securable.getList().getListId()));
+                entity.addParents(ref(connectionId, MicrosoftKinds.LIST,
+                        listId(securable.getList().getSiteId(), securable.getList().getListId())));
             }
             case LIST_ITEM -> {
                 entity.setScope(ref(connectionId, MicrosoftKinds.SITE, securable.getListItem().getSiteId()));
+                ListItemRef item = securable.getListItem();
                 entity.addParents(ref(connectionId, "list_item",
-                        securable.getListItem().getListId() + "/" + securable.getListItem().getItemId()));
+                        listItemId(item.getSiteId(), item.getListId(), item.getItemId())));
             }
             default -> throw new IllegalStateException("site_acl " + entity.getRef().getNativeId()
                     + " has no securable");
