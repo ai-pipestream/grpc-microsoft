@@ -1,17 +1,29 @@
 package ai.pipestream.microsoft;
 
+import ai.pipestream.integration.v1.ConnectionContext;
+import ai.pipestream.integration.v1.ConnectorServiceGrpc;
+import ai.pipestream.integration.v1.DiscoverRequest;
+import ai.pipestream.integration.v1.Entity;
+import ai.pipestream.integration.v1.EntityRef;
+import ai.pipestream.integration.v1.ProbeRequest;
+import ai.pipestream.integration.v1.ProbeResponse;
+import ai.pipestream.microsoft.v1.ConnectorSecrets;
+import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.GetSiteRequest;
 import ai.pipestream.microsoft.v1.ListDrivesRequest;
 import ai.pipestream.microsoft.v1.ListSitesRequest;
 import ai.pipestream.microsoft.v1.ListSitesResponse;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
 import ai.pipestream.microsoft.v1.Site;
+import com.google.protobuf.Any;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -90,6 +102,64 @@ class MicrosoftLiveSmokeIT {
         } finally {
             channel.shutdownNow();
             server.shutdownNow();
+        }
+    }
+
+    @Test
+    void connectorServiceProbesAndDiscoversTheSiteAndItsDrives() throws Exception {
+        assumeTrue(notBlank(System.getenv(MicrosoftConnectorConfig.ENV_TENANT_ID)));
+        assumeTrue(notBlank(System.getenv(MicrosoftConnectorConfig.ENV_CLIENT_ID)));
+        assumeTrue(notBlank(System.getenv(MicrosoftConnectorConfig.ENV_CLIENT_SECRET)),
+                "no live Microsoft application credentials; skipping");
+        String siteId = first(System.getenv(MicrosoftConnectorConfig.ENV_SITE_ID), "");
+        assumeTrue(notBlank(siteId), "no MICROSOFT_SITE_ID; skipping");
+
+        ConnectionContext connection = ConnectionContext.newBuilder()
+                .setConnectionId("live-smoke")
+                .setSettings(Any.pack(ConnectorSettings.newBuilder()
+                        .setTenantId(System.getenv(MicrosoftConnectorConfig.ENV_TENANT_ID).trim())
+                        .setClientId(System.getenv(MicrosoftConnectorConfig.ENV_CLIENT_ID).trim())
+                        .addSiteIds(siteId)
+                        .build()))
+                .setSecrets(Any.pack(ConnectorSecrets.newBuilder()
+                        .setClientSecret(System.getenv(MicrosoftConnectorConfig.ENV_CLIENT_SECRET))
+                        .build()))
+                .build();
+        String name = InProcessServerBuilder.generateName();
+        try (MicrosoftConnectorGrpcService connector = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS)) {
+            Server server = InProcessServerBuilder.forName(name)
+                    .executor(Executors.newVirtualThreadPerTaskExecutor())
+                    .addService(connector)
+                    .build()
+                    .start();
+            ManagedChannel channel = InProcessChannelBuilder.forName(name).build();
+            try {
+                ConnectorServiceGrpc.ConnectorServiceBlockingStub stub = ConnectorServiceGrpc.newBlockingStub(channel);
+                ProbeResponse probe = stub.probe(ProbeRequest.newBuilder().setConnection(connection).build());
+                assertThat(probe.getOk()).as(probe.getErrorMessage()).isTrue();
+                assertThat(probe.getEvidenceList()).extracting(EntityRef::getNativeId).containsExactly(siteId);
+
+                List<Entity> sites = new ArrayList<>();
+                stub.discover(DiscoverRequest.newBuilder().setConnection(connection).build())
+                        .forEachRemaining(response -> sites.add(response.getEntity()));
+                assertThat(sites).singleElement().satisfies(site -> {
+                    assertThat(site.getRef().getNativeId()).isEqualTo(siteId);
+                    assertThat(site.getPayload().is(Site.class)).isTrue();
+                });
+
+                List<Entity> children = new ArrayList<>();
+                stub.discover(DiscoverRequest.newBuilder().setConnection(connection)
+                        .setParent(sites.get(0).getRef()).build())
+                        .forEachRemaining(response -> children.add(response.getEntity()));
+                assertThat(children).extracting(child -> child.getRef().getKind()).contains("drive", "list");
+                assertThat(children).allSatisfy(child -> assertThat(child.getScope())
+                        .isEqualTo(sites.get(0).getRef()));
+                System.out.println("[MicrosoftLiveSmokeIT] ConnectorService Probe, Discover -> 1 site, "
+                        + children.size() + " drive(s) and list(s)");
+            } finally {
+                channel.shutdownNow();
+                server.shutdownNow();
+            }
         }
     }
 

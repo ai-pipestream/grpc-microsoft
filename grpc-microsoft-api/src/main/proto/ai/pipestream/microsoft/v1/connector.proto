@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package ai.pipestream.microsoft.v1;
+
+option java_multiple_files = true;
+option java_package = "ai.pipestream.microsoft.v1";
+option java_outer_classname = "ConnectorProto";
+
+// ============================================================================
+// CONNECTOR - the types this connector gives the connector platform
+// (ai.pipestream.integration.v1.ConnectorService): the settings and secrets
+// of a catalog connection and the options of its actions. The platform
+// carries them as registered types; nothing here is free-form.
+// ============================================================================
+
+// Settings of one Microsoft 365 tenant (ConnectorDescriptor.settings_type).
+// The connection signs in as an Entra application with the client
+// credentials flow.
+message ConnectorSettings {
+  // Entra tenant id or domain. Required.
+  string tenant_id = 1;
+  // Application (client) id of the Entra application. Required.
+  string client_id = 2;
+  // Ids of the sites the connection covers, in Graph's composite form
+  // ("{hostname},{site collection id},{web id}"); empty = every site the
+  // application sees.
+  repeated string site_ids = 3;
+  // Ids of the drives the connection covers in those sites; empty = every
+  // drive of each site.
+  repeated string drive_ids = 4;
+  // Base URL of Microsoft Graph; empty = "https://graph.microsoft.com/v1.0".
+  string graph_base_url = 5;
+  // Entra sign-in authority; empty = "https://login.microsoftonline.com".
+  string authority = 6;
+}
+
+// Secrets of one Microsoft 365 tenant (ConnectorDescriptor.secrets_type).
+// Exactly one credential is required.
+message ConnectorSecrets {
+  // Client secret of the Entra application.
+  string client_secret = 1;
+  // Private key and certificate of the Entra application in PEM. Signs in
+  // with a client assertion instead of a client secret.
+  string client_certificate_pem = 2;
+}
+
+// Options of ACTION_DISCOVER. At the top level it returns sites; under a
+// site it returns the site's drives and lists.
+message DiscoverOptions {
+  // Keyword search over sites (GET /sites?search=); empty = the
+  // connection's site_ids, or every site when it names none. Ignored under
+  // a site.
+  string search = 1;
+  // Include personal (OneDrive) sites in a listing of every site.
+  bool include_personal_sites = 2;
+  // Under a site, include the hidden system lists and drives.
+  bool include_system = 3;
+}
