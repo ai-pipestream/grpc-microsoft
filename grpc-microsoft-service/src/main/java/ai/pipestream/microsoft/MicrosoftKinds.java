@@ -116,6 +116,10 @@ final class MicrosoftKinds {
             kind.addActions(ActionSupport.newBuilder().setAction(Action.ACTION_EXTRACT)
                     .setOptionsType(ExtractOptions.getDescriptor().getFullName()));
         }
+        if (MicrosoftExtract.EXTRACTED.contains(id)) {
+            kind.addActions(ActionSupport.newBuilder().setAction(Action.ACTION_WATCH)
+                    .setOptionsType(ExtractOptions.getDescriptor().getFullName()));
+        }
         if (MicrosoftWrite.WRITTEN.containsKey(id)) {
             kind.addActions(ActionSupport.newBuilder().setAction(Action.ACTION_WRITE));
         }

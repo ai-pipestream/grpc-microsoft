@@ -13,6 +13,9 @@ import ai.pipestream.integration.v1.PassCompleted;
 import ai.pipestream.integration.v1.ProbeRequest;
 import ai.pipestream.integration.v1.ProbeResponse;
 import ai.pipestream.integration.v1.ScopeCursor;
+import ai.pipestream.integration.v1.WatchChangesRequest;
+import ai.pipestream.integration.v1.WatchChangesResponse;
+import ai.pipestream.integration.v1.WatchOpen;
 import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.ExtractOptions;
@@ -27,11 +30,16 @@ import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
+import io.grpc.stub.StreamObserver;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -206,11 +214,50 @@ class MicrosoftLiveSmokeIT {
                         .isEqualTo(file.getContent().getSizeBytes());
                 System.out.println("[MicrosoftLiveSmokeIT] ConnectorService Fetch -> drive scoped to its site, "
                         + fileFrames.getLast().getCompleted().getContentBytes() + " bytes of one file");
+
+                PassCompleted watched = firstWatchPass(channel, connection, firstPass.getCursorsList());
+                assertThat(watched.getPass()).isEqualTo(1);
+                assertThat(watched.getFull()).isFalse();
+                System.out.println("[MicrosoftLiveSmokeIT] ConnectorService WatchChanges -> first pass from the "
+                        + "Extract cursors " + watched.getEntityCountsMap());
             } finally {
                 channel.shutdownNow();
                 server.shutdownNow();
             }
         }
+    }
+
+    /** Opens a watch from cursors, waits for its first pass and ends the call. */
+    private static PassCompleted firstWatchPass(ManagedChannel channel, ConnectionContext connection,
+            List<ScopeCursor> since) throws InterruptedException {
+        BlockingQueue<PassCompleted> passes = new LinkedBlockingQueue<>();
+        AtomicReference<Throwable> failed = new AtomicReference<>();
+        StreamObserver<WatchChangesRequest> requests = ConnectorServiceGrpc.newStub(channel).watchChanges(
+                new StreamObserver<>() {
+                    @Override
+                    public void onNext(WatchChangesResponse response) {
+                        if (response.getEvent().hasPassCompleted()) {
+                            passes.add(response.getEvent().getPassCompleted());
+                        }
+                    }
+
+                    @Override
+                    public void onError(Throwable t) {
+                        failed.set(t);
+                    }
+
+                    @Override
+                    public void onCompleted() {
+                    }
+                });
+        requests.onNext(WatchChangesRequest.newBuilder().setOpen(WatchOpen.newBuilder().setConnection(connection)
+                .addAllSince(since).setPollInterval(com.google.protobuf.Duration.newBuilder().setSeconds(3600)))
+                .build());
+        PassCompleted first = passes.poll(5, TimeUnit.MINUTES);
+        requests.onCompleted();
+        assertThat(failed.get()).isNull();
+        assertThat(first).as("the watch's first pass").isNotNull();
+        return first;
     }
 
     private static boolean notBlank(String value) {
