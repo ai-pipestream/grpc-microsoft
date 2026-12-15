@@ -201,39 +201,39 @@ service MicrosoftService {
   // already made. The item gets its own permissions. PERMISSION_DENIED when
   // the site does not allow links of that scope.
   rpc CreateSharingLink(CreateSharingLinkRequest) returns (CreateSharingLinkResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // POST /drives/{drive-id}/items/{item-id}/invite. Grants people or groups
   // access to a drive item. Sends mail only when `send_invitation` is set.
   rpc InviteRecipients(InviteRecipientsRequest) returns (InviteRecipientsResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // PATCH /drives/{drive-id}/items/{item-id}/permissions/{permission-id}.
   // Changes the roles, the expiry or the password of a permission the item
   // has of its own.
   rpc UpdatePermission(UpdatePermissionRequest) returns (UpdatePermissionResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // DELETE /drives/{drive-id}/items/{item-id}/permissions/{permission-id}
   // (or the list item route). Removes a permission the item has of its own;
   // an inherited one is refused.
   rpc DeletePermission(DeletePermissionRequest) returns (DeletePermissionResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // POST /shares/{share-id}/permission/grant, with the share id of the link's
   // permission. Lets people or groups use a sharing link.
   rpc GrantLinkAccess(GrantLinkAccessRequest) returns (GrantLinkAccessResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // POST /drives/{drive-id}/items/{item-id}/permissions/{permission-id}/revokeGrants.
   // Takes people or groups off a sharing link.
   rpc RevokeLinkAccess(RevokeLinkAccessRequest) returns (RevokeLinkAccessResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // --- Directory ------------------------------------------------------------
@@ -379,33 +379,33 @@ service MicrosoftService {
   // list or list item its own role assignments, or makes it inherit its
   // parent's again.
   rpc SetSiteRoleInheritance(SetSiteRoleInheritanceRequest) returns (SetSiteRoleInheritanceResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // Creates a SharePoint group in a site. Needs a certificate credential.
   // SharePoint REST: POST {web}/_api/web/sitegroups.
   rpc CreateSiteGroup(CreateSiteGroupRequest) returns (CreateSiteGroupResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // Deletes a SharePoint group of a site, and with it every role assignment
   // the group holds. Needs a certificate credential.
   // SharePoint REST: POST {web}/_api/web/sitegroups/removebyid({id}).
   rpc DeleteSiteGroup(DeleteSiteGroupRequest) returns (DeleteSiteGroupResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // Adds a user or a directory group to a SharePoint group. Needs a
   // certificate credential.
   // SharePoint REST: POST {web}/_api/web/sitegroups/getbyid({id})/users.
   rpc AddSiteGroupMember(AddSiteGroupMemberRequest) returns (AddSiteGroupMemberResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // Removes a member from a SharePoint group. Needs a certificate credential.
   // SharePoint REST: POST {web}/_api/web/sitegroups/getbyid({id})/users/removebyid({member id}).
   rpc RemoveSiteGroupMember(RemoveSiteGroupMemberRequest) returns (RemoveSiteGroupMemberResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // The permission levels of a site, as a stream. Needs a certificate
@@ -418,14 +418,14 @@ service MicrosoftService {
   // has its own role assignments. Needs a certificate credential. SharePoint
   // REST: POST {securable}/roleassignments/addroleassignment(principalid,roledefid).
   rpc AddSiteRoleAssignment(AddSiteRoleAssignmentRequest) returns (AddSiteRoleAssignmentResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // Takes a permission level from a principal on a site, list or list item
   // that has its own role assignments. Needs a certificate credential.
   // SharePoint REST: POST {securable}/roleassignments/removeroleassignment(principalid,roledefid).
   rpc RemoveSiteRoleAssignment(RemoveSiteRoleAssignmentRequest) returns (RemoveSiteRoleAssignmentResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // What changed in a site, its site collection or one of its lists since a

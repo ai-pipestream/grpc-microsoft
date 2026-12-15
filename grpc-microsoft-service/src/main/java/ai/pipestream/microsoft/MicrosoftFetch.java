@@ -33,25 +33,30 @@ final class MicrosoftFetch {
 
     /** The kinds Fetch reads. */
     static final Set<String> FETCHED = Set.of(MicrosoftKinds.SITE, MicrosoftKinds.DRIVE, "drive_item",
-            MicrosoftKinds.LIST, "list_item", "user");
+            MicrosoftKinds.LIST, "list_item", "user", "permission", "site_acl", "site_group", "site_admins");
 
     private static final MicrosoftValidator VALIDATOR = MicrosoftValidator.create();
 
     private final MicrosoftSessions.Session session;
     private final ConnectorSettings settings;
+    private final MicrosoftCrawler.SiteWebs webs;
     private final InstantSource clock;
     private final MicrosoftMapper mapper = new MicrosoftMapper();
+    private MicrosoftAccessFetch access;
 
     /**
      * Creates the reader of one connection.
      *
      * @param session the connection's Graph session
      * @param settings the connection's settings, whose site and drive ids bound what it reads
+     * @param webs the SharePoint REST API of a site, for access control
      * @param clock the time source of {@code Entity.observed_at}
      */
-    MicrosoftFetch(MicrosoftSessions.Session session, ConnectorSettings settings, InstantSource clock) {
+    MicrosoftFetch(MicrosoftSessions.Session session, ConnectorSettings settings, MicrosoftCrawler.SiteWebs webs,
+            InstantSource clock) {
         this.session = session;
         this.settings = settings;
+        this.webs = webs;
         this.clock = clock;
     }
 
@@ -75,7 +80,7 @@ final class MicrosoftFetch {
             throw invalid("Fetch reads " + String.join(", ", FETCHED.stream().sorted().toList()) + ", not "
                     + ref.getKind());
         }
-        Entity entity = current(connectionId, ref);
+        Entity entity = current(connectionId, ref, request.getIncludeSecurity());
         if (!request.getRevisionId().isEmpty() && !request.getRevisionId().equals(entity.getRevisionId())) {
             throw ConnectorErrors.contentUnavailable(ref.getKind() + " " + ref.getNativeId()
                     + " is no longer at revision " + request.getRevisionId()
@@ -94,13 +99,72 @@ final class MicrosoftFetch {
      * @throws InterruptedException when the calling thread is interrupted
      */
     Entity current(String connectionId, EntityRef ref) throws IOException, InterruptedException {
+        return current(connectionId, ref, false);
+    }
+
+    /**
+     * Reads the current envelope of an entity of a kind Fetch reads.
+     *
+     * @param connectionId the connection the envelope names
+     * @param ref the entity
+     * @param security whether to set {@code Entity.access} as a pass with {@code include_security} does
+     * @return the envelope, its content as a reference only
+     * @throws IOException when Graph or SharePoint cannot be read (404 when the entity is gone)
+     * @throws InterruptedException when the calling thread is interrupted
+     */
+    Entity current(String connectionId, EntityRef ref, boolean security) throws IOException, InterruptedException {
         Instant observed = clock.instant();
-        MicrosoftEntity record = record(ref.getKind(), ref.getNativeId()).toBuilder()
+        MicrosoftEntity found = record(ref.getKind(), ref.getNativeId());
+        MicrosoftEntity record = (security ? withOwner(found) : found).toBuilder()
                 .setIngestedAt(Timestamp.newBuilder().setSeconds(observed.getEpochSecond())
                         .setNanos(observed.getNano()))
                 .build();
         VALIDATOR.requireValid(record);
-        return MicrosoftEntities.toEntity(connectionId, record, observed, false, false);
+        return MicrosoftEntities.toEntity(connectionId, record, observed, security, false);
+    }
+
+    /** A record with the entity id of the role assignments that apply to it, as a pass sets it. */
+    private MicrosoftEntity withOwner(MicrosoftEntity record) throws IOException, InterruptedException {
+        MicrosoftEntity.Builder owned = record.toBuilder();
+        switch (record.getEntityCase()) {
+            case DRIVE -> {
+                Drive drive = record.getDrive();
+                owned.setDrive(drive.toBuilder().setAclOwnerId(drive.getListId().isEmpty() ? ""
+                        : access().listOwner(drive.getSiteId(), drive.getListId())));
+            }
+            case LIST -> owned.setList(record.getList().toBuilder()
+                    .setAclOwnerId(access().listOwner(record.getList().getSiteId(), record.getList().getId())));
+            case DRIVE_ITEM -> owned.setDriveItem(record.getDriveItem().toBuilder()
+                    .setAclOwnerId(owner(record.getDriveItem())));
+            case LIST_ITEM -> {
+                ListItem item = record.getListItem();
+                owned.setListItem(item.toBuilder().setAclOwnerId(access().itemOwner(item.getSiteId(),
+                        item.getListId(), item.getId())));
+            }
+            default -> {
+                return record;
+            }
+        }
+        return owned.build();
+    }
+
+    /** The role assignments of a drive item; empty when its drive is no SharePoint library. */
+    private String owner(DriveItem item) throws IOException, InterruptedException {
+        SharepointIds ids = item.getSharepointIds();
+        String siteId = siteId(ids);
+        if (siteId.isEmpty() || ids.getListId().isBlank()) {
+            return "";
+        }
+        allowSite(siteId);
+        return item.getIsRoot() ? access().listOwner(siteId, ids.getListId())
+                : access().itemOwner(siteId, ids.getListId(), ids.getListItemId());
+    }
+
+    private MicrosoftAccessFetch access() {
+        if (access == null) {
+            access = new MicrosoftAccessFetch(session, this, webs);
+        }
+        return access;
     }
 
     /** Reads the record of one kind by its native id. */
@@ -135,6 +199,9 @@ final class MicrosoftFetch {
                         false);
                 ListItem item = reader.read(get(reader.itemCandidates(ids.get(2))));
                 record.setEntityId(MicrosoftEntityIds.listItem(item)).setListItem(item);
+            }
+            case "permission", "site_acl", "site_group", "site_admins" -> {
+                return access().record(kind, nativeId);
             }
             default -> {
                 String route = "/users/" + GraphPaths.segment(parts(nativeId, 1, kind).get(0), "user id");
