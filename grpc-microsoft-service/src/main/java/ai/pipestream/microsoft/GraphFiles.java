@@ -298,7 +298,7 @@ public final class GraphFiles {
      * Opens an upload session for a file.
      *
      * @param itemRoute the file's address ({@link GraphPaths#childByName})
-     * @param name file name
+     * @param name file name; blank to keep the name of an existing item
      * @param conflictBehavior Graph {@code conflictBehavior}; blank for Graph's default
      * @param ifMatch eTag the existing file must have; blank for unconditional
      * @return the session's upload URL
@@ -312,7 +312,9 @@ public final class GraphFiles {
         if (conflictBehavior != null && !conflictBehavior.isBlank()) {
             item.put("@microsoft.graph.conflictBehavior", conflictBehavior);
         }
-        item.put("name", name);
+        if (!name.isBlank()) {
+            item.put("name", name);
+        }
         JsonNode session = graph.execute(new GraphClient.Call("POST",
                 itemRoute + "/createUploadSession",
                 ifMatch == null || ifMatch.isBlank() ? Map.of() : Map.of("if-match", ifMatch),

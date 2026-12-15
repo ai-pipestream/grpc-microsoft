@@ -2,7 +2,9 @@ syntax = "proto3";
 
 package ai.pipestream.microsoft.v1;
 
+import "ai/pipestream/microsoft/v1/common.proto";
 import "ai/pipestream/microsoft/v1/microsoft_service.proto";
+import "ai/pipestream/microsoft/v1/write.proto";
 
 option java_multiple_files = true;
 option java_package = "ai.pipestream.microsoft.v1";
@@ -77,4 +79,53 @@ message ExtractOptions {
   DeltaPreferences delta_preferences = 5;
   // Also sweep system drives and hidden or system lists.
   bool include_system = 6;
+}
+
+// Patch of a CREATE of a drive_item (KindCapabilities.create_type), under a
+// drive (its root) or a folder. A file takes the write's content as its
+// bytes; a folder takes none.
+message DriveItemCreate {
+  // Item name.
+  string name = 1;
+  // Create a folder in place of a file.
+  bool folder = 2;
+  // What to do when the name is taken.
+  ConflictBehavior conflict_behavior = 3;
+  // Column values of the library to set once the item is stored; each name
+  // at most once.
+  repeated FieldValue fields = 4;
+}
+
+// Patch of an UPDATE of a drive_item (KindCapabilities.write_type). Content
+// on the write replaces the file's bytes.
+message DriveItemUpdate {
+  // New name.
+  optional string name = 1;
+  // Item id of the folder of the same drive to move the item to; empty =
+  // stay.
+  string new_parent_id = 2;
+  // New description. OneDrive personal drives only; FAILED_PRECONDITION on
+  // SharePoint and OneDrive for Business drives, which do not store it.
+  optional string description = 3;
+  // New client-side created and last-modified times.
+  FileSystemInfo file_system_info = 4;
+  // What to do when the new name is taken.
+  ConflictBehavior conflict_behavior = 5;
+  // Column values of the library to set; each name at most once.
+  repeated FieldValue fields = 6;
+}
+
+// Patch of a CREATE of a list_item (KindCapabilities.create_type), under a
+// list.
+message ListItemCreate {
+  // Column values of the new item; each name at most once.
+  repeated FieldValue fields = 1;
+  // Content type of the new item; empty = the list's default.
+  string content_type_id = 2;
+}
+
+// Patch of an UPDATE of a list_item (KindCapabilities.write_type).
+message ListItemUpdate {
+  // Column values to set; each name at most once.
+  repeated FieldValue fields = 1;
 }

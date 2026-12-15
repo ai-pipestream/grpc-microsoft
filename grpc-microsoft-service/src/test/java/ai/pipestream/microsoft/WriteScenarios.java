@@ -136,6 +136,11 @@ final class WriteScenarios {
     private static final int UNIT = GraphFiles.FRAGMENT_UNIT_BYTES;
     private static final long CALL_DEADLINE_SECONDS = 120;
     private static final long UPLOAD_DEADLINE_SECONDS = 600;
+    /**
+     * The scope of the link Graph lists on every drive item, shared or not;
+     * a delete answers success and leaves it listed.
+     */
+    private static final String EXISTING_ACCESS = "existingAccess";
 
     /** What the names of a run's folder, list and library start with. */
     static final String NAME_PREFIX = "pipestream-live-write-";
@@ -2744,14 +2749,25 @@ final class WriteScenarios {
         invitedPermissionId = null;
         usersLinkId = null;
         anyoneLinkId = null;
-        Map<String, Permission> left = new HashMap<>();
-        int[] links = {0};
-        stub().listPermissions(ListPermissionsRequest.newBuilder().setTarget(sharedTarget()).build())
-                .forEachRemaining(response -> {
-                    left.put(response.getPermission().getId(), response.getPermission());
-                    links[0] += response.getPermission().hasLink() ? 1 : 0;
-                });
-        check(links[0] == 0, links[0] + " link(s) are still in the ACL");
+        Map<String, Permission> left = sharedFileAcl();
+        Map<String, String> added = new TreeMap<>();
+        left.values().stream().filter(Permission::hasLink).filter(permission -> !ids.contains(permission.getId()))
+                .filter(permission -> !EXISTING_ACCESS.equals(permission.getLink().getScope()))
+                .forEach(permission -> added.put(permission.getId(), permission.getLink().getScope()));
+        for (String id : added.keySet()) {
+            stub().deletePermission(DeletePermissionRequest.newBuilder().setTarget(sharedTarget())
+                    .setPermissionId(id).build());
+            linkIds.add(id);
+        }
+        if (!added.isEmpty()) {
+            left = sharedFileAcl();
+        }
+        long existing = left.values().stream().filter(Permission::hasLink)
+                .filter(permission -> EXISTING_ACCESS.equals(permission.getLink().getScope())).count();
+        left.values().removeIf(permission -> permission.hasLink()
+                && EXISTING_ACCESS.equals(permission.getLink().getScope()));
+        long links = left.values().stream().filter(Permission::hasLink).count();
+        check(links == 0, links + " link(s) are still in the ACL");
         left.keySet().retainAll(ids);
         String user = "";
         if (invited != null && left.containsKey(invited)) {
@@ -2770,9 +2786,23 @@ final class WriteScenarios {
             reads++;
             pause();
         }
-        return ids.size() + " permission(s) removed; the ACL lists no link" + user
+        return ids.size() + " permission(s) removed"
+                + (added.isEmpty() ? "" : ", and " + added.size() + " link(s) of the file the run did not make"
+                        + " (scopes " + new TreeSet<>(added.values()) + ")")
+                + "; the ACL lists no link"
+                + (existing == 0 ? "" : " but the " + existing + " existingAccess link(s) Graph lists on every item")
+                + user
                 + "; ListSiteGroups shows no group of the " + linkIds.size() + " removed link(s) on read "
                 + reads;
+    }
+
+    /** Every permission of the shared file, by id. */
+    private Map<String, Permission> sharedFileAcl() {
+        Map<String, Permission> permissions = new HashMap<>();
+        stub().listPermissions(ListPermissionsRequest.newBuilder().setTarget(sharedTarget()).build())
+                .forEachRemaining(response -> permissions.put(response.getPermission().getId(),
+                        response.getPermission()));
+        return permissions;
     }
 
     private String permissionsOfTheFile() {

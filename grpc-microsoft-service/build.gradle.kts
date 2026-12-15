@@ -48,6 +48,7 @@ tasks.named<Test>("test") {
     exclude("**/MicrosoftLiveFixtureIT.class")
     exclude("**/MicrosoftLiveGrantProbeIT.class")
     exclude("**/MicrosoftLiveLinkGroupCleanupIT.class")
+    exclude("**/MicrosoftConnectorWriteIT.class")
     // -PreplayRecordsDir=<dir> makes the write replay save the records it read there.
     providers.gradleProperty("replayRecordsDir").orNull?.let {
         systemProperty("replay.records.dir", file(it).path)
@@ -145,6 +146,7 @@ tasks.register<Test>("liveWriteTest") {
     classpath = sourceSets.test.get().runtimeClasspath
     filter {
         includeTestsMatching("ai.pipestream.microsoft.MicrosoftLiveWriteIT")
+        includeTestsMatching("ai.pipestream.microsoft.MicrosoftConnectorWriteIT")
     }
     systemProperty("liveWrite.report", layout.buildDirectory.file("live-write.md").get().asFile.path)
     // A live run is never up to date, and the report goes to stdout too.

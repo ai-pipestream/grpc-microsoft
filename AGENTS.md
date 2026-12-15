@@ -30,7 +30,7 @@ build. Do not change how tests are run.
 | Module | What |
 |---|---|
 | `grpc-microsoft-api` | `ai.pipestream.microsoft.v1`. `microsoft_service.proto` is the service; `drive.proto`, `list.proto`, `site.proto`, `permission.proto`, `write.proto`, `directory.proto` (Entra), `site_security.proto` (SharePoint groups, role assignments, `SiteAcl`, `SiteAdmins`), `site_change.proto` (the SharePoint change log), `term_store.proto`, `microsoft_admin_service.proto`, `change_feed.proto` (`MicrosoftChangeService`) and `connector.proto` (the settings, secrets and options of the connector platform's `ConnectorService`). |
-| `grpc-microsoft-service` | The process (port 9096). `MicrosoftGrpcService` (rpc handlers), `GraphClient`, `GraphAuth` and `ClientCertificate` (secret or certificate sign-in), `MicrosoftSessions` (catalog connections), `MicrosoftMapper`, `MicrosoftCrawler` (`Sync`, delta), `WritePlans`, `UploadHandler`, `MutateHandler` (`$batch`), `ListFieldWriter` and `ColumnSpecs` (typed column values), `SharePointRest`, `SiteSecurityReader`, `SiteSecurityWriter`, `SiteSecurityMapper` and `SiteChanges` (`getchanges`), `DirectoryWriter` (Entra group writes), `PermissionWriter` (sharing links, invitations, permission changes). Change stream: `MicrosoftChangeGrpcService`, `GraphSubscriptions`, `SubscriptionRenewer`, `NotificationReceiver`, `NotificationBus`. Connector platform: `MicrosoftConnectorGrpcService` (`ai.pipestream.integration.v1.ConnectorService`: Describe, Probe, Discover, Extract and Fetch so far), `MicrosoftExtract` (one Extract pass over the crawler), `MicrosoftFetch` (one entity by its native id), `MicrosoftKinds` (one kind per `MicrosoftEntity` variant), `MicrosoftEntities` (envelopes), `ConnectorErrors`. |
+| `grpc-microsoft-service` | The process (port 9096). `MicrosoftGrpcService` (rpc handlers), `GraphClient`, `GraphAuth` and `ClientCertificate` (secret or certificate sign-in), `MicrosoftSessions` (catalog connections), `MicrosoftMapper`, `MicrosoftCrawler` (`Sync`, delta), `WritePlans`, `UploadHandler`, `MutateHandler` (`$batch`), `ListFieldWriter` and `ColumnSpecs` (typed column values), `SharePointRest`, `SiteSecurityReader`, `SiteSecurityWriter`, `SiteSecurityMapper` and `SiteChanges` (`getchanges`), `DirectoryWriter` (Entra group writes), `PermissionWriter` (sharing links, invitations, permission changes). Change stream: `MicrosoftChangeGrpcService`, `GraphSubscriptions`, `SubscriptionRenewer`, `NotificationReceiver`, `NotificationBus`. Connector platform: `MicrosoftConnectorGrpcService` (`ai.pipestream.integration.v1.ConnectorService`: Describe, Probe, Discover, Extract, Fetch and Write so far), `MicrosoftExtract` (one Extract pass over the crawler), `MicrosoftFetch` (one entity by its native id), `MicrosoftWrite` (one write of drive items and list items; its frames run in grpc-integration's `WriteStream`) and `ContentUpload` (the bytes of a write), `MicrosoftKinds` (one kind per `MicrosoftEntity` variant), `MicrosoftEntities` (envelopes), `ConnectorErrors`. |
 | `grpc-microsoft-admin` | `MicrosoftAdminService`: list, ensure (with `dry_run`) and revoke per-site application grants. The only process that signs in with `Sites.FullControl.All`; deployed on its own. Default port 9097, the same as the sync ledger's default. |
 | `grpc-microsoft-connector` | Microsoft Copilot / Graph Connector Agent adapter (port 30303). Its `Contracts/` protos are a frozen MIT copy of Microsoft's wire and are outside the Buf workspace. |
 | `grpc-microsoft-output` | Store keys, OKF catalog mapping, the `microsoft-connector` output format. |
@@ -59,6 +59,7 @@ build. Do not change how tests are run.
 | `ChangeScenarios` (change stream, subscription renewal, Entra users and groups) | `liveChangesTest` | `MicrosoftChangeReplayTest` | `.../recordings/microsoft-changes/` |
 | `AdminGrantScenarios` | `:grpc-microsoft-admin:liveAdminTest` (grant changes only with `MICROSOFT_ADMIN_LIVE_CHANGE=1`) | `MicrosoftAdminReplayTest` | `grpc-microsoft-admin/.../recordings/admin/` |
 | read coverage | `liveCoverageTest` | none | report only |
+| `ConnectorService.Write` (`MicrosoftConnectorWriteIT`: a new folder and file it deletes, one item of the coverage list it deletes) | `liveWriteTest` | none | none |
 | smoke | `liveSmokeTest` | none | none |
 | stale sharing link groups (`StaleLinkGroups`) | `liveLinkGroupCleanup` (`MICROSOFT_LIVE_LINK_GROUPS=list`, or `delete`) | `StaleLinkGroupsTest` (the rule only) | report only |
 
@@ -113,7 +114,10 @@ Reviewers do not dispatch them.
   directory group invited to a file gets Limited Access on the site; removing
   a link's permission removes its group at once, and deleting a shared file
   without removing its link first leaves the link's group on the site, so
-  live steps remove their links before the file.
+  live steps remove their links before the file; since December 2026 Graph
+  lists a link of scope `existingAccess` on every drive item, shared or not
+  (an uploaded file it was never shared from lists one), and its delete
+  answers success and leaves it listed.
 - Updates and deletes send `expected_etag` as If-Match; 412 maps to
   `ABORTED`. 429 and 503 map to `RESOURCE_EXHAUSTED` / `UNAVAILABLE` with
   `RetryInfo`.
