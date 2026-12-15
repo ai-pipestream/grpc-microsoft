@@ -38,9 +38,9 @@ final class MicrosoftKinds {
     private static final Set<String> CONTENT = Set.of(SITE, DRIVE, "drive_item", LIST, "list_item");
     private static final Set<String> ACCESS_CONTROLS = Set.of("permission", "site_acl");
     private static final Set<String> PRINCIPALS = Set.of("user");
-    private static final Set<String> MEMBERSHIPS = Set.of("site_group", "site_admins");
+    private static final Set<String> MEMBERSHIPS = Set.of("site_group", "site_admins", "group");
     /** The kinds that live in the tenant itself and carry no scope. */
-    private static final Set<String> TENANT_WIDE = Set.of(SITE, "user");
+    private static final Set<String> TENANT_WIDE = Set.of(SITE, "user", "group");
     /** The kinds Discover returns, at the top level or under a site. */
     static final Set<String> DISCOVERED = Set.of(SITE, DRIVE, LIST);
 

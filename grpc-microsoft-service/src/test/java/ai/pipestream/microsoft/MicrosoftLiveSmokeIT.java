@@ -1,5 +1,6 @@
 package ai.pipestream.microsoft;
 
+import ai.pipestream.integration.v1.AclCompleteness;
 import ai.pipestream.integration.v1.ConnectionContext;
 import ai.pipestream.integration.v1.ConnectorServiceGrpc;
 import ai.pipestream.integration.v1.DiscoverRequest;
@@ -26,8 +27,11 @@ import ai.pipestream.microsoft.v1.GetItemRequest;
 import ai.pipestream.microsoft.v1.GetItemResponse;
 import ai.pipestream.microsoft.v1.GetSiteRequest;
 import ai.pipestream.microsoft.v1.GetSiteResponse;
+import ai.pipestream.microsoft.v1.GraphGroupMembers;
 import ai.pipestream.microsoft.v1.ListDrivesRequest;
 import ai.pipestream.microsoft.v1.ListDrivesResponse;
+import ai.pipestream.microsoft.v1.ListGroupsRequest;
+import ai.pipestream.microsoft.v1.ListGroupsResponse;
 import ai.pipestream.microsoft.v1.ListSitesRequest;
 import ai.pipestream.microsoft.v1.ListSitesResponse;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
@@ -42,6 +46,7 @@ import io.grpc.stub.StreamObserver;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Executors;
@@ -224,6 +229,7 @@ class MicrosoftLiveSmokeIT {
                         + fileFrames.getLast().getCompleted().getContentBytes() + " bytes of one file");
 
                 readActions(stub, connection, siteId, drive, file);
+                entraGroup(stub, connection);
 
                 PassCompleted watched = firstWatchPass(channel, connection, firstPass.getCursorsList());
                 assertThat(watched.getPass()).isEqualTo(1);
@@ -252,6 +258,30 @@ class MicrosoftLiveSmokeIT {
         assertThat(item.getItem().getId()).isEqualTo(ids.get(1));
         System.out.println("[MicrosoftLiveSmokeIT] ConnectorService InvokeAction -> get_site, list_drives ("
                 + drives.getDrivesCount() + " drive(s)), get_item of one file");
+    }
+
+    /** Finds one Entra group through the list_groups action and reads it through Fetch with its members. */
+    private static void entraGroup(ConnectorServiceGrpc.ConnectorServiceBlockingStub stub,
+            ConnectionContext connection) throws Exception {
+        Iterator<InvokeActionResponse> groups = stub.invokeAction(InvokeActionRequest.newBuilder()
+                .setConnection(connection).setCustomActionId("list_groups")
+                .setRequest(Any.pack(ListGroupsRequest.getDefaultInstance())).build());
+        if (!groups.hasNext()) {
+            System.out.println("[MicrosoftLiveSmokeIT] ConnectorService Fetch group -> the tenant lists no group");
+            return;
+        }
+        String groupId = groups.next().getResult().unpack(ListGroupsResponse.class).getGroup().getId();
+        groups.forEachRemaining(response -> { });
+        List<FetchFrame> frames = new ArrayList<>();
+        stub.fetch(FetchRequest.newBuilder().setConnection(connection)
+                .setRef(MicrosoftEntities.ref(connection.getConnectionId(), "group", groupId)).build())
+                .forEachRemaining(response -> frames.add(response.getFrame()));
+        Entity group = frames.getFirst().getEntity();
+        GraphGroupMembers members = group.getPayload().unpack(GraphGroupMembers.class);
+        assertThat(members.getGroup().getId()).isEqualTo(groupId);
+        assertThat(group.getAccess().getCompleteness()).isEqualTo(AclCompleteness.ACL_COMPLETENESS_COMPLETE);
+        System.out.println("[MicrosoftLiveSmokeIT] ConnectorService Fetch group -> one Entra group with "
+                + members.getMembersCount() + " direct member(s)");
     }
 
     /** Runs one custom action that answers one result. */

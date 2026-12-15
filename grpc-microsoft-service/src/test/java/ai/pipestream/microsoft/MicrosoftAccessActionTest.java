@@ -9,6 +9,7 @@ import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.integration.v1.InvokeActionRequest;
 import ai.pipestream.integration.v1.InvokeActionResponse;
 import ai.pipestream.integration.v1.WriteReceipt;
+import ai.pipestream.microsoft.v1.AddGroupMemberRequest;
 import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.CreateSharingLinkRequest;
@@ -174,6 +175,21 @@ class MicrosoftAccessActionTest {
         assertThat(frames.get(1).getReceipt().getEntity())
                 .isEqualTo(ref("site_acl", "site_acl/list/" + SITE + "/" + LIST));
         assertThat(graph.requestsTo(list + "/roleassignments")).isEmpty();
+    }
+
+    @Test
+    void aNewGroupMemberIsReceiptedAsTheGroupReadBack() {
+        graph.stub("POST", "/groups/g-1/members/$ref", FakeGraphServer.empty(204, Map.of()));
+        graph.stub("GET", "/groups/g-1", FakeGraphServer.Stub.json("{\"id\":\"g-1\",\"displayName\":\"Engineers\"}"));
+        graph.stub("GET", "/groups/g-1/members", FakeGraphServer.Stub.json("""
+                {"value":[{"@odata.type":"#microsoft.graph.user","id":"u1","displayName":"Ada"}]}"""));
+
+        List<InvokeActionResponse> frames = invoke("add_group_member", AddGroupMemberRequest.newBuilder()
+                .setGroupId("g-1").setMemberId("u1").build(), false);
+
+        assertThat(frames.get(1).getReceipt().getEntity()).isEqualTo(ref("group", "g-1"));
+        assertThat(frames.get(1).getReceipt().getWarningsList()).isEmpty();
+        assertThat(graph.requestsTo("/groups/g-1/members/$ref")).hasSize(1);
     }
 
     @Test

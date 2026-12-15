@@ -136,15 +136,16 @@ class MicrosoftActionTest {
         Map<String, CustomAction> actions = new HashMap<>();
         connector.getCustomActionsList().forEach(action -> actions.put(action.getCustomActionId(), action));
 
-        assertThat(actions).hasSize(61);
+        assertThat(actions).hasSize(66);
         assertThat(actions.get("get_item").getMutating()).isFalse();
         assertThat(actions.get("get_item").getRequestType()).isEqualTo(GetItemRequest.getDescriptor().getFullName());
         assertThat(actions.get("list_children").getResponseType())
                 .isEqualTo(ListChildrenResponse.getDescriptor().getFullName());
         assertThat(actions.get("create_folder").getMutating()).isTrue();
         assertThat(actions.get("ensure_list").getMutating()).isTrue();
-        assertThat(actions).doesNotContainKeys("sync", "probe_connection", "upload_item", "mutate", "create_group",
+        assertThat(actions).doesNotContainKeys("sync", "probe_connection", "upload_item", "mutate",
                 "copy_drive_item");
+        assertThat(actions.get("create_group").getMutating()).isTrue();
         assertThat(actions.get("create_sharing_link").getMutating()).isTrue();
         assertThat(connector.getTypes().getFileList()).extracting(FileDescriptorProto::getName)
                 .contains(GetItemRequest.getDescriptor().getFile().getName());
@@ -249,7 +250,7 @@ class MicrosoftActionTest {
                 .isInstanceOfSatisfying(StatusRuntimeException.class, e -> assertThat(e.getStatus().getCode())
                         .isEqualTo(Status.Code.INVALID_ARGUMENT));
         StatusRuntimeException undeclared = assertThrows(
-                StatusRuntimeException.class, () -> invoke(action("create_group",
+                StatusRuntimeException.class, () -> invoke(action("copy_drive_item",
                         GetItemRequest.getDefaultInstance())));
         assertThat(undeclared.getStatus().getCode()).isEqualTo(Status.Code.UNIMPLEMENTED);
         assertThat(reason(undeclared)).isEqualTo("ACTION_UNSUPPORTED");

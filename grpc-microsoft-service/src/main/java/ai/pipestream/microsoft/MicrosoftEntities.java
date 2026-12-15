@@ -8,6 +8,7 @@ import ai.pipestream.integration.v1.EntityAccess;
 import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.microsoft.v1.Drive;
 import ai.pipestream.microsoft.v1.DriveItem;
+import ai.pipestream.microsoft.v1.GraphGroupMembers;
 import ai.pipestream.microsoft.v1.GraphUser;
 import ai.pipestream.microsoft.v1.ListItem;
 import ai.pipestream.microsoft.v1.ListItemRef;
@@ -117,6 +118,7 @@ final class MicrosoftEntities {
             case SITE_GROUP -> siteGroup(entity, connectionId, record.getSiteGroup());
             case SITE_ACL -> siteAcl(entity, connectionId, record.getSiteAcl());
             case SITE_ADMINS -> siteAdmins(entity, connectionId, record.getSiteAdmins());
+            case GROUP -> group(entity, record.getGroup());
             case ENTITY_NOT_SET -> throw new IllegalStateException("record " + record.getEntityId() + " has no entity");
         }
         return entity.build();
@@ -301,6 +303,11 @@ final class MicrosoftEntities {
     private static void siteGroup(Entity.Builder entity, String connectionId, SiteGroupMembers group) {
         underSite(entity, connectionId, group.getSiteId());
         common(entity, group, "", group.getGroup().getTitle(), "", null);
+        entity.setAccess(EntityAccess.newBuilder().setCompleteness(group.getCompleteness()));
+    }
+
+    private static void group(Entity.Builder entity, GraphGroupMembers group) {
+        common(entity, group, "", group.getGroup().getDisplayName(), "", null);
         entity.setAccess(EntityAccess.newBuilder().setCompleteness(group.getCompleteness()));
     }
 

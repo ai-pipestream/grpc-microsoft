@@ -177,6 +177,7 @@ public final class MicrosoftValidator {
                 case SITE_GROUP -> entity.getSiteGroup();
                 case SITE_ACL -> entity.getSiteAcl();
                 case SITE_ADMINS -> entity.getSiteAdmins();
+                case GROUP -> entity.getGroup();
                 case ENTITY_NOT_SET -> entity;
             };
             visit(child(prefix, entity.getEntityCase().name().toLowerCase()), nested, out);

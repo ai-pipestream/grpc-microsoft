@@ -291,31 +291,31 @@ service MicrosoftService {
   // Group.ReadWrite.All. For a short time after, Entra can answer NOT_FOUND
   // to a read or a write of the new group; send it again.
   rpc CreateGroup(CreateGroupRequest) returns (CreateGroupResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // PATCH /groups/{group-id}. Changes the name, description, mail alias or
   // visibility of a group. Application permission Group.ReadWrite.All.
   rpc UpdateGroup(UpdateGroupRequest) returns (UpdateGroupResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // DELETE /groups/{group-id}. Deletes a group. Application permission
   // Group.ReadWrite.All.
   rpc DeleteGroup(DeleteGroupRequest) returns (DeleteGroupResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // POST /groups/{group-id}/members/$ref. Adds a user, group or other
   // directory object to a group. Application permission Group.ReadWrite.All.
   rpc AddGroupMember(AddGroupMemberRequest) returns (AddGroupMemberResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // DELETE /groups/{group-id}/members/{member-id}/$ref. Takes a direct
   // member out of a group. Application permission Group.ReadWrite.All.
   rpc RemoveGroupMember(RemoveGroupMemberRequest) returns (RemoveGroupMemberResponse) {
-    option (rpc_role) = {kind: RPC_KIND_UNDECLARED_CHANGE};
+    option (rpc_role) = {kind: RPC_KIND_WRITE};
   }
 
   // --- Term store ---

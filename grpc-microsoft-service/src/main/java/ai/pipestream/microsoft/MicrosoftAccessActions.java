@@ -3,14 +3,20 @@ package ai.pipestream.microsoft;
 import ai.pipestream.microsoft.MicrosoftActions.Covered;
 import ai.pipestream.microsoft.MicrosoftActions.Table;
 import ai.pipestream.microsoft.MicrosoftActions.Written;
+import ai.pipestream.microsoft.v1.AddGroupMemberRequest;
+import ai.pipestream.microsoft.v1.AddGroupMemberResponse;
 import ai.pipestream.microsoft.v1.AddSiteGroupMemberRequest;
 import ai.pipestream.microsoft.v1.AddSiteGroupMemberResponse;
 import ai.pipestream.microsoft.v1.AddSiteRoleAssignmentRequest;
 import ai.pipestream.microsoft.v1.AddSiteRoleAssignmentResponse;
+import ai.pipestream.microsoft.v1.CreateGroupRequest;
+import ai.pipestream.microsoft.v1.CreateGroupResponse;
 import ai.pipestream.microsoft.v1.CreateSharingLinkRequest;
 import ai.pipestream.microsoft.v1.CreateSharingLinkResponse;
 import ai.pipestream.microsoft.v1.CreateSiteGroupRequest;
 import ai.pipestream.microsoft.v1.CreateSiteGroupResponse;
+import ai.pipestream.microsoft.v1.DeleteGroupRequest;
+import ai.pipestream.microsoft.v1.DeleteGroupResponse;
 import ai.pipestream.microsoft.v1.DeletePermissionRequest;
 import ai.pipestream.microsoft.v1.DeletePermissionResponse;
 import ai.pipestream.microsoft.v1.DeleteSiteGroupRequest;
@@ -21,6 +27,8 @@ import ai.pipestream.microsoft.v1.InviteRecipientsRequest;
 import ai.pipestream.microsoft.v1.InviteRecipientsResponse;
 import ai.pipestream.microsoft.v1.Permission;
 import ai.pipestream.microsoft.v1.PermissionTarget;
+import ai.pipestream.microsoft.v1.RemoveGroupMemberRequest;
+import ai.pipestream.microsoft.v1.RemoveGroupMemberResponse;
 import ai.pipestream.microsoft.v1.RemoveSiteGroupMemberRequest;
 import ai.pipestream.microsoft.v1.RemoveSiteGroupMemberResponse;
 import ai.pipestream.microsoft.v1.RemoveSiteRoleAssignmentRequest;
@@ -30,8 +38,11 @@ import ai.pipestream.microsoft.v1.RevokeLinkAccessResponse;
 import ai.pipestream.microsoft.v1.SetSiteRoleInheritanceRequest;
 import ai.pipestream.microsoft.v1.SetSiteRoleInheritanceResponse;
 import ai.pipestream.microsoft.v1.SiteSecurable;
+import ai.pipestream.microsoft.v1.UpdateGroupRequest;
+import ai.pipestream.microsoft.v1.UpdateGroupResponse;
 import ai.pipestream.microsoft.v1.UpdatePermissionRequest;
 import ai.pipestream.microsoft.v1.UpdatePermissionResponse;
+
 import java.util.List;
 import java.util.Map;
 
@@ -39,7 +50,8 @@ import java.util.Map;
  * The write table rows of the rpcs that change access control: sharing links
  * and permissions of items (receipts name each {@code permission}), role
  * inheritance and role assignments ({@code site_acl}), and site groups with
- * their members ({@code site_group}).
+ * their members ({@code site_group}), and Entra groups with their members
+ * ({@code group}, tenant-wide: no site or drive to check).
  */
 final class MicrosoftAccessActions {
 
@@ -56,6 +68,7 @@ final class MicrosoftAccessActions {
         links(writes);
         roles(writes);
         groups(writes);
+        directory(writes);
     }
 
     private static void permissions(Map<String, Table> writes) {
@@ -111,6 +124,20 @@ final class MicrosoftAccessActions {
                 (request, response) -> List.of(group(request.getSiteId(), request.getGroupId(), false)));
     }
 
+    private static void directory(Map<String, Table> writes) {
+        MicrosoftActions.table(writes, "CreateGroup", CreateGroupRequest.class, CreateGroupResponse.class,
+                request -> List.of(), (request, response) -> List.of(entraGroup(response.getGroup().getId(), false)));
+        MicrosoftActions.table(writes, "UpdateGroup", UpdateGroupRequest.class, UpdateGroupResponse.class,
+                request -> List.of(), (request, response) -> List.of(entraGroup(request.getGroupId(), false)));
+        MicrosoftActions.table(writes, "DeleteGroup", DeleteGroupRequest.class, DeleteGroupResponse.class,
+                request -> List.of(), (request, response) -> List.of(entraGroup(request.getGroupId(), true)));
+        MicrosoftActions.table(writes, "AddGroupMember", AddGroupMemberRequest.class, AddGroupMemberResponse.class,
+                request -> List.of(), (request, response) -> List.of(entraGroup(request.getGroupId(), false)));
+        MicrosoftActions.table(writes, "RemoveGroupMember", RemoveGroupMemberRequest.class,
+                RemoveGroupMemberResponse.class, request -> List.of(),
+                (request, response) -> List.of(entraGroup(request.getGroupId(), false)));
+    }
+
     private static Covered covered(PermissionTarget target) {
         return switch (target.getTargetCase()) {
             case DRIVE_ITEM -> Covered.drive(target.getDriveItem().getDriveId());
@@ -135,6 +162,10 @@ final class MicrosoftAccessActions {
 
     private static Written acl(SiteSecurable securable, boolean deleted) {
         return new Written("site_acl", MicrosoftEntityIds.siteAcl(securable), deleted);
+    }
+
+    private static Written entraGroup(String groupId, boolean deleted) {
+        return new Written("group", groupId, deleted);
     }
 
     private static Written group(String siteId, int groupId, boolean deleted) {
