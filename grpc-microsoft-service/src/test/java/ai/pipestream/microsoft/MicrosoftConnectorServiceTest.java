@@ -155,8 +155,10 @@ class MicrosoftConnectorServiceTest {
             assertThat(kinds.get(discovered).getActionsList()).extracting(ActionSupport::getAction)
                     .containsExactly(Action.ACTION_DISCOVER, Action.ACTION_FETCH, Action.ACTION_EXTRACT);
         }
-        assertThat(kinds.get("drive_item").getActionsList()).extracting(ActionSupport::getAction)
-                .containsExactly(Action.ACTION_FETCH, Action.ACTION_EXTRACT);
+        for (String written : List.of("drive_item", "list_item")) {
+            assertThat(kinds.get(written).getActionsList()).extracting(ActionSupport::getAction)
+                    .containsExactly(Action.ACTION_FETCH, Action.ACTION_EXTRACT, Action.ACTION_WRITE);
+        }
         assertThat(kinds.get("user").getActionsList()).extracting(ActionSupport::getAction)
                 .containsExactly(Action.ACTION_FETCH);
         assertThat(kinds.get("permission").getActionsList()).isEmpty();

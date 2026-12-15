@@ -75,19 +75,32 @@ final class MicrosoftFetch {
             throw invalid("Fetch reads " + String.join(", ", FETCHED.stream().sorted().toList()) + ", not "
                     + ref.getKind());
         }
-        Instant observed = clock.instant();
-        MicrosoftEntity record = record(ref.getKind(), ref.getNativeId()).toBuilder()
-                .setIngestedAt(Timestamp.newBuilder().setSeconds(observed.getEpochSecond())
-                        .setNanos(observed.getNano()))
-                .build();
-        VALIDATOR.requireValid(record);
-        Entity entity = MicrosoftEntities.toEntity(connectionId, record, observed, false, false);
+        Entity entity = current(connectionId, ref);
         if (!request.getRevisionId().isEmpty() && !request.getRevisionId().equals(entity.getRevisionId())) {
             throw ConnectorErrors.contentUnavailable(ref.getKind() + " " + ref.getNativeId()
                     + " is no longer at revision " + request.getRevisionId()
                     + "; this connector reads the current revision only");
         }
         return entity;
+    }
+
+    /**
+     * Reads the current envelope of an entity of a kind Fetch reads.
+     *
+     * @param connectionId the connection the envelope names
+     * @param ref the entity
+     * @return the envelope, its content as a reference only
+     * @throws IOException when Graph cannot be read (404 when the entity is gone)
+     * @throws InterruptedException when the calling thread is interrupted
+     */
+    Entity current(String connectionId, EntityRef ref) throws IOException, InterruptedException {
+        Instant observed = clock.instant();
+        MicrosoftEntity record = record(ref.getKind(), ref.getNativeId()).toBuilder()
+                .setIngestedAt(Timestamp.newBuilder().setSeconds(observed.getEpochSecond())
+                        .setNanos(observed.getNano()))
+                .build();
+        VALIDATOR.requireValid(record);
+        return MicrosoftEntities.toEntity(connectionId, record, observed, false, false);
     }
 
     /** Reads the record of one kind by its native id. */
@@ -152,12 +165,23 @@ final class MicrosoftFetch {
         return drive.toBuilder().setSiteId(siteId).build();
     }
 
-    /** A drive item as a pass reads it, list columns included. */
-    private DriveItem driveItem(String driveId, String itemId) throws IOException, InterruptedException {
+    /**
+     * Fails unless the connection covers a drive: one of its drive_ids, and of its site_ids.
+     *
+     * @param driveId the drive id
+     * @throws IOException when Graph cannot be read
+     * @throws InterruptedException when the calling thread is interrupted
+     */
+    void requireDrive(String driveId) throws IOException, InterruptedException {
         allowDrive(driveId);
         if (!settings.getSiteIdsList().isEmpty()) {
             drive(driveId);
         }
+    }
+
+    /** A drive item as a pass reads it, list columns included. */
+    private DriveItem driveItem(String driveId, String itemId) throws IOException, InterruptedException {
+        requireDrive(driveId);
         DriveItemExpander expander = new DriveItemExpander(session.files(), mapper,
                 DriveItemExpander.Flags.of(false, DriveItemInclude.getDefaultInstance(), true));
         DriveItem item = mapper.toDriveItem(get(expander.candidates(GraphPaths.item(driveId, itemId))), driveId);
@@ -169,7 +193,12 @@ final class MicrosoftFetch {
         return session.pager().get(candidates, Map.of());
     }
 
-    private void allowSite(String siteId) {
+    /**
+     * Fails unless the connection covers a site.
+     *
+     * @param siteId the Graph site id
+     */
+    void allowSite(String siteId) {
         if (!settings.getSiteIdsList().isEmpty() && !settings.getSiteIdsList().contains(siteId)) {
             throw invalid("site " + siteId + " is outside the connection's site_ids");
         }
@@ -195,8 +224,15 @@ final class MicrosoftFetch {
         return host == null ? "" : host + "," + ids.getSiteId() + "," + ids.getWebId();
     }
 
-    /** The parts of a native id joined by {@code /}; there must be exactly {@code count}, none blank. */
-    private static List<String> parts(String nativeId, int count, String kind) {
+    /**
+     * The parts of a native id joined by {@code /}.
+     *
+     * @param nativeId the id
+     * @param count how many parts there must be, none blank
+     * @param kind the kind, for the error
+     * @return the parts
+     */
+    static List<String> parts(String nativeId, int count, String kind) {
         List<String> parts = List.of(nativeId.split("/", -1));
         if (parts.size() != count || parts.stream().anyMatch(String::isBlank)) {
             throw invalid("ref.native_id of a " + kind + " is " + switch (count) {

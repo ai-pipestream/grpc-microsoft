@@ -17,6 +17,9 @@ import ai.pipestream.integration.v1.FetchRequest;
 import ai.pipestream.integration.v1.FetchResponse;
 import ai.pipestream.integration.v1.ProbeRequest;
 import ai.pipestream.integration.v1.ProbeResponse;
+import ai.pipestream.integration.v1.WriteReceipt;
+import ai.pipestream.integration.v1.WriteRequest;
+import ai.pipestream.integration.v1.WriteResponse;
 import ai.pipestream.microsoft.v1.AuthMode;
 import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
@@ -27,6 +30,8 @@ import ai.pipestream.microsoft.v1.SharePointList;
 import ai.pipestream.microsoft.v1.Site;
 import ai.pipestream.microsoft.v1.SyncCursor;
 import ai.pipestream.server.FlowControlInterceptor;
+import ai.pipestream.server.WriteDedupe;
+import ai.pipestream.server.WriteStream;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.InvalidProtocolBufferException;
@@ -71,6 +76,8 @@ public final class MicrosoftConnectorGrpcService
     /** Bytes per content chunk of a Fetch stream. */
     private static final int CONTENT_CHUNK_BYTES = MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES;
     private static final MicrosoftValidator VALIDATOR = MicrosoftValidator.create();
+    /** The most writes one {@code Write} call runs at a time. */
+    private static final int WRITE_CONCURRENCY = 8;
 
     private final ConnectorDescriptor descriptor;
     private final MicrosoftLimits limits;
@@ -79,6 +86,11 @@ public final class MicrosoftConnectorGrpcService
     private final MicrosoftMapper mapper = new MicrosoftMapper();
     private final Map<String, Tenant> tenants = new ConcurrentHashMap<>();
     private final SharePointRest sharePoint = new SharePointRest(SharePointRest::certificateTokens);
+    private final WritePlans plans = new WritePlans(mapper, () -> sharePoint);
+    private final WriteDedupe<WriteReceipt> dedupe = new WriteDedupe<>(WriteDedupe.DEFAULT_CAPACITY,
+            receipt -> receipt.toBuilder().setReplayed(true).build());
+    private final UploadSpool spool = new UploadSpool();
+    private volatile long uploadMaxSpoolBytes = MicrosoftGrpcService.DEFAULT_UPLOAD_MAX_SPOOL_BYTES;
 
     /** One tenant as a connection signs in to it, kept while its settings and credentials stay the same. */
     private record Tenant(byte[] fingerprint, ConnectorSettings settings, MicrosoftSessions.Session session) {
@@ -117,6 +129,18 @@ public final class MicrosoftConnectorGrpcService
     @Override
     public ServerServiceDefinition bindService() {
         return ServerInterceptors.intercept(ConnectorServiceGrpc.bindService(this), new FlowControlInterceptor());
+    }
+
+    /**
+     * Sets the most bytes a write whose content declares no size may keep in a spool file.
+     *
+     * @param bytes the limit; 0 = none
+     */
+    public void uploadMaxSpoolBytes(long bytes) {
+        if (bytes < 0) {
+            throw new IllegalArgumentException("the spool limit must not be negative");
+        }
+        this.uploadMaxSpoolBytes = bytes;
     }
 
     /** Ends the requests in flight and releases the HTTP client. */
@@ -241,6 +265,17 @@ public final class MicrosoftConnectorGrpcService
         } catch (Throwable t) {
             observer.onError(ConnectorErrors.of(t));
         }
+    }
+
+    @Override
+    public StreamObserver<WriteRequest> write(StreamObserver<WriteResponse> observer) {
+        return new WriteStream(observer, connection -> {
+            Tenant tenant = tenant(connection);
+            MicrosoftSessions.Session session = tenant.session();
+            return new MicrosoftWrite(connection.getConnectionId(), session,
+                    new MicrosoftFetch(session, tenant.settings(), clock), plans,
+                    new ContentUpload(session.files(), spool, uploadMaxSpoolBytes), clock);
+        }, MicrosoftWrite::status, dedupe, WRITE_CONCURRENCY);
     }
 
     /**

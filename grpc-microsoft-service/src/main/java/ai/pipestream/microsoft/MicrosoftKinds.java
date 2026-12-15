@@ -102,9 +102,7 @@ final class MicrosoftKinds {
                 .setRole(role(id))
                 .setScoped(scoped(id))
                 .addAllParentKinds(PARENT_KINDS.getOrDefault(id, List.of()))
-                .setCapabilities(KindCapabilities.newBuilder()
-                        .setReportsAccess(REPORTS_ACCESS.contains(id))
-                        .setIncrementalReportsDeletes(DELTA_DELETES.contains(id)))
+                .setCapabilities(capabilities(id))
                 .setTopLevel(id.equals(SITE))
                 .setBinary(id.equals("drive_item"));
         if (DISCOVERED.contains(id)) {
@@ -118,7 +116,24 @@ final class MicrosoftKinds {
             kind.addActions(ActionSupport.newBuilder().setAction(Action.ACTION_EXTRACT)
                     .setOptionsType(ExtractOptions.getDescriptor().getFullName()));
         }
+        if (MicrosoftWrite.WRITTEN.containsKey(id)) {
+            kind.addActions(ActionSupport.newBuilder().setAction(Action.ACTION_WRITE));
+        }
         return kind.build();
+    }
+
+    private static KindCapabilities capabilities(String kind) {
+        KindCapabilities.Builder capabilities = KindCapabilities.newBuilder()
+                .setReportsAccess(REPORTS_ACCESS.contains(kind))
+                .setIncrementalReportsDeletes(DELTA_DELETES.contains(kind));
+        MicrosoftWrite.Written written = MicrosoftWrite.WRITTEN.get(kind);
+        if (written != null) {
+            capabilities.setSupportsCreate(true).setSupportsDelete(true)
+                    .setSupportsContentWrite(written.content())
+                    .setCreateType(written.create().getDescriptorForType().getFullName())
+                    .setWriteType(written.update().getDescriptorForType().getFullName());
+        }
+        return capabilities.build();
     }
 
     /**

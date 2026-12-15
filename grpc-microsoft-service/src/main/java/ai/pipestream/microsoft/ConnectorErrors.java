@@ -28,6 +28,14 @@ final class ConnectorErrors {
     static final String CONTENT_TOO_LARGE = "CONTENT_TOO_LARGE";
     /** Reason of a revision that cannot be read any more. */
     static final String CONTENT_UNAVAILABLE = "CONTENT_UNAVAILABLE";
+    /** Reason of a write whose expected revision is not the current one. */
+    static final String WRITE_CONFLICT = "WRITE_CONFLICT";
+    /** Reason of a write the connector does not make for the kind. */
+    static final String WRITE_UNSUPPORTED = "WRITE_UNSUPPORTED";
+    /** Reason of a patch whose type or values are refused. */
+    static final String WRITE_INVALID_PATCH = "WRITE_INVALID_PATCH";
+    /** Reason of a target or parent that does not exist. */
+    static final String WRITE_TARGET_MISSING = "WRITE_TARGET_MISSING";
 
     private ConnectorErrors() {
     }
