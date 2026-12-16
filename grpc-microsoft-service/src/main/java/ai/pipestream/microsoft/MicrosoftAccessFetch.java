@@ -1,6 +1,8 @@
 package ai.pipestream.microsoft;
 
+import ai.pipestream.integration.v1.AclCompleteness;
 import ai.pipestream.microsoft.v1.DriveItemRef;
+import ai.pipestream.microsoft.v1.GraphGroupMembers;
 import ai.pipestream.microsoft.v1.ListItemRef;
 import ai.pipestream.microsoft.v1.ListRef;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
@@ -20,13 +22,13 @@ import static ai.pipestream.microsoft.ConnectorErrors.invalid;
 /**
  * Reads the access control of a connection for Fetch: a permission, the role
  * assignments of a site, list or list item, a site group with its members,
- * the site collection administrators, and which role assignments apply to a
- * drive, list or item.
+ * the site collection administrators, an Entra group with its direct members,
+ * and which role assignments apply to a drive, list or item.
  */
 final class MicrosoftAccessFetch {
 
     /** The kinds this reader reads. */
-    static final List<String> KINDS = List.of("permission", "site_acl", "site_group", "site_admins");
+    static final List<String> KINDS = List.of("permission", "site_acl", "site_group", "site_admins", "group");
 
     private static final String ACL_FORMS =
             "site_acl/site/{site}, site_acl/list/{site}/{list} or site_acl/list_item/{site}/{list}/{item}";
@@ -68,6 +70,7 @@ final class MicrosoftAccessFetch {
                 String[] parts = split(nativeId, "site_group", 3, "site_group/{site}/{group}");
                 record.setSiteGroup(reader(parts[1]).group(number(parts[2], nativeId)));
             }
+            case "group" -> record.setGroup(group(nativeId));
             default -> {
                 String[] parts = split(nativeId, "site_admins", 2, "site_admins/{site}");
                 record.setSiteAdmins(reader(parts[1]).admins());
@@ -105,6 +108,23 @@ final class MicrosoftAccessFetch {
      */
     String itemOwner(String siteId, String listId, String itemId) throws IOException, InterruptedException {
         return reader(siteId).owners(listId).owner(itemId);
+    }
+
+    /** An Entra group with its direct members; the members UNAVAILABLE when they cannot be read. */
+    private GraphGroupMembers group(String groupId) throws IOException, InterruptedException {
+        String route = DirectoryWriter.group(groupId);
+        GraphGroupMembers.Builder group = GraphGroupMembers.newBuilder().setGroup(mapper.toGroup(
+                session.pager().get(List.of(route + "?$select=" + GraphPaths.GROUP_SELECT, route), Map.of())));
+        try {
+            session.pager().forEach(List.of(route + "/members"), Map.of(), node -> {
+                group.addMembers(mapper.toMember(node));
+                return true;
+            });
+            group.setCompleteness(AclCompleteness.ACL_COMPLETENESS_COMPLETE);
+        } catch (GraphClient.GraphApiException e) {
+            group.clearMembers().setCompleteness(AclCompleteness.ACL_COMPLETENESS_UNAVAILABLE);
+        }
+        return group.build();
     }
 
     private Permission permission(String nativeId) throws IOException, InterruptedException {

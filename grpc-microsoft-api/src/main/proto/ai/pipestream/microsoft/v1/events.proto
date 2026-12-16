@@ -3,6 +3,7 @@ syntax = "proto3";
 package ai.pipestream.microsoft.v1;
 
 import "ai/pipestream/microsoft/v1/common.proto";
+import "ai/pipestream/microsoft/v1/directory.proto";
 import "ai/pipestream/microsoft/v1/drive.proto";
 import "ai/pipestream/microsoft/v1/list.proto";
 import "ai/pipestream/microsoft/v1/permission.proto";
@@ -61,6 +62,9 @@ message MicrosoftEntity {
     // Set when the wrapped entity is the site collection administrators of a
     // site; `entity_id` is `site_admins/{site id}`.
     SiteAdmins site_admins = 19;
+    // Set when the wrapped entity is an Entra group with its direct members;
+    // `entity_id` is the group's object id.
+    GraphGroupMembers group = 20;
   }
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;

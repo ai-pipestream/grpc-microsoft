@@ -33,7 +33,8 @@ final class MicrosoftFetch {
 
     /** The kinds Fetch reads. */
     static final Set<String> FETCHED = Set.of(MicrosoftKinds.SITE, MicrosoftKinds.DRIVE, "drive_item",
-            MicrosoftKinds.LIST, "list_item", "user", "permission", "site_acl", "site_group", "site_admins");
+            MicrosoftKinds.LIST, "list_item", "user", "permission", "site_acl", "site_group", "site_admins",
+            "group");
 
     private static final MicrosoftValidator VALIDATOR = MicrosoftValidator.create();
 
@@ -200,7 +201,7 @@ final class MicrosoftFetch {
                 ListItem item = reader.read(get(reader.itemCandidates(ids.get(2))));
                 record.setEntityId(MicrosoftEntityIds.listItem(item)).setListItem(item);
             }
-            case "permission", "site_acl", "site_group", "site_admins" -> {
+            case "permission", "site_acl", "site_group", "site_admins", "group" -> {
                 return access().record(kind, nativeId);
             }
             default -> {

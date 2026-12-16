@@ -13,6 +13,7 @@ import ai.pipestream.integration.v1.FetchRequest;
 import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.DriveItem;
+import ai.pipestream.microsoft.v1.GraphGroupMembers;
 import ai.pipestream.microsoft.v1.Permission;
 import ai.pipestream.microsoft.v1.SiteAcl;
 import ai.pipestream.microsoft.v1.SiteAdmins;
@@ -210,6 +211,23 @@ class MicrosoftAccessFetchTest {
                 .setRef(ref("list", SITE + "/" + LIST)).setIncludeSecurity(true));
 
         assertThat(list.getAccess().getControlsList()).containsExactly(ref("site_acl", "site_acl/site/" + SITE));
+    }
+
+    @Test
+    void anEntraGroupComesWithItsDirectMembersWithASecret() throws Exception {
+        graph.stub("/groups/g-1", "{\"id\":\"g-1\",\"displayName\":\"Engineers\"}");
+        graph.stub("/groups/g-1/members", """
+                {"value":[{"@odata.type":"#microsoft.graph.user","id":"u1","displayName":"Ada"},
+                          {"@odata.type":"#microsoft.graph.group","id":"g-2","displayName":"Testers"}]}""");
+
+        Entity group = fetch(FetchRequest.newBuilder().setConnection(connection(false)).setRef(ref("group", "g-1")));
+
+        assertThat(group.hasScope()).isFalse();
+        assertThat(group.getTitle()).isEqualTo("Engineers");
+        GraphGroupMembers members = group.getPayload().unpack(GraphGroupMembers.class);
+        assertThat(members.getMembersList()).extracting(member -> member.hasUser() ? member.getUser().getId()
+                : member.getGroup().getId()).containsExactly("u1", "g-2");
+        assertThat(group.getAccess().getCompleteness()).isEqualTo(AclCompleteness.ACL_COMPLETENESS_COMPLETE);
     }
 
     @Test
