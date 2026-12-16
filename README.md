@@ -84,11 +84,11 @@ MICROSOFT_MAX_THROTTLE_WAIT_SECONDS=300  # optional; longest wait of one request
 RPCs: `GetMe`, `ListSites`, `ListDrives`, `ListChildren` (stream), `GetItem`,
 `Sync` (stream). Handlers run on virtual threads.
 
-Each connection (the environment's, and every catalog `connection_id`)
-has at most `MICROSOFT_MAX_IN_FLIGHT` requests in flight at a time (default
-8). Graph requests, SharePoint REST requests, upload chunks and download
-redirects of the connection count together, and callers take their turn in
-arrival order. A request holds its slot until the response headers have
+Each connection (the environment's, and every saved connection the
+`ConnectorService` is given) has at most `MICROSOFT_MAX_IN_FLIGHT`
+requests in flight at a time (default 8). Graph requests, SharePoint REST
+requests, upload chunks and download redirects of the connection count
+together, and callers take their turn in arrival order. A request holds its slot until the response headers have
 arrived, not while a download is read. The server does not start when the
 variable is set to anything but a whole number of at least 1. Every `Sync`
 pass logs one line at INFO with the requests the connection sent while it
@@ -548,9 +548,12 @@ After they are set, `live-microsoft` runs on same-repo PRs and pushes
 | `MICROSOFT_SITE_ID` | no (first `ListSites` hit is used for drives) |
 | `MICROSOFT_DRIVE_IDS` | no |
 
-A catalog connection (`connection_id`) and an inline `ProbeConnection` carry
-the same choice: `client_secret`, or `client_certificate_pem` to sign in with
-a certificate. SharePoint site security reads need the certificate.
+`MicrosoftService` and the change service serve the environment's
+connection only. A saved connection reaches the connector through
+`ConnectorService` (`Probe`, `InvokeAction` and the rest), whose
+`ConnectorSecrets` carry the same choice: `client_secret`, or
+`client_certificate_pem` to sign in with a certificate. SharePoint site
+security reads need the certificate.
 
 Do not paste tokens into issues, PR text, or agent chat.
 

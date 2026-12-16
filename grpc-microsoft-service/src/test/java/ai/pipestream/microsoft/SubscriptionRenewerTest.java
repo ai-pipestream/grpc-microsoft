@@ -152,7 +152,7 @@ class SubscriptionRenewerTest {
                 .path("response").path("body").path("json");
         GraphSubscriptions calls = new GraphSubscriptions(new GraphClient(BASE, () -> "token",
                 AuthMode.AUTH_MODE_APPLICATION, graph));
-        renewer = new SubscriptionRenewer(connection -> calls, bus, CLIENT_STATE, clock,
+        renewer = new SubscriptionRenewer(() -> calls, bus, CLIENT_STATE, clock,
                 Duration.ofHours(24));
     }
 
@@ -170,7 +170,7 @@ class SubscriptionRenewerTest {
 
     @Test
     void aSubscriptionIsRenewedOnlyOnceItsExpirationIsNear() {
-        renewer.created("", true, subscription("sub-1", clock.instant().plus(Duration.ofDays(3))));
+        renewer.created(true, subscription("sub-1", clock.instant().plus(Duration.ofDays(3))));
         renewer.runOnce();
         assertThat(graph.requests).isEmpty();
         assertThat(only().getRenewAt().getSeconds())
@@ -189,7 +189,7 @@ class SubscriptionRenewerTest {
 
     @Test
     void aRepeatedReauthorizationRequestIsAnsweredOnce() {
-        renewer.created("", true, subscription("sub-1", clock.instant().plus(Duration.ofDays(20))));
+        renewer.created(true, subscription("sub-1", clock.instant().plus(Duration.ofDays(20))));
         ChangeNotification asked = ChangeNotification.newBuilder().setSubscriptionId("sub-1")
                 .setLifecycleEvent(LifecycleEvent.LIFECYCLE_EVENT_REAUTHORIZATION_REQUIRED).build();
         renewer.lifecycle(asked);
@@ -205,7 +205,7 @@ class SubscriptionRenewerTest {
 
     @Test
     void aFailedRenewalIsReportedAndTriedAgainOnTheNextCheck() {
-        renewer.created("", true, subscription("sub-1", clock.instant().plus(Duration.ofDays(20))));
+        renewer.created(true, subscription("sub-1", clock.instant().plus(Duration.ofDays(20))));
         graph.failuresLeft = 1;
         renewer.lifecycle(ChangeNotification.newBuilder().setSubscriptionId("sub-1")
                 .setLifecycleEvent(LifecycleEvent.LIFECYCLE_EVENT_REAUTHORIZATION_REQUIRED).build());
@@ -220,7 +220,7 @@ class SubscriptionRenewerTest {
 
     @Test
     void aSubscriptionGraphRemovedIsCreatedAgainAndWatchersAreTold() throws Exception {
-        renewer.created("", false, subscription("sub-1", clock.instant().plus(Duration.ofDays(20))));
+        renewer.created(false, subscription("sub-1", clock.instant().plus(Duration.ofDays(20))));
         try (NotificationBus.Listener listener = bus.listen()) {
             renewer.lifecycle(ChangeNotification.newBuilder().setSubscriptionId("sub-1")
                     .setLifecycleEvent(LifecycleEvent.LIFECYCLE_EVENT_SUBSCRIPTION_REMOVED).build());
@@ -239,7 +239,7 @@ class SubscriptionRenewerTest {
 
     @Test
     void aFailedCreationIsTriedAgainOnTheNextCheck() {
-        renewer.created("", true, subscription("sub-1", clock.instant().plus(Duration.ofDays(20))));
+        renewer.created(true, subscription("sub-1", clock.instant().plus(Duration.ofDays(20))));
         graph.failuresLeft = 1;
         renewer.lifecycle(ChangeNotification.newBuilder().setSubscriptionId("sub-1")
                 .setLifecycleEvent(LifecycleEvent.LIFECYCLE_EVENT_SUBSCRIPTION_REMOVED).build());
@@ -256,29 +256,28 @@ class SubscriptionRenewerTest {
     void onlySubscriptionsWithThisServersClientStateAreAdopted() {
         Subscription mine = subscription("sub-mine", clock.instant().plus(Duration.ofDays(20)));
         Subscription other = subscription("sub-other", clock.instant().plus(Duration.ofDays(20)));
-        assertThat(renewer.seen("", new GraphSubscriptions.Entry(other, "another-state"))).isFalse();
-        assertThat(renewer.seen("c-1", new GraphSubscriptions.Entry(mine, CLIENT_STATE))).isTrue();
-        assertThat(renewer.seen("c-1", new GraphSubscriptions.Entry(mine, CLIENT_STATE))).isFalse();
+        assertThat(renewer.seen(new GraphSubscriptions.Entry(other, "another-state"))).isFalse();
+        assertThat(renewer.seen(new GraphSubscriptions.Entry(mine, CLIENT_STATE))).isTrue();
+        assertThat(renewer.seen(new GraphSubscriptions.Entry(mine, CLIENT_STATE))).isFalse();
         assertThat(only().getSubscription().getId()).isEqualTo("sub-mine");
-        assertThat(only().getConnectionId()).isEqualTo("c-1");
     }
 
     @Test
     void aListedSubscriptionIsReadOnItsOwnToLearnWhoseItIs() throws Exception {
-        assertThat(renewer.adopt("")).isEqualTo(1);
+        assertThat(renewer.adopt()).isEqualTo(1);
         assertThat(graph.requests).containsExactly("GET /subscriptions",
                 "GET /subscriptions/sub-listed", "GET /subscriptions/sub-other");
         assertThat(only().getSubscription().getId()).isEqualTo("sub-listed");
 
         graph.requests.clear();
-        assertThat(renewer.adopt("")).isZero();
+        assertThat(renewer.adopt()).isZero();
         assertThat(graph.requests).containsExactly("GET /subscriptions", "GET /subscriptions/sub-other");
     }
 
     @Test
     void aListedSubscriptionThatIsGoneWhenReadIsLeftOut() throws Exception {
         Subscription gone = subscription("sub-gone", clock.instant().plus(Duration.ofDays(20)));
-        assertThat(renewer.adopt("", List.of(new GraphSubscriptions.Entry(gone, "")))).isZero();
+        assertThat(renewer.adopt(List.of(new GraphSubscriptions.Entry(gone, "")))).isZero();
         assertThat(graph.requests).containsExactly("GET /subscriptions/sub-gone");
         assertThat(renewer.renewals()).isEmpty();
     }
@@ -286,7 +285,7 @@ class SubscriptionRenewerTest {
     @Test
     void anAdoptedDriveSubscriptionIsCreatedAgainWithSecurityWebhooks() {
         Subscription adopted = subscription("sub-1", clock.instant().plus(Duration.ofHours(1)));
-        renewer.seen("", new GraphSubscriptions.Entry(adopted, CLIENT_STATE));
+        renewer.seen(new GraphSubscriptions.Entry(adopted, CLIENT_STATE));
         graph.gone = true;
         renewer.runOnce();
         assertThat(graph.requests).containsExactly("PATCH /subscriptions/sub-1", "POST /subscriptions");
@@ -296,7 +295,7 @@ class SubscriptionRenewerTest {
 
     @Test
     void aDeletedSubscriptionIsNoLongerKept() {
-        renewer.created("", true, subscription("sub-1", clock.instant()));
+        renewer.created(true, subscription("sub-1", clock.instant()));
         renewer.deleted("sub-1");
         renewer.runOnce();
         assertThat(graph.requests).isEmpty();

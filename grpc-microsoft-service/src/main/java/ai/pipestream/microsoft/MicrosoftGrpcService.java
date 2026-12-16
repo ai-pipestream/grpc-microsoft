@@ -76,8 +76,6 @@ import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
 import ai.pipestream.microsoft.v1.MicrosoftSnapshot;
 import ai.pipestream.microsoft.v1.PermissionTarget;
-import ai.pipestream.microsoft.v1.ProbeConnectionRequest;
-import ai.pipestream.microsoft.v1.ProbeConnectionResponse;
 import ai.pipestream.microsoft.v1.SharePointList;
 import ai.pipestream.microsoft.v1.Site;
 import ai.pipestream.microsoft.v1.SyncCursor;
@@ -117,7 +115,6 @@ import ai.pipestream.microsoft.v1.UploadItemRequest;
 import ai.pipestream.microsoft.v1.UploadItemResponse;
 import ai.pipestream.microsoft.v1.UserChange;
 import ai.pipestream.server.FlowControlInterceptor;
-import ai.pipestream.sync.v1.ConnectionServiceGrpc;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -143,10 +140,10 @@ import java.util.function.Consumer;
  * streams, delta links surfaced as typed terminal events, and binaries streamed
  * in chunks, plus the write rpcs. Every outgoing entity is checked by
  * {@link MicrosoftValidator}.
- * Requests that name a {@code connection_id} run against that catalog
- * connection ({@link MicrosoftSessions}); every client-supplied delta link or
- * resume cursor is validated against the configured Graph host and the route it
- * claims before the server's token is sent to it.
+ * Every rpc runs on the process connection ({@link MicrosoftSessions}); every
+ * client-supplied delta link or resume cursor is validated against the
+ * configured Graph host and the route it claims before the server's token is
+ * sent to it.
  */
 public final class MicrosoftGrpcService
         implements MicrosoftServiceGrpc.AsyncService, io.grpc.BindableService, AutoCloseable {
@@ -211,8 +208,6 @@ public final class MicrosoftGrpcService
     /** Time between progress checks of {@code CopyDriveItem} when the request names none. */
     public static final Duration DEFAULT_COPY_POLL_INTERVAL = Duration.ofSeconds(1);
 
-    /** Site ids returned by {@code ProbeConnection} when its limit is 0. */
-    public static final int DEFAULT_PROBE_SITES = 5;
 
     private static final MicrosoftValidator VALIDATOR = MicrosoftValidator.create();
 
@@ -257,72 +252,60 @@ public final class MicrosoftGrpcService
      */
     public MicrosoftGrpcService(MicrosoftConnectorConfig config, GraphFiles files,
             long attachmentMaxBytes, MicrosoftChangeSink downstream) {
-        this(config, files, attachmentMaxBytes, downstream, null, DEFAULT_DOWNLOAD_CHUNK_BYTES);
+        this(config, files, attachmentMaxBytes, downstream, DEFAULT_DOWNLOAD_CHUNK_BYTES);
     }
 
     /**
-     * Creates a service that can also resolve catalog connections, with
-     * {@link #DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES} as the largest
+     * Creates a service with {@link #DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES} as the largest
      * {@code DownloadContent} chunk.
      *
-     * @param config default (environment) connector config
-     * @param files the default connection's authorized files API
+     * @param config the process connection's connector config
+     * @param files the process connection's authorized files API
      * @param attachmentMaxBytes server-wide inline byte limit; 0 = no limit
      * @param downstream optional extra sink for {@code Sync}; {@code null} for none
-     * @param connections {@code ConnectionService} stub for {@code connection_id}
-     *        lookups; {@code null} when no catalog is configured
      * @param downloadChunkBytes default chunk size for {@code DownloadContent};
      *        must be positive and at most the maximum
      */
     public MicrosoftGrpcService(MicrosoftConnectorConfig config, GraphFiles files,
-            long attachmentMaxBytes, MicrosoftChangeSink downstream,
-            ConnectionServiceGrpc.ConnectionServiceBlockingStub connections, int downloadChunkBytes) {
-        this(config, files, attachmentMaxBytes, downstream, connections, downloadChunkBytes,
-                DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES);
+            long attachmentMaxBytes, MicrosoftChangeSink downstream, int downloadChunkBytes) {
+        this(config, files, attachmentMaxBytes, downstream, downloadChunkBytes, DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES);
     }
 
     /**
-     * Creates a service that can also resolve catalog connections.
+     * Creates a service.
      *
-     * @param config default (environment) connector config
-     * @param files the default connection's authorized files API
+     * @param config the process connection's connector config
+     * @param files the process connection's authorized files API
      * @param attachmentMaxBytes server-wide inline byte limit; 0 = no limit
      * @param downstream optional extra sink for {@code Sync}; {@code null} for none
-     * @param connections {@code ConnectionService} stub for {@code connection_id}
-     *        lookups; {@code null} when no catalog is configured
      * @param downloadChunkBytes default chunk size for {@code DownloadContent};
      *        must be positive and at most {@code downloadMaxChunkBytes}
      * @param downloadMaxChunkBytes largest chunk {@code DownloadContent} sends; a
      *        request's larger {@code chunk_bytes} is lowered to it; must be positive
      */
     public MicrosoftGrpcService(MicrosoftConnectorConfig config, GraphFiles files,
-            long attachmentMaxBytes, MicrosoftChangeSink downstream,
-            ConnectionServiceGrpc.ConnectionServiceBlockingStub connections, int downloadChunkBytes,
+            long attachmentMaxBytes, MicrosoftChangeSink downstream, int downloadChunkBytes,
             int downloadMaxChunkBytes) {
-        this(config, files, attachmentMaxBytes, downstream, connections, downloadChunkBytes,
-                downloadMaxChunkBytes, null);
+        this(config, files, attachmentMaxBytes, downstream, downloadChunkBytes, downloadMaxChunkBytes, null);
     }
 
     /**
-     * Creates a service whose catalog and inline connections send through a given
+     * Creates a service whose Entra and SharePoint token requests send through a given
      * HTTP client.
      *
-     * @param config default (environment) connector config
-     * @param files the default connection's authorized files API
+     * @param config the process connection's connector config
+     * @param files the process connection's authorized files API
      * @param attachmentMaxBytes server-wide inline byte limit; 0 = no limit
      * @param downstream optional extra sink for {@code Sync}; {@code null} for none
-     * @param connections {@code ConnectionService} stub for {@code connection_id}
-     *        lookups; {@code null} when no catalog is configured
      * @param downloadChunkBytes default chunk size for {@code DownloadContent};
      *        must be positive and at most {@code downloadMaxChunkBytes}
      * @param downloadMaxChunkBytes largest chunk {@code DownloadContent} sends; a
      *        request's larger {@code chunk_bytes} is lowered to it; must be positive
-     * @param http the HTTP client of catalog and inline connections, which
+     * @param http the HTTP client of the token requests, which
      *        {@link #close()} shuts down; {@code null} makes one on first use
      */
     MicrosoftGrpcService(MicrosoftConnectorConfig config, GraphFiles files,
-            long attachmentMaxBytes, MicrosoftChangeSink downstream,
-            ConnectionServiceGrpc.ConnectionServiceBlockingStub connections, int downloadChunkBytes,
+            long attachmentMaxBytes, MicrosoftChangeSink downstream, int downloadChunkBytes,
             int downloadMaxChunkBytes, java.net.http.HttpClient http) {
         Objects.requireNonNull(config, "config");
         Objects.requireNonNull(files, "files");
@@ -339,7 +322,7 @@ public final class MicrosoftGrpcService
             throw new IllegalArgumentException("downloadChunkBytes " + downloadChunkBytes
                     + " is above downloadMaxChunkBytes " + downloadMaxChunkBytes);
         }
-        this.sessions = new MicrosoftSessions(config, files, connections, http);
+        this.sessions = new MicrosoftSessions(config, files, http);
         this.mapper = new MicrosoftMapper();
         this.attachmentMaxBytes = attachmentMaxBytes;
         this.downstream = downstream;
@@ -348,7 +331,7 @@ public final class MicrosoftGrpcService
         this.plans = new WritePlans(mapper, () -> sharePoint);
     }
 
-    /** Shuts down the HTTP client of the catalog and inline connections. */
+    /** Shuts down the HTTP client of the token requests. */
     @Override
     public void close() {
         sessions.close();
@@ -419,55 +402,11 @@ public final class MicrosoftGrpcService
     @Override
     public void getMe(GetMeRequest request, StreamObserver<GetMeResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             requireDelegated(session, "/me");
             JsonNode me = session.pager().get(List.of("/me?$select=" + GraphPaths.USER_SELECT, "/me"),
                     Map.of());
             return GetMeResponse.newBuilder().setUser(valid(mapper.toUser(me))).build();
-        });
-    }
-
-    @Override
-    public void probeConnection(ProbeConnectionRequest request,
-            StreamObserver<ProbeConnectionResponse> observer) {
-        unary(observer, () -> {
-            boolean credential = !request.getClientSecret().isBlank()
-                    || !request.getClientCertificatePem().isBlank();
-            boolean inline = !request.getTenantId().isBlank() || !request.getClientId().isBlank()
-                    || credential;
-            MicrosoftSessions.Session session;
-            if (inline) {
-                if (request.getTenantId().isBlank() || request.getClientId().isBlank() || !credential) {
-                    throw new IllegalArgumentException("an inline probe needs tenant_id, client_id and"
-                            + " client_secret or client_certificate_pem");
-                }
-                session = sessions.inline(request.getTenantId(), request.getClientId(),
-                        request.getClientSecret(), request.getClientCertificatePem());
-            } else {
-                session = sessions.resolve(request.getConnectionId());
-            }
-            int limit = request.getLimit() <= 0 ? DEFAULT_PROBE_SITES : request.getLimit();
-            ProbeConnectionResponse.Builder response = ProbeConnectionResponse.newBuilder()
-                    .setConnectionId(inline ? "" : session.connectionId());
-            try {
-                AuthMode mode = session.authMode();
-                String route = mode == AuthMode.AUTH_MODE_APPLICATION
-                        ? "/sites/getAllSites?$select=id" : "/sites?search=*&$select=id";
-                List<String> ids = new ArrayList<>();
-                session.pager().forEach(List.of(route), Map.of(), node -> {
-                    ids.add(node.path("id").asText(""));
-                    return ids.size() < limit;
-                });
-                response.setOk(true).setAuthMode(session.authMode()).addAllSiteIds(ids);
-                sessions.recordProbe(session.connectionId(), true, null);
-            } catch (IOException | RuntimeException e) {
-                String message = scrub(String.valueOf(e.getMessage()), request.getClientSecret());
-                response.setOk(false).setAuthMode(safeMode(session)).setErrorMessage(message);
-                if (!inline) {
-                    sessions.recordProbe(session.connectionId(), false, message);
-                }
-            }
-            return response.build();
         });
     }
 
@@ -476,7 +415,7 @@ public final class MicrosoftGrpcService
     @Override
     public void listUsers(ListUsersRequest request, StreamObserver<ListUsersResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             session.pager().forEach(List.of("/users?$select=" + GraphPaths.USER_SELECT, "/users"),
                     Map.of(), node -> {
                         observer.onNext(ListUsersResponse.newBuilder()
@@ -489,7 +428,7 @@ public final class MicrosoftGrpcService
     @Override
     public void listGroups(ListGroupsRequest request, StreamObserver<ListGroupsResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             session.pager().forEach(List.of("/groups?$select=" + GraphPaths.GROUP_SELECT, "/groups"),
                     Map.of(), node -> {
                         observer.onNext(ListGroupsResponse.newBuilder()
@@ -503,7 +442,7 @@ public final class MicrosoftGrpcService
     public void listGroupTransitiveMembers(ListGroupTransitiveMembersRequest request,
             StreamObserver<ListGroupTransitiveMembersResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String route = "/groups/" + GraphPaths.segment(request.getGroupId(), "group_id")
                     + "/transitiveMembers";
             session.pager().forEach(List.of(route), Map.of(), node -> {
@@ -518,7 +457,7 @@ public final class MicrosoftGrpcService
     public void listGroupOwners(ai.pipestream.microsoft.v1.ListGroupOwnersRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.ListGroupOwnersResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String route = "/groups/" + GraphPaths.segment(request.getGroupId(), "group_id") + "/owners";
             session.pager().forEach(List.of(route), Map.of(), node -> {
                 observer.onNext(ai.pipestream.microsoft.v1.ListGroupOwnersResponse.newBuilder()
@@ -532,7 +471,7 @@ public final class MicrosoftGrpcService
     public void listUserTransitiveMemberOf(ListUserTransitiveMemberOfRequest request,
             StreamObserver<ListUserTransitiveMemberOfResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String route = "/users/" + GraphPaths.segment(request.getUserId(), "user_id")
                     + "/transitiveMemberOf";
             session.pager().forEach(List.of(route), Map.of(), node -> {
@@ -548,7 +487,7 @@ public final class MicrosoftGrpcService
     @Override
     public void listSites(ListSitesRequest request, StreamObserver<ListSitesResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String query = request.getQuery().isBlank() ? "*" : request.getQuery();
             String base = "/sites?search=" + GraphPaths.query(query);
             List<Site> sites = new ArrayList<>();
@@ -566,7 +505,7 @@ public final class MicrosoftGrpcService
     public void listAllSites(ListAllSitesRequest request,
             StreamObserver<ListAllSitesResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             requireApplication(session, "/sites/getAllSites");
             String base = "/sites/getAllSites";
             session.pager().forEach(List.of(base + "?$select=" + GraphPaths.SITE_SELECT, base),
@@ -583,7 +522,7 @@ public final class MicrosoftGrpcService
     @Override
     public void getSite(GetSiteRequest request, StreamObserver<GetSiteResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String route = "/sites/" + GraphPaths.site(request.getSiteId());
             Site site = valid(mapper.toSite(session.pager().get(
                     List.of(route + "?$select=" + GraphPaths.SITE_SELECT, route), Map.of())));
@@ -595,7 +534,7 @@ public final class MicrosoftGrpcService
     public void listSubsites(ListSubsitesRequest request,
             StreamObserver<ListSubsitesResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String route = "/sites/" + GraphPaths.site(request.getSiteId()) + "/sites";
             session.pager().forEach(List.of(route + "?$select=" + GraphPaths.SITE_SELECT, route),
                     Map.of(), node -> {
@@ -613,7 +552,7 @@ public final class MicrosoftGrpcService
     @Override
     public void deltaSites(DeltaSitesRequest request, StreamObserver<DeltaSitesResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             requireApplication(session, "/sites/delta");
             String base = "/sites/delta";
             DeltaStart start = deltaStart(session, request.getDeltaLink(),
@@ -638,7 +577,7 @@ public final class MicrosoftGrpcService
     @Override
     public void deltaGroups(DeltaGroupsRequest request, StreamObserver<DeltaGroupsResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             GraphPager.DeltaOutcome outcome = groupsDelta(session, request.getDeltaLink(),
                     request.getIncludeMembers(),
                     resync -> observer.onNext(DeltaGroupsResponse.newBuilder().setResync(resync).build()),
@@ -650,7 +589,7 @@ public final class MicrosoftGrpcService
     @Override
     public void deltaUsers(DeltaUsersRequest request, StreamObserver<DeltaUsersResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             GraphPager.DeltaOutcome outcome = usersDelta(session, request.getDeltaLink(),
                     resync -> observer.onNext(DeltaUsersResponse.newBuilder().setResync(resync).build()),
                     change -> observer.onNext(DeltaUsersResponse.newBuilder().setChange(change).build()));
@@ -662,7 +601,7 @@ public final class MicrosoftGrpcService
     public void getGroup(ai.pipestream.microsoft.v1.GetGroupRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.GetGroupResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String route = DirectoryWriter.group(request.getGroupId());
             return ai.pipestream.microsoft.v1.GetGroupResponse.newBuilder()
                     .setGroup(valid(mapper.toGroup(session.pager().get(
@@ -675,7 +614,7 @@ public final class MicrosoftGrpcService
     public void createGroup(ai.pipestream.microsoft.v1.CreateGroupRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.CreateGroupResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             return ai.pipestream.microsoft.v1.CreateGroupResponse.newBuilder()
                     .setGroup(valid(mapper.toGroup(
                             DirectoryWriter.createGroup(session.graph(), request.getGroup()))))
@@ -687,7 +626,7 @@ public final class MicrosoftGrpcService
     public void updateGroup(ai.pipestream.microsoft.v1.UpdateGroupRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.UpdateGroupResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             DirectoryWriter.updateGroup(session.graph(), request);
             return ai.pipestream.microsoft.v1.UpdateGroupResponse.getDefaultInstance();
         });
@@ -697,7 +636,7 @@ public final class MicrosoftGrpcService
     public void deleteGroup(ai.pipestream.microsoft.v1.DeleteGroupRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.DeleteGroupResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             DirectoryWriter.deleteGroup(session.graph(), request.getGroupId());
             return ai.pipestream.microsoft.v1.DeleteGroupResponse.getDefaultInstance();
         });
@@ -707,7 +646,7 @@ public final class MicrosoftGrpcService
     public void addGroupMember(ai.pipestream.microsoft.v1.AddGroupMemberRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.AddGroupMemberResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             DirectoryWriter.addMember(session.graph(), request.getGroupId(), request.getMemberId());
             return ai.pipestream.microsoft.v1.AddGroupMemberResponse.getDefaultInstance();
         });
@@ -717,7 +656,7 @@ public final class MicrosoftGrpcService
     public void removeGroupMember(ai.pipestream.microsoft.v1.RemoveGroupMemberRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.RemoveGroupMemberResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             DirectoryWriter.removeMember(session.graph(), request.getGroupId(), request.getMemberId());
             return ai.pipestream.microsoft.v1.RemoveGroupMemberResponse.getDefaultInstance();
         });
@@ -792,7 +731,7 @@ public final class MicrosoftGrpcService
     @Override
     public void listDrives(ListDrivesRequest request, StreamObserver<ListDrivesResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String route;
             String siteId = "";
             if (!request.getSiteId().isBlank()) {
@@ -820,7 +759,7 @@ public final class MicrosoftGrpcService
     @Override
     public void getDrive(GetDriveRequest request, StreamObserver<GetDriveResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String route = GraphPaths.drive(request.getDriveId());
             Drive drive = valid(mapper.toDrive(session.pager().get(
                     List.of(route + "?$select=" + GraphPaths.DRIVE_SELECT, route), Map.of())));
@@ -832,7 +771,7 @@ public final class MicrosoftGrpcService
     public void listChildren(ListChildrenRequest request,
             StreamObserver<ListChildrenResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             DriveItemExpander expander = expander(session, request.hasInclude(), request.getInclude(),
                     false);
             String route = request.getFolderId().isBlank()
@@ -849,7 +788,7 @@ public final class MicrosoftGrpcService
     @Override
     public void getItem(GetItemRequest request, StreamObserver<GetItemResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             DriveItemExpander expander = expander(session, request.hasInclude(), request.getInclude(),
                     true);
             String route = request.getItemId().isBlank()
@@ -867,7 +806,7 @@ public final class MicrosoftGrpcService
             if (request.getOffset() < 0 || request.getLength() < 0 || request.getChunkBytes() < 0) {
                 throw new IllegalArgumentException("offset, length and chunk_bytes must not be negative");
             }
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             DriveItemExpander expander = expander(session, request.hasInclude(), request.getInclude(),
                     true);
             String itemRoute = GraphPaths.item(request.getDriveId(), request.getItemId());
@@ -934,7 +873,7 @@ public final class MicrosoftGrpcService
     public void deltaDriveItems(DeltaDriveItemsRequest request,
             StreamObserver<DeltaDriveItemsResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String driveId = request.getDriveId();
             String drive = GraphPaths.drive(driveId);
             String folder = request.getItemId();
@@ -981,7 +920,7 @@ public final class MicrosoftGrpcService
     public void listItemVersions(ListItemVersionsRequest request,
             StreamObserver<ListItemVersionsResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String route = GraphPaths.item(request.getDriveId(), request.getItemId()) + "/versions";
             session.pager().forEach(List.of(route), Map.of(), node -> {
                 observer.onNext(ListItemVersionsResponse.newBuilder()
@@ -998,7 +937,7 @@ public final class MicrosoftGrpcService
     @Override
     public void listLists(ListListsRequest request, StreamObserver<ListListsResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String route = "/sites/" + GraphPaths.site(request.getSiteId()) + "/lists";
             session.pager().forEach(List.of(route + "?$select=" + GraphPaths.LIST_SELECT, route),
                     Map.of(), node -> {
@@ -1015,7 +954,7 @@ public final class MicrosoftGrpcService
     @Override
     public void getList(GetListRequest request, StreamObserver<GetListResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             SharePointList list;
             if (!request.getListId().isBlank()) {
                 String route = GraphPaths.list(request.getSiteId(), request.getListId());
@@ -1038,7 +977,7 @@ public final class MicrosoftGrpcService
     public void listListItems(ListListItemsRequest request,
             StreamObserver<ListListItemsResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             ListItemReader reader = reader(session, request.getSiteId(), request.getListId(),
                     request.getInclude());
             Map<String, String> headers = request.getFilter().isBlank() ? Map.of()
@@ -1054,7 +993,7 @@ public final class MicrosoftGrpcService
     @Override
     public void getListItem(GetListItemRequest request, StreamObserver<GetListItemResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             ListItemReader reader = reader(session, request.getSiteId(), request.getListId(),
                     request.getInclude());
             JsonNode node = session.pager().get(reader.itemCandidates(request.getItemId()), Map.of());
@@ -1066,7 +1005,7 @@ public final class MicrosoftGrpcService
     public void deltaListItems(DeltaListItemsRequest request,
             StreamObserver<DeltaListItemsResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String siteId = canonicalSiteId(session, request.getSiteId(), request.getDeltaLink());
             ListItemReader reader = reader(session, siteId, request.getListId(), request.getInclude());
             String base = GraphPaths.list(siteId, request.getListId()) + "/items/delta";
@@ -1092,7 +1031,7 @@ public final class MicrosoftGrpcService
     @Override
     public void listColumns(ListColumnsRequest request, StreamObserver<ListColumnsResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String site = "/sites/" + GraphPaths.site(request.getSiteId());
             String route;
             String listId = "";
@@ -1128,7 +1067,7 @@ public final class MicrosoftGrpcService
     public void listPermissions(ListPermissionsRequest request,
             StreamObserver<ListPermissionsResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             PermissionTarget target = request.getTarget();
             String route = PermissionWriter.permissions(target);
             session.pager().forEach(List.of(route), Map.of(), node -> {
@@ -1143,7 +1082,7 @@ public final class MicrosoftGrpcService
     public void getPermission(ai.pipestream.microsoft.v1.GetPermissionRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.GetPermissionResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             JsonNode node = session.graph().get(
                     PermissionWriter.permission(request.getTarget(), request.getPermissionId()));
             return ai.pipestream.microsoft.v1.GetPermissionResponse.newBuilder()
@@ -1155,7 +1094,7 @@ public final class MicrosoftGrpcService
     public void createSharingLink(ai.pipestream.microsoft.v1.CreateSharingLinkRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.CreateSharingLinkResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             GraphClient.Reply reply = PermissionWriter.createLink(session.graph(), request);
             return ai.pipestream.microsoft.v1.CreateSharingLinkResponse.newBuilder()
                     .setPermission(valid(mapper.toPermission(reply.body(), request.getTarget())))
@@ -1168,7 +1107,7 @@ public final class MicrosoftGrpcService
     public void inviteRecipients(ai.pipestream.microsoft.v1.InviteRecipientsRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.InviteRecipientsResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             PermissionTarget target = PermissionWriter.target(request.getItem());
             ai.pipestream.microsoft.v1.InviteRecipientsResponse.Builder response =
                     ai.pipestream.microsoft.v1.InviteRecipientsResponse.newBuilder();
@@ -1183,7 +1122,7 @@ public final class MicrosoftGrpcService
     public void updatePermission(ai.pipestream.microsoft.v1.UpdatePermissionRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.UpdatePermissionResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             return ai.pipestream.microsoft.v1.UpdatePermissionResponse.newBuilder()
                     .setPermission(valid(mapper.toPermission(
                             PermissionWriter.update(session.graph(), request), request.getTarget())))
@@ -1195,7 +1134,7 @@ public final class MicrosoftGrpcService
     public void deletePermission(ai.pipestream.microsoft.v1.DeletePermissionRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.DeletePermissionResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             PermissionWriter.delete(session.graph(), request.getTarget(), request.getPermissionId());
             return ai.pipestream.microsoft.v1.DeletePermissionResponse.getDefaultInstance();
         });
@@ -1205,7 +1144,7 @@ public final class MicrosoftGrpcService
     public void grantLinkAccess(ai.pipestream.microsoft.v1.GrantLinkAccessRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.GrantLinkAccessResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             PermissionTarget target = PermissionWriter.target(request.getItem());
             ai.pipestream.microsoft.v1.GrantLinkAccessResponse.Builder response =
                     ai.pipestream.microsoft.v1.GrantLinkAccessResponse.newBuilder();
@@ -1220,7 +1159,7 @@ public final class MicrosoftGrpcService
     public void revokeLinkAccess(ai.pipestream.microsoft.v1.RevokeLinkAccessRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.RevokeLinkAccessResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             return ai.pipestream.microsoft.v1.RevokeLinkAccessResponse.newBuilder()
                     .setPermission(valid(mapper.toPermission(
                             PermissionWriter.revoke(session.graph(), request),
@@ -1252,7 +1191,7 @@ public final class MicrosoftGrpcService
     public void getTermStore(ai.pipestream.microsoft.v1.GetTermStoreRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.GetTermStoreResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             return ai.pipestream.microsoft.v1.GetTermStoreResponse.newBuilder()
                     .setStore(TermStoreMapper.toStore(session.graph().get(termStore(request.getSiteId()))))
                     .build();
@@ -1263,7 +1202,7 @@ public final class MicrosoftGrpcService
     public void listTermGroups(ai.pipestream.microsoft.v1.ListTermGroupsRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.ListTermGroupsResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             session.pager().forEach(List.of(termStore(request.getSiteId()) + "/groups"), Map.of(), node -> {
                 observer.onNext(ai.pipestream.microsoft.v1.ListTermGroupsResponse.newBuilder()
                         .setGroup(TermStoreMapper.toGroup(node)).build());
@@ -1276,7 +1215,7 @@ public final class MicrosoftGrpcService
     public void listTermSets(ai.pipestream.microsoft.v1.ListTermSetsRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.ListTermSetsResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String path = termStore(request.getSiteId()) + "/groups/"
                     + GraphPaths.segment(request.getGroupId(), "group_id") + "/sets";
             session.pager().forEach(List.of(path), Map.of(), node -> {
@@ -1291,7 +1230,7 @@ public final class MicrosoftGrpcService
     public void listTerms(ai.pipestream.microsoft.v1.ListTermsRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.ListTermsResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String set = termStore(request.getSiteId()) + "/sets/"
                     + GraphPaths.segment(request.getSetId(), "set_id");
             String path = request.getParentTermId().isBlank() ? set + "/children"
@@ -1310,7 +1249,7 @@ public final class MicrosoftGrpcService
     public void listSiteGroups(ListSiteGroupsRequest request,
             StreamObserver<ListSiteGroupsResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             sharePoint.web(session, request.getSiteId()).forEach("/web/sitegroups", node -> {
                 observer.onNext(ListSiteGroupsResponse.newBuilder()
                         .setGroup(SiteSecurityMapper.toGroup(node)).build());
@@ -1323,7 +1262,7 @@ public final class MicrosoftGrpcService
     public void listSiteGroupMembers(ListSiteGroupMembersRequest request,
             StreamObserver<ListSiteGroupMembersResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             if (request.getGroupId() <= 0) {
                 throw new IllegalArgumentException("group_id is required");
             }
@@ -1340,7 +1279,7 @@ public final class MicrosoftGrpcService
     public void listSiteRoleAssignments(ListSiteRoleAssignmentsRequest request,
             StreamObserver<ListSiteRoleAssignmentsResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             SiteSecurable securable = request.getSecurable();
             sharePoint.web(session, SharePointRest.siteId(securable)).forEach(
                     SharePointRest.path(securable) + "/roleassignments?$expand=Member,RoleDefinitionBindings",
@@ -1356,7 +1295,7 @@ public final class MicrosoftGrpcService
     public void getSiteRoleInheritance(GetSiteRoleInheritanceRequest request,
             StreamObserver<GetSiteRoleInheritanceResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             SiteSecurable securable = request.getSecurable();
             JsonNode node = sharePoint.web(session, SharePointRest.siteId(securable))
                     .get(SharePointRest.path(securable) + "?$select=HasUniqueRoleAssignments");
@@ -1370,7 +1309,7 @@ public final class MicrosoftGrpcService
     public void listSiteChanges(ListSiteChangesRequest request,
             StreamObserver<ListSiteChangesResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String token = siteChanges(session, request, change -> observer.onNext(
                     ListSiteChangesResponse.newBuilder().setChange(change).build()));
             observer.onNext(ListSiteChangesResponse.newBuilder().setChangeToken(token).build());
@@ -1395,7 +1334,7 @@ public final class MicrosoftGrpcService
     public void setSiteRoleInheritance(SetSiteRoleInheritanceRequest request,
             StreamObserver<SetSiteRoleInheritanceResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             SiteSecurable securable = request.getSecurable();
             if (securable.getSecurableCase() == SiteSecurable.SecurableCase.SITE_ID) {
                 throw new IllegalArgumentException("a site's role inheritance cannot be changed here");
@@ -1417,7 +1356,7 @@ public final class MicrosoftGrpcService
     public void createSiteGroup(ai.pipestream.microsoft.v1.CreateSiteGroupRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.CreateSiteGroupResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             return ai.pipestream.microsoft.v1.CreateSiteGroupResponse.newBuilder()
                     .setGroup(SiteSecurityWriter.createGroup(sharePoint.web(session, request.getSiteId()),
                             request.getTitle(), request.getDescription()))
@@ -1429,7 +1368,7 @@ public final class MicrosoftGrpcService
     public void deleteSiteGroup(ai.pipestream.microsoft.v1.DeleteSiteGroupRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.DeleteSiteGroupResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             SiteSecurityWriter.deleteGroup(sharePoint.web(session, request.getSiteId()), request.getGroupId());
             return ai.pipestream.microsoft.v1.DeleteSiteGroupResponse.getDefaultInstance();
         });
@@ -1439,7 +1378,7 @@ public final class MicrosoftGrpcService
     public void addSiteGroupMember(ai.pipestream.microsoft.v1.AddSiteGroupMemberRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.AddSiteGroupMemberResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             return ai.pipestream.microsoft.v1.AddSiteGroupMemberResponse.newBuilder()
                     .setMember(SiteSecurityWriter.addMember(sharePoint.web(session, request.getSiteId()), request))
                     .build();
@@ -1450,7 +1389,7 @@ public final class MicrosoftGrpcService
     public void removeSiteGroupMember(ai.pipestream.microsoft.v1.RemoveSiteGroupMemberRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.RemoveSiteGroupMemberResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             SiteSecurityWriter.removeMember(sharePoint.web(session, request.getSiteId()),
                     request.getGroupId(), request.getMemberId());
             return ai.pipestream.microsoft.v1.RemoveSiteGroupMemberResponse.getDefaultInstance();
@@ -1461,7 +1400,7 @@ public final class MicrosoftGrpcService
     public void listSiteRoleDefinitions(ai.pipestream.microsoft.v1.ListSiteRoleDefinitionsRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.ListSiteRoleDefinitionsResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             sharePoint.web(session, request.getSiteId()).forEach("/web/roledefinitions", node -> {
                 observer.onNext(ai.pipestream.microsoft.v1.ListSiteRoleDefinitionsResponse.newBuilder()
                         .setRole(SiteSecurityMapper.toRoleDefinition(node)).build());
@@ -1474,7 +1413,7 @@ public final class MicrosoftGrpcService
     public void addSiteRoleAssignment(ai.pipestream.microsoft.v1.AddSiteRoleAssignmentRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.AddSiteRoleAssignmentResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             SiteSecurable securable = request.getSecurable();
             SiteSecurityWriter.roleAssignment(sharePoint.web(session, SharePointRest.siteId(securable)),
                     securable, request.getPrincipalId(), request.getRoleDefinitionId(), true);
@@ -1486,7 +1425,7 @@ public final class MicrosoftGrpcService
     public void removeSiteRoleAssignment(ai.pipestream.microsoft.v1.RemoveSiteRoleAssignmentRequest request,
             StreamObserver<ai.pipestream.microsoft.v1.RemoveSiteRoleAssignmentResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             SiteSecurable securable = request.getSecurable();
             SiteSecurityWriter.roleAssignment(sharePoint.web(session, SharePointRest.siteId(securable)),
                     securable, request.getPrincipalId(), request.getRoleDefinitionId(), false);
@@ -1499,7 +1438,7 @@ public final class MicrosoftGrpcService
     @Override
     public void sync(SyncRequest request, StreamObserver<SyncResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             SyncCursor since = SyncCursors.decode(request.getSinceCursor(), session.graph().baseUrl());
             DriveItemExpander.Flags flags = DriveItemExpander.Flags.of(request.hasInclude(),
                     request.getInclude(), true);
@@ -1564,14 +1503,14 @@ public final class MicrosoftGrpcService
     public void createFolder(CreateFolderRequest request,
             StreamObserver<CreateFolderResponse> observer) {
         unary(observer, () -> plans.createFolder(request)
-                .run(sessions.resolve(request.getConnectionId()).graph()));
+                .run(sessions.session().graph()));
     }
 
     @Override
     public void updateDriveItem(UpdateDriveItemRequest request,
             StreamObserver<UpdateDriveItemResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             return plans.updateDriveItem(session, request).run(session.graph());
         });
     }
@@ -1580,21 +1519,21 @@ public final class MicrosoftGrpcService
     public void deleteDriveItem(DeleteDriveItemRequest request,
             StreamObserver<DeleteDriveItemResponse> observer) {
         unary(observer, () -> plans.deleteDriveItem(request)
-                .run(sessions.resolve(request.getConnectionId()).graph()));
+                .run(sessions.session().graph()));
     }
 
     @Override
     public void restoreDriveItemVersion(RestoreDriveItemVersionRequest request,
             StreamObserver<RestoreDriveItemVersionResponse> observer) {
         unary(observer, () -> plans.restoreDriveItemVersion(request)
-                .run(sessions.resolve(request.getConnectionId()).graph()));
+                .run(sessions.session().graph()));
     }
 
     @Override
     public void copyDriveItem(CopyDriveItemRequest request,
             StreamObserver<CopyDriveItemResponse> observer) {
         stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String sourceDrive = request.getItem().getDriveId();
             String targetDrive = request.getDestinationDriveId().isBlank() ? sourceDrive
                     : request.getDestinationDriveId();
@@ -1669,7 +1608,7 @@ public final class MicrosoftGrpcService
     public void createListItem(CreateListItemRequest request,
             StreamObserver<CreateListItemResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             return plans.createListItem(session, request).run(session.graph());
         });
     }
@@ -1678,7 +1617,7 @@ public final class MicrosoftGrpcService
     public void updateListItemFields(UpdateListItemFieldsRequest request,
             StreamObserver<UpdateListItemFieldsResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             return plans.updateListItemFields(session, request).run(session.graph());
         });
     }
@@ -1687,14 +1626,14 @@ public final class MicrosoftGrpcService
     public void deleteListItem(DeleteListItemRequest request,
             StreamObserver<DeleteListItemResponse> observer) {
         unary(observer, () -> plans.deleteListItem(request)
-                .run(sessions.resolve(request.getConnectionId()).graph()));
+                .run(sessions.session().graph()));
     }
 
     @Override
     public void ensureColumns(EnsureColumnsRequest request,
             StreamObserver<EnsureColumnsResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             ColumnScope scope = request.getScope();
             String siteId;
             String listId;
@@ -1789,7 +1728,7 @@ public final class MicrosoftGrpcService
     @Override
     public void ensureList(EnsureListRequest request, StreamObserver<EnsureListResponse> observer) {
         unary(observer, () -> {
-            MicrosoftSessions.Session session = sessions.resolve(request.getConnectionId());
+            MicrosoftSessions.Session session = sessions.session();
             String siteId = request.getSiteId();
             String lists = "/sites/" + GraphPaths.site(siteId) + "/lists";
             String template = request.getTemplate() == ListTemplate.LIST_TEMPLATE_DOCUMENT_LIBRARY
@@ -1919,22 +1858,6 @@ public final class MicrosoftGrpcService
                             + "this connection holds a delegated token")
                     .asRuntimeException();
         }
-    }
-
-    private static AuthMode safeMode(MicrosoftSessions.Session session) {
-        try {
-            return session.authMode();
-        } catch (RuntimeException e) {
-            return AuthMode.AUTH_MODE_UNSPECIFIED;
-        }
-    }
-
-    /** Removes {@code secret} from {@code message} (defence in depth: Entra never echoes it). */
-    static String scrub(String message, String secret) {
-        if (secret == null || secret.isEmpty() || message == null) {
-            return message;
-        }
-        return message.replace(secret, "***");
     }
 
     private static <T extends Message> T valid(T message) {

@@ -153,9 +153,9 @@ public final class MicrosoftChangeGrpcService
         this.renewer = renewer;
     }
 
-    /** The Graph subscription calls of a catalog connection. */
-    GraphSubscriptions subscriptions(String connectionId) {
-        return new GraphSubscriptions(microsoft.sessions().resolve(connectionId).graph());
+    /** The Graph subscription calls of the process connection. */
+    GraphSubscriptions subscriptions() {
+        return new GraphSubscriptions(microsoft.sessions().session().graph());
     }
 
     /**
@@ -378,7 +378,7 @@ public final class MicrosoftChangeGrpcService
         }
         String ended = next.get() == null ? resume : next.get();
         if (directory.getUsers() || directory.getGroups() || sites.getSiteIdsCount() > 0) {
-            MicrosoftSessions.Session session = microsoft.sessions().resolve(scope.getConnectionId());
+            MicrosoftSessions.Session session = microsoft.sessions().session();
             String graphBaseUrl = session.graph().baseUrl();
             SyncCursor before = SyncCursors.decode(resume, graphBaseUrl);
             // Sync's cursor holds nothing of the directory or the site logs.
@@ -511,12 +511,10 @@ public final class MicrosoftChangeGrpcService
                 throw Status.FAILED_PRECONDITION.withDescription("no clientState is configured; set "
                         + NotificationReceiver.ENV_CLIENT_STATE).asRuntimeException();
             }
-            Subscription created = subscriptions(request.getConnectionId()).create(request,
-                    clientState, clock.instant());
+            Subscription created = subscriptions().create(request, clientState, clock.instant());
             SubscriptionRenewer keeper = renewer;
             if (keeper != null) {
-                keeper.created(request.getConnectionId(), request.getIncludeSecurityWebhooks(),
-                        created);
+                keeper.created(request.getIncludeSecurityWebhooks(), created);
             }
             return CreateSubscriptionResponse.newBuilder().setSubscription(created).build();
         });
@@ -525,9 +523,8 @@ public final class MicrosoftChangeGrpcService
     @Override
     public void getSubscription(GetSubscriptionRequest request,
             StreamObserver<GetSubscriptionResponse> observer) {
-        unary(observer, () -> GetSubscriptionResponse.newBuilder().setSubscription(seen(
-                request.getConnectionId(), subscriptions(request.getConnectionId())
-                        .get(request.getSubscriptionId()))).build());
+        unary(observer, () -> GetSubscriptionResponse.newBuilder().setSubscription(
+                seen(subscriptions().get(request.getSubscriptionId()))).build());
     }
 
     @Override
@@ -535,11 +532,11 @@ public final class MicrosoftChangeGrpcService
             StreamObserver<ListSubscriptionsResponse> observer) {
         unary(observer, () -> {
             ListSubscriptionsResponse.Builder out = ListSubscriptionsResponse.newBuilder();
-            List<GraphSubscriptions.Entry> listed = subscriptions(request.getConnectionId()).list();
+            List<GraphSubscriptions.Entry> listed = subscriptions().list();
             SubscriptionRenewer keeper = renewer;
             if (keeper != null) {
                 try {
-                    keeper.adopt(request.getConnectionId(), listed);
+                    keeper.adopt(listed);
                 } catch (InterruptedException e) {
                     throw e;
                 } catch (Exception e) {
@@ -556,8 +553,7 @@ public final class MicrosoftChangeGrpcService
     public void updateSubscription(UpdateSubscriptionRequest request,
             StreamObserver<UpdateSubscriptionResponse> observer) {
         unary(observer, () -> {
-            Subscription updated = subscriptions(request.getConnectionId()).update(request,
-                    clock.instant());
+            Subscription updated = subscriptions().update(request, clock.instant());
             SubscriptionRenewer keeper = renewer;
             if (keeper != null) {
                 keeper.updated(updated);
@@ -570,7 +566,7 @@ public final class MicrosoftChangeGrpcService
     public void reauthorizeSubscription(ReauthorizeSubscriptionRequest request,
             StreamObserver<ReauthorizeSubscriptionResponse> observer) {
         unary(observer, () -> {
-            subscriptions(request.getConnectionId()).reauthorize(request.getSubscriptionId());
+            subscriptions().reauthorize(request.getSubscriptionId());
             return ReauthorizeSubscriptionResponse.getDefaultInstance();
         });
     }
@@ -579,7 +575,7 @@ public final class MicrosoftChangeGrpcService
     public void deleteSubscription(DeleteSubscriptionRequest request,
             StreamObserver<DeleteSubscriptionResponse> observer) {
         unary(observer, () -> {
-            subscriptions(request.getConnectionId()).delete(request.getSubscriptionId());
+            subscriptions().delete(request.getSubscriptionId());
             SubscriptionRenewer keeper = renewer;
             if (keeper != null) {
                 keeper.deleted(request.getSubscriptionId());
@@ -604,10 +600,10 @@ public final class MicrosoftChangeGrpcService
     }
 
     /** Tells the renewer about a subscription Graph reported, and answers it. */
-    private Subscription seen(String connectionId, GraphSubscriptions.Entry entry) {
+    private Subscription seen(GraphSubscriptions.Entry entry) {
         SubscriptionRenewer keeper = renewer;
         if (keeper != null) {
-            keeper.seen(connectionId, entry);
+            keeper.seen(entry);
         }
         return entry.subscription();
     }

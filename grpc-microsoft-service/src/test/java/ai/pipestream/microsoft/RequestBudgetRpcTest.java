@@ -2,18 +2,27 @@ package ai.pipestream.microsoft;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ai.pipestream.integration.v1.ConnectionContext;
+import ai.pipestream.integration.v1.ConnectorServiceGrpc;
+import ai.pipestream.integration.v1.InvokeActionRequest;
+import ai.pipestream.integration.v1.InvokeActionResponse;
+import ai.pipestream.microsoft.v1.ConnectorSecrets;
+import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.GetMeRequest;
 import ai.pipestream.microsoft.v1.GetMeResponse;
+import ai.pipestream.microsoft.v1.GetSiteRequest;
 import ai.pipestream.microsoft.v1.ListSiteGroupsRequest;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
 import ai.pipestream.microsoft.v1.SyncRequest;
 import ai.pipestream.microsoft.v1.SyncResponse;
 import com.google.common.util.concurrent.ListenableFuture;
+import com.google.protobuf.Any;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import java.text.MessageFormat;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -169,23 +178,52 @@ class RequestBudgetRpcTest {
 
     @Test
     @Timeout(120)
-    void anotherConnectionHasABudgetOfItsOwnWithTheSameLimits() throws Exception {
-        MicrosoftConnectorConfig config = MicrosoftConnectorConfig.builder()
-                .tenantId("t").clientId("c").clientSecret("s").graphBaseUrl(fake.baseUrl()).build();
-        MicrosoftSessions sessions = new MicrosoftSessions(config, new GraphFiles(client), null);
-        holdAnswers();
+    void eachSavedConnectionHasABudgetOfItsOwnWithTheSameLimits() throws Exception {
+        fake.stub("/tenant-a/oauth2/v2.0/token", "{\"access_token\":\"token-a\",\"expires_in\":3600}");
+        fake.stub("/tenant-b/oauth2/v2.0/token", "{\"access_token\":\"token-b\",\"expires_in\":3600}");
+        fake.intercept(request -> {
+            if ("Bearer token-a".equals(request.authorization())) {
+                held.incrementAndGet();
+                try {
+                    release.await(30, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return null;
+        });
+        MicrosoftConnectorGrpcService connector = new MicrosoftConnectorGrpcService(
+                MicrosoftLimits.DEFAULTS.withMaxInFlight(1), MicrosoftSessions.newHttpClient(), InstantSource.system());
+        String name = InProcessServerBuilder.generateName();
+        Server connectorServer = InProcessServerBuilder.forName(name)
+                .executor(Executors.newVirtualThreadPerTaskExecutor()).addService(connector).build().start();
+        ManagedChannel connectorChannel = InProcessChannelBuilder.forName(name).build();
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<?> busy = pool.submit(() -> getSite(connectorChannel, "tenant-a"));
+            GraphClientBudgetTest.await(() -> held.get() == 1, "the first connection to use its only slot");
 
-        ListenableFuture<GetMeResponse> busy = MicrosoftServiceGrpc.newFutureStub(channel)
-                .getMe(GetMeRequest.getDefaultInstance());
-        GraphClientBudgetTest.await(() -> client.idleSlots() == MAX_IN_FLIGHT - 1,
-                "the default connection to use a slot");
-        GraphClient other = sessions.inline("t2", "c2", "s2", "").graph();
+            assertThat(getSite(connectorChannel, "tenant-b")).isNotEmpty();
+            release.countDown();
+            busy.get(30, TimeUnit.SECONDS);
+        } finally {
+            connectorChannel.shutdownNow();
+            connectorServer.shutdownNow();
+            connector.close();
+        }
+    }
 
-        assertThat(other).isNotSameAs(client);
-        assertThat(other.limits()).isEqualTo(client.limits());
-        assertThat(other.idleSlots()).isEqualTo(MAX_IN_FLIGHT);
-        release.countDown();
-        assertThat(busy.get(30, TimeUnit.SECONDS).getUser().getId()).isEqualTo("user-1");
+    /** Reads site {@code s1} through {@code ConnectorService.InvokeAction} as a saved connection of {@code tenant}. */
+    private List<InvokeActionResponse> getSite(ManagedChannel connectorChannel, String tenant) {
+        ConnectionContext connection = ConnectionContext.newBuilder().setConnectionId(tenant)
+                .setSettings(Any.pack(ConnectorSettings.newBuilder().setTenantId(tenant).setClientId("c")
+                        .setGraphBaseUrl(fake.baseUrl()).setAuthority(fake.baseUrl()).build()))
+                .setSecrets(Any.pack(ConnectorSecrets.newBuilder().setClientSecret("s").build())).build();
+        List<InvokeActionResponse> frames = new ArrayList<>();
+        ConnectorServiceGrpc.newBlockingStub(connectorChannel).invokeAction(InvokeActionRequest.newBuilder()
+                .setConnection(connection).setCustomActionId("get_site")
+                .setRequest(Any.pack(GetSiteRequest.newBuilder().setSiteId("s1").build())).build())
+                .forEachRemaining(frames::add);
+        return frames;
     }
 
     @Test

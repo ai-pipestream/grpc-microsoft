@@ -268,11 +268,7 @@ class MicrosoftActionTest {
     }
 
     @Test
-    void aRequestNamingAConnectionOfItsOwnOrAnUndeclaredActionIsRefused() throws Exception {
-        assertThatThrownBy(() -> invoke(action("get_item", GetItemRequest.newBuilder().setDriveId("drive-1")
-                .setItemId("file-1").setConnectionId("other").build())))
-                .isInstanceOfSatisfying(StatusRuntimeException.class, e -> assertThat(e.getStatus().getCode())
-                        .isEqualTo(Status.Code.INVALID_ARGUMENT));
+    void anUndeclaredActionIsRefused() throws Exception {
         StatusRuntimeException undeclared = assertThrows(
                 StatusRuntimeException.class, () -> invoke(action("sync",
                         GetItemRequest.getDefaultInstance())));

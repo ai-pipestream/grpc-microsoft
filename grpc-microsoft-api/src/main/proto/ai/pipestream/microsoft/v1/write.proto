@@ -318,8 +318,6 @@ message EnsureColumnsRequest {
   repeated ColumnSpec columns = 2;
   // Report what would be created without creating it.
   bool dry_run = 3;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 4;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -344,8 +342,6 @@ message EnsureListRequest {
   repeated ColumnSpec columns = 5;
   // Report what would be created without creating it.
   bool dry_run = 6;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 7;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -395,8 +391,6 @@ message UploadItemHeader {
   int64 resume_offset = 11;
   // Bytes sent to Graph per request for large files; 0 = server default.
   int32 fragment_bytes = 12;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 13;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -463,8 +457,6 @@ message CreateFolderRequest {
   string name = 4;
   // What to do when the name is taken.
   ConflictBehavior conflict_behavior = 5;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 6;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -493,8 +485,6 @@ message UpdateDriveItemRequest {
   FileSystemInfo file_system_info = 6;
   // What to do when the new name is taken.
   ConflictBehavior conflict_behavior = 7;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 8;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -513,8 +503,6 @@ message DeleteDriveItemRequest {
   string expected_etag = 2;
   // Skip the recycle bin.
   bool permanent = 3;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 4;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -533,8 +521,6 @@ message RestoreDriveItemVersionRequest {
   string version_id = 2;
   // eTag the item must have; empty = unconditional.
   string expected_etag = 3;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 4;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -561,8 +547,6 @@ message CopyDriveItemRequest {
   ConflictBehavior conflict_behavior = 5;
   // Time between progress checks; unset = server default.
   google.protobuf.Duration poll_interval = 6;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 7;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -596,8 +580,6 @@ message CreateListItemRequest {
   repeated FieldValue fields = 2;
   // Content type of the new item; empty = the list's default.
   string content_type_id = 3;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 4;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -616,8 +598,6 @@ message UpdateListItemFieldsRequest {
   string expected_etag = 2;
   // Check the patch without writing it.
   bool dry_run = 3;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 4;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }
@@ -638,8 +618,6 @@ message DeleteListItemRequest {
   ListItemRef item = 1;
   // eTag the item must have; empty = unconditional.
   string expected_etag = 2;
-  // Catalog connection to use. Empty = the process-default (env) connection.
-  string connection_id = 3;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }

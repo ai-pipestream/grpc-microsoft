@@ -34,7 +34,6 @@ import ai.pipestream.microsoft.v1.UpdateListItemFieldsRequest;
 import ai.pipestream.microsoft.v1.UpdateListItemFieldsResponse;
 import com.google.protobuf.Any;
 import com.google.protobuf.Descriptors.Descriptor;
-import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Descriptors;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
@@ -346,8 +345,8 @@ final class MicrosoftActions {
      * @param method the rpc of the action
      * @param request the action's request
      * @return the message
-     * @throws StatusRuntimeException INVALID_ARGUMENT for another type, bytes
-     *         that cannot be read, or a request that names a connection of its own
+     * @throws StatusRuntimeException INVALID_ARGUMENT for another type or bytes
+     *         that cannot be read
      */
     static Message request(MethodDescriptor<?, ?> method, Any request) {
         Message prototype = prototype(method.getRequestMarshaller());
@@ -361,12 +360,6 @@ final class MicrosoftActions {
             message = prototype.getParserForType().parseFrom(request.getValue());
         } catch (InvalidProtocolBufferException e) {
             throw Status.INVALID_ARGUMENT.withDescription("request is not a readable " + type.getFullName())
-                    .asRuntimeException();
-        }
-        FieldDescriptor connection = type.findFieldByName("connection_id");
-        if (connection != null && !((String) message.getField(connection)).isEmpty()) {
-            throw Status.INVALID_ARGUMENT
-                    .withDescription("request.connection_id stays empty: the call's connection is used")
                     .asRuntimeException();
         }
         return message;

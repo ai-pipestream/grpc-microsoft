@@ -35,6 +35,9 @@ option java_package = "ai.pipestream.microsoft.v1";
 // subscription again when Graph removed it. A subscription that expires
 // while the server is down is gone; polling still covers its changes.
 // ListSubscriptionRenewals reports what the server keeps.
+//
+// Every rpc uses the process connection (the environment the server starts
+// with).
 // ============================================================================
 
 // Streams Microsoft Graph changes continuously and manages Graph change
@@ -331,8 +334,6 @@ message Subscription {
 // Request for POST /subscriptions. The server sets clientState from its
 // own configuration, so it never travels in a request.
 message CreateSubscriptionRequest {
-  // Catalog connection; empty = the process default.
-  string connection_id = 1;
   // What to watch.
   SubscriptionResource resource = 2;
   // Change types; drive roots and lists support only UPDATED.
@@ -357,8 +358,6 @@ message CreateSubscriptionResponse {
 
 // Request for GET /subscriptions/{id}.
 message GetSubscriptionRequest {
-  // Catalog connection; empty = the process default.
-  string connection_id = 1;
   // Subscription id.
   string subscription_id = 2;
 }
@@ -371,8 +370,6 @@ message GetSubscriptionResponse {
 
 // Request for GET /subscriptions.
 message ListSubscriptionsRequest {
-  // Catalog connection; empty = the process default.
-  string connection_id = 1;
 }
 
 // Response to ListSubscriptions.
@@ -383,8 +380,6 @@ message ListSubscriptionsResponse {
 
 // Request for PATCH /subscriptions/{id}.
 message UpdateSubscriptionRequest {
-  // Catalog connection; empty = the process default.
-  string connection_id = 1;
   // Subscription id.
   string subscription_id = 2;
   // New expiration; unset = the longest Graph allows for the resource.
@@ -401,8 +396,6 @@ message UpdateSubscriptionResponse {
 
 // Request for POST /subscriptions/{id}/reauthorize.
 message ReauthorizeSubscriptionRequest {
-  // Catalog connection; empty = the process default.
-  string connection_id = 1;
   // Subscription id.
   string subscription_id = 2;
 }
@@ -412,8 +405,6 @@ message ReauthorizeSubscriptionResponse {}
 
 // Request for DELETE /subscriptions/{id}.
 message DeleteSubscriptionRequest {
-  // Catalog connection; empty = the process default.
-  string connection_id = 1;
   // Subscription id.
   string subscription_id = 2;
 }
@@ -442,8 +433,6 @@ enum RenewalAction {
 message SubscriptionRenewal {
   // The subscription as Graph last reported it.
   Subscription subscription = 1;
-  // Catalog connection it belongs to; empty = the process default.
-  string connection_id = 2;
   // When the server renews it next.
   google.protobuf.Timestamp renew_at = 3;
   // The last thing the server did for it.

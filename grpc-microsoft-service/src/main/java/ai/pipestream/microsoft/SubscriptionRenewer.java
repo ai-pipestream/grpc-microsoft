@@ -22,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 /**
  * Keeps the Graph subscriptions this server owns alive: renews each before it
@@ -43,21 +44,8 @@ final class SubscriptionRenewer implements AutoCloseable {
 
     private static final System.Logger LOG = System.getLogger(SubscriptionRenewer.class.getName());
 
-    /** The Graph subscription calls of a connection. */
-    @FunctionalInterface
-    interface Graphs {
-        /**
-         * The subscription calls of a catalog connection.
-         *
-         * @param connectionId the connection; empty = the process default
-         * @return its subscription calls
-         */
-        GraphSubscriptions of(String connectionId);
-    }
-
     /** One kept subscription; guarded by {@link #lock}. */
     private static final class Kept {
-        private final String connectionId;
         /** Whether it was created with security webhooks; {@code null} = Graph does not say. */
         private final Boolean securityWebhooks;
         private Subscription subscription;
@@ -68,14 +56,13 @@ final class SubscriptionRenewer implements AutoCloseable {
         private boolean asked;
         private boolean gone;
 
-        private Kept(String connectionId, Boolean securityWebhooks, Subscription subscription) {
-            this.connectionId = connectionId;
+        private Kept(Boolean securityWebhooks, Subscription subscription) {
             this.securityWebhooks = securityWebhooks;
             this.subscription = subscription;
         }
     }
 
-    private final Graphs graphs;
+    private final Supplier<GraphSubscriptions> graphs;
     private final NotificationBus bus;
     private final String clientState;
     private final Clock clock;
@@ -88,13 +75,13 @@ final class SubscriptionRenewer implements AutoCloseable {
     /**
      * Creates a renewer that keeps nothing yet.
      *
-     * @param graphs the subscription calls of each connection
+     * @param graphs the subscription calls of the process connection
      * @param bus where a "missed" notification goes after a subscription was created again
      * @param clientState the clientState of this server's subscriptions
      * @param clock time source
      * @param renewBefore how long before its expiration a subscription is renewed
      */
-    SubscriptionRenewer(Graphs graphs, NotificationBus bus, String clientState, Clock clock,
+    SubscriptionRenewer(Supplier<GraphSubscriptions> graphs, NotificationBus bus, String clientState, Clock clock,
             Duration renewBefore) {
         if (clientState == null || clientState.isBlank()) {
             throw new IllegalArgumentException("a clientState is required to renew subscriptions");
@@ -141,10 +128,10 @@ final class SubscriptionRenewer implements AutoCloseable {
     // ------------------------------------------------------------ what is kept
 
     /** Starts keeping a subscription this server just created. */
-    void created(String connectionId, boolean securityWebhooks, Subscription subscription) {
+    void created(boolean securityWebhooks, Subscription subscription) {
         lock.lock();
         try {
-            kept.put(subscription.getId(), new Kept(connectionId, securityWebhooks, subscription));
+            kept.put(subscription.getId(), new Kept(securityWebhooks, subscription));
         } finally {
             lock.unlock();
         }
@@ -156,7 +143,7 @@ final class SubscriptionRenewer implements AutoCloseable {
      *
      * @return whether it is new to the renewer
      */
-    boolean seen(String connectionId, GraphSubscriptions.Entry entry) {
+    boolean seen(GraphSubscriptions.Entry entry) {
         Subscription subscription = entry.subscription();
         lock.lock();
         try {
@@ -168,7 +155,7 @@ final class SubscriptionRenewer implements AutoCloseable {
             if (!clientState.equals(entry.clientState())) {
                 return false;
             }
-            kept.put(subscription.getId(), new Kept(connectionId, null, subscription));
+            kept.put(subscription.getId(), new Kept(null, subscription));
             return true;
         } finally {
             lock.unlock();
@@ -199,15 +186,13 @@ final class SubscriptionRenewer implements AutoCloseable {
     }
 
     /**
-     * Starts keeping every subscription of a connection that carries this
-     * server's clientState.
+     * Starts keeping every subscription that carries this server's clientState.
      *
-     * @param connectionId the connection; empty = the process default
      * @return how many were new to the renewer
      * @throws Exception when Graph cannot be asked
      */
-    int adopt(String connectionId) throws Exception {
-        return adopt(connectionId, graphs.of(connectionId).list());
+    int adopt() throws Exception {
+        return adopt(graphs.get().list());
     }
 
     /**
@@ -215,20 +200,19 @@ final class SubscriptionRenewer implements AutoCloseable {
      * clientState. Graph leaves the clientState out of a listing, so a listed
      * subscription that is not kept yet is read on its own.
      *
-     * @param connectionId the connection; empty = the process default
-     * @param listed what Graph listed for the connection
+     * @param listed what Graph listed
      * @return how many were new to the renewer
      * @throws Exception when Graph cannot be asked
      */
-    int adopt(String connectionId, List<GraphSubscriptions.Entry> listed) throws Exception {
+    int adopt(List<GraphSubscriptions.Entry> listed) throws Exception {
         int adopted = 0;
         for (GraphSubscriptions.Entry entry : listed) {
             String id = entry.subscription().getId();
-            if (seen(connectionId, entry)) {
+            if (seen(entry)) {
                 adopted++;
             } else if (entry.clientState().isEmpty() && !keeps(id)) {
                 try {
-                    if (seen(connectionId, graphs.of(connectionId).get(id))) {
+                    if (seen(graphs.get().get(id))) {
                         adopted++;
                     }
                 } catch (Exception e) {
@@ -257,7 +241,7 @@ final class SubscriptionRenewer implements AutoCloseable {
         try {
             for (Kept one : kept.values()) {
                 SubscriptionRenewal.Builder renewal = SubscriptionRenewal.newBuilder()
-                        .setSubscription(one.subscription).setConnectionId(one.connectionId)
+                        .setSubscription(one.subscription)
                         .setRenewAt(timestamp(renewAt(one))).setLastAction(one.lastAction)
                         .setReplacedSubscriptionId(one.replaced).setLastError(one.lastError);
                 if (one.lastActionAt != null) {
@@ -329,7 +313,7 @@ final class SubscriptionRenewer implements AutoCloseable {
     private void renew(Kept one, RenewalAction action, Instant now) {
         String id = one.subscription.getId();
         try {
-            one.subscription = graphs.of(one.connectionId).renew(id,
+            one.subscription = graphs.get().renew(id,
                     one.subscription.getResource(), now);
             done(one, action, now);
             LOG.log(System.Logger.Level.INFO, "renewed subscription {0} ({1})", id, action);
@@ -349,7 +333,6 @@ final class SubscriptionRenewer implements AutoCloseable {
         boolean security = one.securityWebhooks != null ? one.securityWebhooks
                 : driveRoot(old.getResource());
         CreateSubscriptionRequest request = CreateSubscriptionRequest.newBuilder()
-                .setConnectionId(one.connectionId)
                 .setResource(SubscriptionResource.newBuilder().setPath(old.getResource()))
                 .addAllChangeTypes(old.getChangeTypesList())
                 .setNotificationUrl(old.getNotificationUrl())
@@ -357,13 +340,13 @@ final class SubscriptionRenewer implements AutoCloseable {
                 .setIncludeSecurityWebhooks(security).build();
         Subscription created;
         try {
-            created = graphs.of(one.connectionId).create(request, clientState, now);
+            created = graphs.get().create(request, clientState, now);
         } catch (Exception e) {
             one.gone = true;
             failed(one, "creating it again", GraphErrors.toException(e));
             return;
         }
-        Kept next = new Kept(one.connectionId, security, created);
+        Kept next = new Kept(security, created);
         next.replaced = old.getId();
         done(next, RenewalAction.RENEWAL_ACTION_RECREATED, now);
         kept.remove(old.getId());
