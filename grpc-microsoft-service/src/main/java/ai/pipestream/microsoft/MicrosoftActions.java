@@ -105,7 +105,7 @@ final class MicrosoftActions {
     }
 
     /** What a request of a write rpc names and what the rpc wrote, read from its request and response. */
-    private record Table(Function<Message, List<Covered>> covered, BiFunction<Message, Message, List<Written>> written) {
+    record Table(Function<Message, List<Covered>> covered, BiFunction<Message, Message, List<Written>> written) {
     }
 
     private MicrosoftActions() {
@@ -154,6 +154,7 @@ final class MicrosoftActions {
         driveItems(writes);
         listItems(writes);
         lists(writes);
+        MicrosoftAccessActions.register(writes);
         return Map.copyOf(writes);
     }
 
@@ -209,7 +210,19 @@ final class MicrosoftActions {
                                 MicrosoftEntities.listId(request.getSiteId(), response.getList().getId()), false)));
     }
 
-    private static <Q extends Message, R extends Message> void table(Map<String, Table> writes, String rpc,
+    /**
+     * Adds the row of one write rpc to the write table.
+     *
+     * @param writes the table
+     * @param rpc the rpc's name
+     * @param requestType the rpc's request type
+     * @param responseType the rpc's response type
+     * @param covered what a request names that the connection must cover
+     * @param written what the rpc wrote, from its request and response
+     * @param <Q> the request type
+     * @param <R> the response type
+     */
+    static <Q extends Message, R extends Message> void table(Map<String, Table> writes, String rpc,
             Class<Q> requestType, Class<R> responseType, Function<Q, List<Covered>> covered,
             BiFunction<Q, R, List<Written>> written) {
         writes.put(rpc, new Table(request -> covered.apply(requestType.cast(request)),

@@ -136,7 +136,7 @@ class MicrosoftActionTest {
         Map<String, CustomAction> actions = new HashMap<>();
         connector.getCustomActionsList().forEach(action -> actions.put(action.getCustomActionId(), action));
 
-        assertThat(actions).hasSize(48);
+        assertThat(actions).hasSize(61);
         assertThat(actions.get("get_item").getMutating()).isFalse();
         assertThat(actions.get("get_item").getRequestType()).isEqualTo(GetItemRequest.getDescriptor().getFullName());
         assertThat(actions.get("list_children").getResponseType())
@@ -144,7 +144,8 @@ class MicrosoftActionTest {
         assertThat(actions.get("create_folder").getMutating()).isTrue();
         assertThat(actions.get("ensure_list").getMutating()).isTrue();
         assertThat(actions).doesNotContainKeys("sync", "probe_connection", "upload_item", "mutate", "create_group",
-                "create_sharing_link", "copy_drive_item");
+                "copy_drive_item");
+        assertThat(actions.get("create_sharing_link").getMutating()).isTrue();
         assertThat(connector.getTypes().getFileList()).extracting(FileDescriptorProto::getName)
                 .contains(GetItemRequest.getDescriptor().getFile().getName());
     }

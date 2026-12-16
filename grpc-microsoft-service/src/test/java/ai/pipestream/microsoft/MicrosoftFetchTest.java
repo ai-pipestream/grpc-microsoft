@@ -220,7 +220,7 @@ class MicrosoftFetchTest {
     void refusesWhatFetchDoesNotRead() {
         ConnectionContext connection = connection(s -> s);
         Map<FetchRequest, Status.Code> refused = Map.of(
-                FetchRequest.newBuilder().setConnection(connection).setRef(ref("site_acl", "site_acl/site/x")).build(),
+                FetchRequest.newBuilder().setConnection(connection).setRef(ref("folder", "x")).build(),
                 Status.Code.INVALID_ARGUMENT,
                 FetchRequest.newBuilder().setConnection(connection).setRef(ref("drive_item", "file-1")).build(),
                 Status.Code.INVALID_ARGUMENT,

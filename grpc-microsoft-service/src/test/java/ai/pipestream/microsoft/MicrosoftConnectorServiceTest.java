@@ -163,7 +163,12 @@ class MicrosoftConnectorServiceTest {
         }
         assertThat(kinds.get("user").getActionsList()).extracting(ActionSupport::getAction)
                 .containsExactly(Action.ACTION_FETCH);
-        assertThat(kinds.get("permission").getActionsList()).isEmpty();
+        assertThat(kinds.get("permission").getActionsList()).extracting(ActionSupport::getAction)
+                .containsExactly(Action.ACTION_FETCH);
+        for (String access : List.of("site_acl", "site_group", "site_admins")) {
+            assertThat(kinds.get(access).getActionsList()).extracting(ActionSupport::getAction)
+                    .contains(Action.ACTION_FETCH);
+        }
         assertThat(descriptor.getTypes().getFileList()).extracting(file -> file.getName())
                 .contains(ConnectorSettings.getDescriptor().getFile().getName(),
                         MicrosoftEntity.getDescriptor().getFile().getName());

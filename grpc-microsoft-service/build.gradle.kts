@@ -147,6 +147,7 @@ tasks.register<Test>("liveWriteTest") {
     filter {
         includeTestsMatching("ai.pipestream.microsoft.MicrosoftLiveWriteIT")
         includeTestsMatching("ai.pipestream.microsoft.MicrosoftConnectorWriteIT")
+        includeTestsMatching("ai.pipestream.microsoft.MicrosoftConnectorAccessIT")
     }
     systemProperty("liveWrite.report", layout.buildDirectory.file("live-write.md").get().asFile.path)
     // A live run is never up to date, and the report goes to stdout too.

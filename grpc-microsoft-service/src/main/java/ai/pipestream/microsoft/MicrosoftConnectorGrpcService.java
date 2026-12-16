@@ -89,6 +89,8 @@ public final class MicrosoftConnectorGrpcService
     private static final MicrosoftValidator VALIDATOR = MicrosoftValidator.create();
     /** The most writes one {@code Write} call runs at a time. */
     private static final int WRITE_CONCURRENCY = 8;
+    /** The kinds Fetch reads from SharePoint REST, which needs a certificate. */
+    private static final Set<String> SHAREPOINT_KINDS = Set.of("site_acl", "site_group", "site_admins");
 
     private final ConnectorDescriptor descriptor;
     private final MicrosoftLimits limits;
@@ -271,6 +273,12 @@ public final class MicrosoftConnectorGrpcService
         return new MicrosoftExtract(session, siteId -> sharePoint.web(session, siteId), clock);
     }
 
+    /** The Fetch reader of a connection. */
+    private MicrosoftFetch fetcher(Tenant tenant) {
+        return new MicrosoftFetch(tenant.session(), tenant.settings(),
+                siteId -> sharePoint.web(tenant.session(), siteId), clock);
+    }
+
     private static boolean certificate(Tenant tenant) {
         return tenant.session().config().authConfig().certificate() != null;
     }
@@ -289,12 +297,14 @@ public final class MicrosoftConnectorGrpcService
             if (request.hasOptions()) {
                 throw invalid("Fetch of this connector takes no options");
             }
-            if (request.getIncludeSecurity()) {
-                throw Status.FAILED_PRECONDITION.withDescription("Fetch does not read access control yet; "
-                        + "Extract with include_security does").asRuntimeException();
-            }
             Tenant tenant = tenant(request.getConnection());
-            Entity entity = new MicrosoftFetch(tenant.session(), tenant.settings(), clock).read(request);
+            if ((request.getIncludeSecurity() || SHAREPOINT_KINDS.contains(request.getRef().getKind()))
+                    && !certificate(tenant)) {
+                throw Status.FAILED_PRECONDITION.withDescription("access control is read from SharePoint, which "
+                        + "refuses app-only tokens issued for a client secret: the connection needs "
+                        + "client_certificate_pem").asRuntimeException();
+            }
+            Entity entity = fetcher(tenant).read(request);
             observer.onNext(FetchResponse.newBuilder().setFrame(FetchFrame.newBuilder().setEntity(entity)).build());
             FetchCompleted completed = request.getIncludeContent() && entity.getContent().hasReference()
                     ? content(tenant.session(), entity, request.getMaxBytes(), observer)
@@ -313,7 +323,7 @@ public final class MicrosoftConnectorGrpcService
             Tenant tenant = tenant(connection);
             MicrosoftSessions.Session session = tenant.session();
             return new MicrosoftWrite(connection.getConnectionId(), session,
-                    new MicrosoftFetch(session, tenant.settings(), clock), plans,
+                    fetcher(tenant), plans,
                     new ContentUpload(session.files(), spool, uploadMaxSpoolBytes), clock);
         }, MicrosoftWrite::status, dedupe, WRITE_CONCURRENCY);
     }
@@ -362,7 +372,7 @@ public final class MicrosoftConnectorGrpcService
      */
     private List<InvokeActionResponse> change(Tenant tenant, String connectionId, MethodDescriptor<?, ?> method,
             Message asked, String key) throws IOException, InterruptedException {
-        MicrosoftFetch fetch = new MicrosoftFetch(tenant.session(), tenant.settings(), clock);
+        MicrosoftFetch fetch = fetcher(tenant);
         for (MicrosoftActions.Covered covered : MicrosoftActions.covered(method, asked)) {
             if (covered.driveId().isEmpty()) {
                 fetch.allowSite(covered.siteId());

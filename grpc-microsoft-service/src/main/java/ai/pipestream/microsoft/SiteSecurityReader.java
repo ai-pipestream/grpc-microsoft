@@ -70,19 +70,35 @@ final class SiteSecurityReader {
         web.forEach("/web/sitegroups", node -> groups.add(SiteSecurityMapper.toGroup(node)));
         List<SiteGroupMembers> out = new ArrayList<>();
         for (SiteGroup group : groups) {
-            SiteGroupMembers.Builder members = SiteGroupMembers.newBuilder().setSiteId(siteId).setGroup(group);
-            try {
-                web.forEach("/web/sitegroups/getbyid(" + group.getId() + ")/users", node -> {
-                    members.addMembers(SiteSecurityMapper.toPrincipal(node));
-                    return true;
-                });
-                members.setCompleteness(AclCompleteness.ACL_COMPLETENESS_COMPLETE);
-            } catch (GraphClient.GraphApiException e) {
-                members.clearMembers().setCompleteness(AclCompleteness.ACL_COMPLETENESS_UNAVAILABLE);
-            }
-            out.add(members.build());
+            out.add(members(group));
         }
         return out;
+    }
+
+    /**
+     * One SharePoint group of the site with its members.
+     *
+     * @param groupId the group's id within the site collection
+     * @return the group; its members UNAVAILABLE when they cannot be read
+     * @throws IOException when the group cannot be read (404 when it does not exist)
+     * @throws InterruptedException when the calling thread is interrupted
+     */
+    SiteGroupMembers group(int groupId) throws IOException, InterruptedException {
+        return members(SiteSecurityMapper.toGroup(web.get("/web/sitegroups/getbyid(" + groupId + ")")));
+    }
+
+    private SiteGroupMembers members(SiteGroup group) throws IOException, InterruptedException {
+        SiteGroupMembers.Builder members = SiteGroupMembers.newBuilder().setSiteId(siteId).setGroup(group);
+        try {
+            web.forEach("/web/sitegroups/getbyid(" + group.getId() + ")/users", node -> {
+                members.addMembers(SiteSecurityMapper.toPrincipal(node));
+                return true;
+            });
+            members.setCompleteness(AclCompleteness.ACL_COMPLETENESS_COMPLETE);
+        } catch (GraphClient.GraphApiException e) {
+            members.clearMembers().setCompleteness(AclCompleteness.ACL_COMPLETENESS_UNAVAILABLE);
+        }
+        return members.build();
     }
 
     /** The site collection administrators of the site. */
@@ -119,6 +135,37 @@ final class SiteSecurityReader {
      * @return the list's security, with the items the change reaches
      */
     ListSecurity list(String listId, Set<String> rescoped) throws IOException, InterruptedException {
+        return list(listId, rescoped, true);
+    }
+
+    /**
+     * Which role assignments apply to a list and to each of its items, read
+     * from the list's item listing without reading any role assignments.
+     *
+     * @param listId the list
+     * @return the owners; {@code acls} is empty
+     * @throws IOException when the list or its items cannot be read
+     * @throws InterruptedException when the calling thread is interrupted
+     */
+    ListSecurity owners(String listId) throws IOException, InterruptedException {
+        return list(listId, Set.of(), false);
+    }
+
+    /**
+     * Whether a list or list item has role assignments of its own.
+     *
+     * @param securable the list or list item
+     * @return true when it does not inherit them
+     * @throws IOException when it cannot be read (404 when it does not exist)
+     * @throws InterruptedException when the calling thread is interrupted
+     */
+    boolean unique(SiteSecurable securable) throws IOException, InterruptedException {
+        return web.get(SharePointRest.path(securable) + "?$select=HasUniqueRoleAssignments")
+                .path("HasUniqueRoleAssignments").asBoolean(false);
+    }
+
+    private ListSecurity list(String listId, Set<String> rescoped, boolean readAcls)
+            throws IOException, InterruptedException {
         SiteSecurable list = SiteSecurable.newBuilder()
                 .setList(ListRef.newBuilder().setSiteId(siteId).setListId(listId)).build();
         String listPath = SharePointRest.path(list);
@@ -127,10 +174,10 @@ final class SiteSecurityReader {
         Map<String, String> itemOwners = new HashMap<>();
         Set<String> moved = new LinkedHashSet<>();
         try {
-            boolean unique = web.get(listPath + "?$select=HasUniqueRoleAssignments")
-                    .path("HasUniqueRoleAssignments").asBoolean(false);
-            if (unique) {
-                acls.add(acl(list));
+            if (unique(list)) {
+                if (readAcls) {
+                    acls.add(acl(list));
+                }
                 listOwner = MicrosoftEntityIds.siteAcl(list);
             } else {
                 listOwner = MicrosoftEntityIds.siteAcl(SiteSecurable.newBuilder().setSiteId(siteId).build());
@@ -148,7 +195,9 @@ final class SiteSecurityReader {
                 if (node.path("HasUniqueRoleAssignments").asBoolean(false)) {
                     SiteSecurable item = SiteSecurable.newBuilder().setListItem(ListItemRef.newBuilder()
                             .setSiteId(siteId).setListId(listId).setItemId(id)).build();
-                    acls.add(acl(item));
+                    if (readAcls) {
+                        acls.add(acl(item));
+                    }
                     String owner = MicrosoftEntityIds.siteAcl(item);
                     itemOwners.put(id, owner);
                     ownerByPath.put(node.path("FileRef").asText(""), owner);
@@ -173,6 +222,9 @@ final class SiteSecurityReader {
                 });
             }
         } catch (GraphClient.GraphApiException e) {
+            if (!readAcls) {
+                throw e;
+            }
             // Nothing of the list can be trusted: everything in it points at one unavailable record.
             acls.clear();
             itemOwners.clear();
@@ -205,7 +257,15 @@ final class SiteSecurityReader {
         return null;
     }
 
-    private SiteAcl acl(SiteSecurable securable) throws IOException, InterruptedException {
+    /**
+     * The role assignments of a site, list or list item.
+     *
+     * @param securable what to read
+     * @return its assignments; UNAVAILABLE when they cannot be read
+     * @throws IOException when SharePoint cannot be reached
+     * @throws InterruptedException when the calling thread is interrupted
+     */
+    SiteAcl acl(SiteSecurable securable) throws IOException, InterruptedException {
         SiteAcl.Builder acl = SiteAcl.newBuilder().setSecurable(securable);
         try {
             web.forEach(SharePointRest.path(securable) + ASSIGNMENTS, node -> {
