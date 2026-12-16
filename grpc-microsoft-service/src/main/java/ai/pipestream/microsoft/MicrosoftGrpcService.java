@@ -654,7 +654,20 @@ public final class MicrosoftGrpcService
                 node -> change.accept(valid(mapper.toUserChange(node))));
     }
 
-    private static GraphPager.DeltaOutcome directoryDelta(MicrosoftSessions.Session session,
+    /**
+     * Reads one directory collection by Graph delta.
+     *
+     * @param session the Graph session
+     * @param collection {@code users} or {@code groups}
+     * @param select the properties to read on a fresh enumeration
+     * @param deltaLink the link to resume from; empty enumerates everything, {@code latest} starts from now
+     * @param resync takes Graph's notice that the link expired and the enumeration starts again
+     * @param item takes each changed object
+     * @return the delta link to resume from next time
+     * @throws IOException when Graph cannot be read
+     * @throws InterruptedException when the calling thread is interrupted
+     */
+    static GraphPager.DeltaOutcome directoryDelta(MicrosoftSessions.Session session,
             String collection, String select, String deltaLink, Consumer<DeltaResync> resync,
             Consumer<JsonNode> item) throws IOException, InterruptedException {
         String base = "/" + collection + "/delta";

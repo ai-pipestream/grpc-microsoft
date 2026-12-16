@@ -145,8 +145,9 @@ message MicrosoftChange {
 
 // Where a crawl pass ended: the Graph delta links and change tokens the next
 // pass resumes from. An Extract scope cursor is the base64 (URL-safe,
-// unpadded) binary encoding of this message, holding that one scope's entry,
-// so the core carries it opaquely. The server validates every link on the
+// unpadded) binary encoding of this message, holding that one scope's entry
+// (the connection-wide cursor holds the directory links), so the core
+// carries it opaquely. The server validates every link on the
 // way back in (Graph host, matching delta route) exactly as the delta rpcs
 // do.
 message CrawlCursor {
@@ -161,4 +162,10 @@ message CrawlCursor {
   // to by the last pass that read security. The next pass reads the log
   // from it to find the items whose role assignments moved.
   map<string, string> security_change_tokens = 4;
+  // `@odata.deltaLink` of the Entra users (`/users/delta`) the last pass
+  // that read users ended on.
+  string users_delta_link = 5;
+  // `@odata.deltaLink` of the Entra groups with their members
+  // (`/groups/delta`) the last pass that read groups ended on.
+  string groups_delta_link = 6;
 }

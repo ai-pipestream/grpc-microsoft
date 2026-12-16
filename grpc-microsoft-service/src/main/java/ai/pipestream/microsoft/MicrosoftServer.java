@@ -127,6 +127,7 @@ public final class MicrosoftServer {
         closables.add(service);
         MicrosoftConnectorGrpcService connector = new MicrosoftConnectorGrpcService(limits);
         connector.uploadMaxSpoolBytes(uploadMaxSpoolBytes);
+        connector.notifications(bus, config.tenantId());
         closables.add(connector);
         Server server = startNetty(
                 intSetting(ENV_GRPC_PORT, System.getenv(ENV_GRPC_PORT), DEFAULT_GRPC_PORT),

@@ -106,6 +106,11 @@ public final class MicrosoftConnectorGrpcService
     private final WriteDedupe<List<InvokeActionResponse>> actionDedupe = new WriteDedupe<>(
             WriteDedupe.DEFAULT_CAPACITY, MicrosoftConnectorGrpcService::replayed);
     private volatile long uploadMaxSpoolBytes = MicrosoftGrpcService.DEFAULT_UPLOAD_MAX_SPOOL_BYTES;
+    private volatile Notifications notifications = new Notifications(new NotificationBus(), "");
+
+    /** The change notifications of the process connection's subscriptions, and that connection's tenant. */
+    private record Notifications(NotificationBus bus, String processTenant) {
+    }
 
     /** One tenant as a connection signs in to it, kept while its settings and credentials stay the same. */
     private record Tenant(byte[] fingerprint, ConnectorSettings settings, MicrosoftSessions.Session session,
@@ -160,6 +165,20 @@ public final class MicrosoftConnectorGrpcService
             throw new IllegalArgumentException("the spool limit must not be negative");
         }
         this.uploadMaxSpoolBytes = bytes;
+    }
+
+    /**
+     * Starts the next pass of each watch at once when a change notification
+     * arrives for the tenant the watch reads: one the notification names, or
+     * the process connection's tenant, whose subscriptions the notifications
+     * come from.
+     *
+     * @param bus the notifications the receiver accepts
+     * @param processTenant the tenant of the process connection, as its settings name it
+     */
+    void notifications(NotificationBus bus, String processTenant) {
+        this.notifications = new Notifications(Objects.requireNonNull(bus, "bus"),
+                Objects.requireNonNull(processTenant, "processTenant"));
     }
 
     /** Ends the requests in flight and releases the HTTP client. */
@@ -257,7 +276,12 @@ public final class MicrosoftConnectorGrpcService
             Tenant tenant = tenant(open.getConnection());
             options(pass);
             extraction(tenant).check(pass, tenant.settings().getSiteIdsList(), certificate(tenant));
-            return new MicrosoftWatch(open, this::pass);
+            String watched = tenant.settings().getTenantId();
+            Notifications current = notifications;
+            return new MicrosoftWatch(open, this::pass, current.bus().listen(),
+                    notification -> MicrosoftChangeGrpcService.startsPass(notification)
+                            && (watched.equalsIgnoreCase(notification.getTenantId())
+                                    || watched.equalsIgnoreCase(current.processTenant())));
         }, ConnectorErrors::of, MicrosoftWatch.DEFAULT_POLL_INTERVAL, clock);
     }
 
@@ -268,12 +292,13 @@ public final class MicrosoftConnectorGrpcService
         Tenant tenant = tenant(request.getConnection());
         MicrosoftExtract extract = extraction(tenant);
         CrawlCursor since = extract.check(request, tenant.settings().getSiteIdsList(), certificate(tenant));
-        extract.run(request, options, since, extractedSites(tenant, request), send, cancelled);
+        extract.run(request, options, since,
+                MicrosoftExtract.readsSites(request) ? extractedSites(tenant, request) : List.of(), send, cancelled);
     }
 
     private MicrosoftExtract extraction(Tenant tenant) {
         MicrosoftSessions.Session session = tenant.session();
-        return new MicrosoftExtract(session, siteId -> sharePoint.web(session, siteId), clock);
+        return new MicrosoftExtract(session, siteId -> sharePoint.web(session, siteId), fetcher(tenant), clock);
     }
 
     /** The Fetch reader of a connection. */

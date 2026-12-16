@@ -197,6 +197,13 @@ cursors sweeps the connection's sites, drives and (with
 complete, so the core reconciles what it no longer lists; a pass from the
 cursors of the one before reads only what changed, deletes included. A
 drive whose delta link Graph rejects with `410 Gone` is swept again in full.
+Entra users and groups (with their direct members) are read only when the
+pass's `kinds` name `user` or `group`: by Graph delta from the
+connection-wide cursor, in full without one (the connection-level marker
+then lists the kind, so the core reconciles it), else what changed since
+it, removals as deletes. A changed user and every group are read again in
+full. A pass whose kinds name only these reads no site. They need the
+Entra permissions of `DeltaUsers` and `DeltaGroups`.
 File bytes are not on the entity: the core reads them through `Fetch` when a
 sink or hook asks for them (`EntityService.ReadContent`), so there is no
 inline content limit in this process. Ledger, outputs and OKF bundles
@@ -207,7 +214,11 @@ belong to the core and its sinks; this process keeps no state of a pass.
 `MicrosoftChangeService` (same port) receives Graph change notifications
 and streams them with `WatchNotifications`. The connector platform's
 `WatchChanges` runs Extract passes on its own interval (default 15
-minutes). Notifications need a receiver Graph can reach over HTTPS:
+minutes), and starts the next pass at once when a change notification
+arrives for the tenant the watch reads (a change, a missed notification or
+a removed subscription; within a second). Subscriptions belong to the
+environment's connection, so a watch of another tenant runs on its
+interval alone. Notifications need a receiver Graph can reach over HTTPS:
 
 | Variable | What |
 |---|---|

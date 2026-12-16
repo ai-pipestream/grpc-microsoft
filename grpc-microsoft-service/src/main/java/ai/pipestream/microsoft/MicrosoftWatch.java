@@ -5,16 +5,19 @@ import ai.pipestream.integration.v1.ExtractRequest;
 import ai.pipestream.integration.v1.PassCompleted;
 import ai.pipestream.integration.v1.ScopeCursor;
 import ai.pipestream.integration.v1.WatchOpen;
+import ai.pipestream.microsoft.v1.ChangeNotification;
 import ai.pipestream.server.WatchSource;
 import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * What one WatchChanges call of the connector platform watches: an Extract
- * pass of the connection, from the cursors of the pass before. The stream
- * itself is grpc-integration's {@code WatchStream}.
+ * pass of the connection, from the cursors of the pass before, each poll
+ * interval and as soon as a change notification for the connection arrives.
+ * The stream itself is grpc-integration's {@code WatchStream}.
  */
 final class MicrosoftWatch implements WatchSource {
 
@@ -38,16 +41,23 @@ final class MicrosoftWatch implements WatchSource {
 
     private final ExtractRequest pass;
     private final Extraction extraction;
+    private final NotificationBus.Listener notifications;
+    private final Predicate<ChangeNotification> startsPass;
 
     /**
      * Prepares the watch of an open.
      *
      * @param open the open frame of the call
      * @param extraction runs the passes
+     * @param notifications the change notifications that arrive while the watch runs; closed with it
+     * @param startsPass true for a notification that starts the next pass at once
      */
-    MicrosoftWatch(WatchOpen open, Extraction extraction) {
+    MicrosoftWatch(WatchOpen open, Extraction extraction, NotificationBus.Listener notifications,
+            Predicate<ChangeNotification> startsPass) {
         this.pass = passRequest(open);
         this.extraction = extraction;
+        this.notifications = notifications;
+        this.startsPass = startsPass;
     }
 
     /**
@@ -86,5 +96,20 @@ final class MicrosoftWatch implements WatchSource {
             throw new IllegalStateException("the pass ended without its pass_completed");
         }
         return completed[0];
+    }
+
+    @Override
+    public boolean takePassRequest() {
+        boolean requested = false;
+        for (ChangeNotification notification = notifications.queue().poll(); notification != null;
+                notification = notifications.queue().poll()) {
+            requested |= startsPass.test(notification);
+        }
+        return requested;
+    }
+
+    @Override
+    public void close() {
+        notifications.close();
     }
 }

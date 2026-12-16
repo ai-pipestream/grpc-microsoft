@@ -168,8 +168,16 @@ final class MicrosoftFetch {
         return access;
     }
 
-    /** Reads the record of one kind by its native id. */
-    private MicrosoftEntity record(String kind, String nativeId) throws IOException, InterruptedException {
+    /**
+     * Reads the record of one kind Fetch reads by its native id.
+     *
+     * @param kind the kind
+     * @param nativeId the native id
+     * @return the record
+     * @throws IOException when Graph or SharePoint cannot be read (404 when the entity is gone)
+     * @throws InterruptedException when the calling thread is interrupted
+     */
+    MicrosoftEntity record(String kind, String nativeId) throws IOException, InterruptedException {
         MicrosoftEntity.Builder record = MicrosoftEntity.newBuilder();
         switch (kind) {
             case MicrosoftKinds.SITE -> {
