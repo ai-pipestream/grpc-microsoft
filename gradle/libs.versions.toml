@@ -22,6 +22,7 @@ integration-output-s3 = { module = "ai.pipestream.integration:grpc-output-s3", v
 integration-mcp = { module = "ai.pipestream.integration:grpc-mcp", version.ref = "integration" }
 integration-connect = { module = "ai.pipestream.integration:grpc-connect", version.ref = "integration" }
 integration-server-support = { module = "ai.pipestream.integration:grpc-server-support", version.ref = "integration" }
+integration-sinks = { module = "ai.pipestream.integration:grpc-integration-sinks", version.ref = "integration" }
 grpc-netty-shaded = { module = "io.grpc:grpc-netty-shaded", version.ref = "grpc" }
 grpc-protobuf = { module = "io.grpc:grpc-protobuf", version.ref = "grpc" }
 grpc-stub = { module = "io.grpc:grpc-stub", version.ref = "grpc" }

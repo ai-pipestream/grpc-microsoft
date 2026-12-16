@@ -29,7 +29,7 @@ Group `ai.pipestream.microsoft`, version `0.1.0-SNAPSHOT`.
 |---|---|---|
 | `grpc-microsoft-api` | | The API proto contract (`ai.pipestream.microsoft.v1`). 1:1 Microsoft Graph surface we crawl, validated for gRPC. |
 | `grpc-microsoft-service` | 9096 | Live Graph proxy for sites, drives, and files. |
-| `grpc-microsoft-output` | | Graph store keys, OKF catalog mapping, the `microsoft-connector` output format, and its `OkfCatalogSource` registration. |
+| `grpc-microsoft-output` | | Graph store keys, OKF catalog mapping, the `microsoft-connector` output format, its `OkfCatalogSource` registration (sync.v1 records) and its `OkfEntityMapper` registration (`MicrosoftOkfMapper`: the OKF sink maps `integration.v1` entities through it). |
 | `grpc-microsoft-connector` | 30303 | Microsoft Copilot / GCA adapter that forwards crawls to MicrosoftService. |
 | `grpc-microsoft-mcp` | | `microsoft_*` tools for the combined `grpc-mcp` server (`McpToolProvider`). `run` starts that server with these tools. |
 | `grpc-microsoft-connect` | | Kafka Connect source (`MicrosoftSourceConnector`) and its plugin zip. |
