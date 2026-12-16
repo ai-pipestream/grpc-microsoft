@@ -23,7 +23,22 @@ if (integrationDir.resolve("settings.gradle.kts").isFile) {
 
 dependencyResolutionManagement {
     repositories {
+        // protomolt (group ai.pipestream): a `publishToMavenLocal` from a
+        // protomolt checkout wins, else Maven Central's snapshot repository.
+        mavenLocal {
+            content {
+                includeGroup("ai.pipestream")
+            }
+        }
         mavenCentral()
+        maven {
+            name = "CentralSnapshots"
+            url = uri("https://central.sonatype.com/repository/maven-snapshots/")
+            mavenContent {
+                snapshotsOnly()
+                includeGroup("ai.pipestream")
+            }
+        }
         maven {
             name = "PipestreamRegistry"
             url = uri("https://git.rokkon.com/api/packages/ai-pipestream/maven")
