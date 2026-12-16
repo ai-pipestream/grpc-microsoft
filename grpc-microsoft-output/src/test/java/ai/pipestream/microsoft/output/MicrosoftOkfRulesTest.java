@@ -35,18 +35,24 @@ import com.google.protobuf.ByteString;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Message;
 import com.google.protobuf.Timestamp;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** The OKF rule file maps every Microsoft entity as {@link MicrosoftCatalog} maps its sync.v1 record. */
+/** The OKF rule file maps every Microsoft entity kind to the entry in its golden file. */
 class MicrosoftOkfRulesTest {
 
     private static final Timestamp READ_AT = Timestamp.newBuilder().setSeconds(1_765_000_000).setNanos(5_000_000)
             .build();
     private static final Timestamp NOW = Timestamp.newBuilder().setSeconds(1_766_000_000).build();
+
+    private static final Path GOLDEN = Path.of("src/test/resources/okf-golden");
 
     private static OkfRules rules;
 
@@ -73,14 +79,14 @@ class MicrosoftOkfRulesTest {
 
     @Test
     void sitesDrivesAndUsersMatch() {
-        same("site-1", MicrosoftEntity.newBuilder().setSite(Site.newBuilder().setId("site-1").setName("pipestream")
+        same("site", "site-1", MicrosoftEntity.newBuilder().setSite(Site.newBuilder().setId("site-1").setName("pipestream")
                 .setDisplayName("Welcome").setWebUrl("https://example.invalid/sites/Welcome")));
-        same("site-2", MicrosoftEntity.newBuilder().setSite(Site.newBuilder().setId("site-2").setName("bare")));
-        same("drive-1", MicrosoftEntity.newBuilder().setDrive(Drive.newBuilder().setId("drive-1").setName("Documents")
+        same("site-name-only", "site-2", MicrosoftEntity.newBuilder().setSite(Site.newBuilder().setId("site-2").setName("bare")));
+        same("drive", "drive-1", MicrosoftEntity.newBuilder().setDrive(Drive.newBuilder().setId("drive-1").setName("Documents")
                 .setDriveType("documentLibrary").setSiteId("site-1").setWebUrl("https://example.invalid/Shared")));
-        same("user-1", MicrosoftEntity.newBuilder().setUser(GraphUser.newBuilder().setId("user-1")
+        same("user", "user-1", MicrosoftEntity.newBuilder().setUser(GraphUser.newBuilder().setId("user-1")
                 .setDisplayName("Ann").setMail("ann@example.invalid").setUserPrincipalName("ann@example.invalid")));
-        same("user-2", MicrosoftEntity.newBuilder().setUser(GraphUser.newBuilder().setId("user-2")));
+        same("user-id-only", "user-2", MicrosoftEntity.newBuilder().setUser(GraphUser.newBuilder().setId("user-2")));
     }
 
     @Test
@@ -92,33 +98,33 @@ class MicrosoftOkfRulesTest {
                         .setHashes(FileHashes.newBuilder().setSha1("s1").setQuickXor("qx").setCrc32("c")))
                 .setCreatedBy(who("u1", "Ann")).setLastModifiedBy(who("u2", " ")).addAllListColumns(columns())
                 .build();
-        same("item-1", MicrosoftEntity.newBuilder().setDriveItem(file));
-        same("item-1", MicrosoftEntity.newBuilder().setDriveItem(file.toBuilder()
-                .setContent(ByteString.copyFromUtf8("docx bytes"))));
-        same("item-1", MicrosoftEntity.newBuilder().setDriveItem(file.toBuilder().clearDescription().clearFile()
-                .clearListColumns().clearEtag().clearWebUrl().setContent(ByteString.copyFromUtf8("bytes"))));
-        same("folder-1", MicrosoftEntity.newBuilder().setDriveItem(DriveItem.newBuilder().setId("folder-1")
+        same("drive-item-not-fetched", "item-1", MicrosoftEntity.newBuilder().setDriveItem(file));
+        same("drive-item-fetched", "item-1", MicrosoftEntity.newBuilder().setDriveItem(file),
+                ByteString.copyFromUtf8("docx bytes"));
+        same("drive-item-fetched-plain", "item-1", MicrosoftEntity.newBuilder().setDriveItem(file.toBuilder().clearDescription().clearFile()
+                .clearListColumns().clearEtag().clearWebUrl()), ByteString.copyFromUtf8("bytes"));
+        same("folder", "folder-1", MicrosoftEntity.newBuilder().setDriveItem(DriveItem.newBuilder().setId("folder-1")
                 .setName("Specs").setDriveId("drive-1").setFolder(FolderFacet.newBuilder().setChildCount(3))
                 .setCreatedBy(IdentitySet.getDefaultInstance())));
     }
 
     @Test
     void listsAndListItemsMatch() {
-        same("list-1", MicrosoftEntity.newBuilder().setList(SharePointList.newBuilder().setId("list-1")
+        same("list", "list-1", MicrosoftEntity.newBuilder().setList(SharePointList.newBuilder().setId("list-1")
                 .setName("tasks").setDisplayName("Tasks").setDescription("Team tasks").setSiteId("site-1")
                 .setDriveId("drive-9").setWebUrl("https://example.invalid/lists/tasks").setCreatedBy(who("u1", "Ann"))
                 .setList(ListInfo.newBuilder().setTemplate("genericList").setHidden(false))));
-        same("list-2", MicrosoftEntity.newBuilder().setList(SharePointList.newBuilder().setId("list-2")
+        same("list-hidden", "list-2", MicrosoftEntity.newBuilder().setList(SharePointList.newBuilder().setId("list-2")
                 .setName("hidden").setList(ListInfo.newBuilder().setHidden(true))));
         ListItem item = ListItem.newBuilder().setId("7").setListId("list-1").setSiteId("site-1").setEtag("\"3\"")
                 .setWebUrl("https://example.invalid/lists/tasks/7").setContentType(ContentTypeInfo.newBuilder()
                         .setName("Item")).setCreatedBy(who("u1", "Ann")).setLastModifiedBy(who("", "Bob"))
                 .addAllFields(columns()).build();
-        same("7", MicrosoftEntity.newBuilder().setListItem(item));
-        same("7", MicrosoftEntity.newBuilder().setListItem(item.toBuilder().setName("Named item")));
-        same("8", MicrosoftEntity.newBuilder().setListItem(ListItem.newBuilder().setId("8").setListId("list-1")
+        same("list-item", "7", MicrosoftEntity.newBuilder().setListItem(item));
+        same("list-item-named", "7", MicrosoftEntity.newBuilder().setListItem(item.toBuilder().setName("Named item")));
+        same("list-item-blank-title", "8", MicrosoftEntity.newBuilder().setListItem(ListItem.newBuilder().setId("8").setListId("list-1")
                 .addFields(ListColumn.newBuilder().setName("Title").setStringValue(" "))));
-        same("9", MicrosoftEntity.newBuilder().setListItem(ListItem.newBuilder().setId("9").setListId("list-1")
+        same("list-item-number-title", "9", MicrosoftEntity.newBuilder().setListItem(ListItem.newBuilder().setId("9").setListId("list-1")
                 .addFields(ListColumn.newBuilder().setName("Title").setIntValue(5))));
     }
 
@@ -129,13 +135,13 @@ class MicrosoftOkfRulesTest {
                 .setGroup(Identity.newBuilder().setId("g1"))
                 .setSharePointGroup(SharePointGroupIdentity.newBuilder().setId("5").setDisplayName("Members"))
                 .setSiteGroup(SharePointIdentity.newBuilder().setId("6").setDisplayName("Owners")).build();
-        same("site-1/perm-1", MicrosoftEntity.newBuilder().setPermission(Permission.newBuilder().setId("perm-1")
+        same("permission", "site-1/perm-1", MicrosoftEntity.newBuilder().setPermission(Permission.newBuilder().setId("perm-1")
                 .addRoles("read").addRoles("write").setGrantedTo(grantee)
                 .addGrantedToIdentities(SharePointIdentitySet.newBuilder()
                         .setApplication(Identity.newBuilder().setDisplayName("App")))
                 .setLink(SharingLink.newBuilder().setType("view").setScope("organization"))
                 .setInheritedFrom(ItemReference.newBuilder().setId("root"))));
-        same("site-1/perm-2", MicrosoftEntity.newBuilder().setPermission(Permission.newBuilder().setId("perm-2")));
+        same("permission-empty", "site-1/perm-2", MicrosoftEntity.newBuilder().setPermission(Permission.newBuilder().setId("perm-2")));
     }
 
     @Test
@@ -143,7 +149,7 @@ class MicrosoftOkfRulesTest {
         for (FieldDescriptor variant : MicrosoftEntity.getDescriptor().getOneofs().getFirst().getFields()) {
             MicrosoftEntity.Builder record = MicrosoftEntity.newBuilder();
             record.setField(variant, record.newBuilderForField(variant).build());
-            same("x-" + variant.getName(), record);
+            same("generic-" + variant.getName(), "x-" + variant.getName(), record);
         }
     }
 
@@ -153,23 +159,42 @@ class MicrosoftOkfRulesTest {
         assertThat(rules.kinds()).hasSize(MicrosoftEntity.getDescriptor().getOneofs().getFirst().getFieldCount());
     }
 
-    /** Maps the record's variant through the rules and through MicrosoftCatalog and compares the results. */
-    private static void same(String nativeId, MicrosoftEntity.Builder record) {
+    /**
+     * Maps the record's variant through the rules and compares the entry with the golden file
+     * {@code okf-golden/<name>.okf.txt}.
+     */
+    private static void same(String name, String nativeId, MicrosoftEntity.Builder record) {
+        same(name, nativeId, record, ByteString.EMPTY);
+    }
+
+    private static void same(String name, String nativeId, MicrosoftEntity.Builder record, ByteString content) {
         record.setEntityId(nativeId).setIngestedAt(READ_AT);
         FieldDescriptor variant = record.getOneofFieldDescriptor(MicrosoftEntity.getDescriptor().getOneofs().getFirst());
         Entity entity = entity(variant.getName(), nativeId, (Message) record.getField(variant));
 
-        CatalogEntry mapped = OkfEntries.catalogEntry(rules.entry(entity, NOW).orElseThrow());
-        CatalogEntry expected = MicrosoftCatalog.from(record.build());
+        CatalogEntry mapped = OkfEntries.catalogEntry(rules.entry(entity, content, NOW).orElseThrow());
+        Path golden = GOLDEN.resolve(name + ".okf.txt");
+        assertThat(render(mapped)).as("entry of %s", name).isEqualTo(read(golden));
+    }
 
-        assertThat(mapped.path()).as("path of %s", variant.getName()).isEqualTo(expected.path());
-        assertThat(mapped.targetUri()).as("target of %s", variant.getName()).isEqualTo(expected.targetUri());
-        assertThat(mapped.mediaType()).as("media type of %s", variant.getName()).isEqualTo(expected.mediaType());
-        assertThat(mapped.kind()).as("kind of %s", variant.getName()).isEqualTo(expected.kind());
-        assertThat(mapped.capture()).as("capture of %s", variant.getName()).isEqualTo(expected.capture());
-        assertThat(mapped.resourceBody()).as("resource of %s", variant.getName()).isEqualTo(expected.resourceBody());
-        assertThat(OkfYaml.render(mapped.concept())).as("concept of %s", variant.getName())
-                .isEqualTo(OkfYaml.render(expected.concept()));
+    /** The entry as the golden files hold it: its fields, then its concept as OKF markdown. */
+    private static String render(CatalogEntry entry) {
+        return "path: " + entry.path() + "\n"
+                + "target_uri: " + entry.targetUri() + "\n"
+                + "media_type: " + entry.mediaType() + "\n"
+                + "kind: " + entry.kind() + "\n"
+                + "capture: " + entry.capture() + "\n"
+                + "resource_body: " + new String(entry.resourceBody(), StandardCharsets.UTF_8) + "\n"
+                + "---\n"
+                + OkfYaml.render(entry.concept());
+    }
+
+    private static String read(Path file) {
+        try {
+            return Files.readString(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static Entity entity(String kind, String nativeId, Message payload) {

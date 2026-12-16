@@ -13,8 +13,6 @@ import ai.pipestream.microsoft.v1.GetMeResponse;
 import ai.pipestream.microsoft.v1.GetSiteRequest;
 import ai.pipestream.microsoft.v1.ListSiteGroupsRequest;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
-import ai.pipestream.microsoft.v1.SyncRequest;
-import ai.pipestream.microsoft.v1.SyncResponse;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.protobuf.Any;
 import io.grpc.ManagedChannel;
@@ -55,6 +53,7 @@ class RequestBudgetRpcTest {
     private final CountDownLatch release = new CountDownLatch(1);
     private FakeGraphServer fake;
     private GraphClient client;
+    private MicrosoftConnectorConfig config;
     private Server server;
     private ManagedChannel channel;
     private MicrosoftServiceGrpc.MicrosoftServiceBlockingStub stub;
@@ -65,13 +64,12 @@ class RequestBudgetRpcTest {
         fake.stub("/me", MicrosoftFixtures.meJson());
         fake.stub("/sites/s1", "{\"id\":\"s1\",\"webUrl\":\"" + fake.baseUrl() + "/sites/Team\"}");
         fake.stub(WEB + "/web/sitegroups", "{\"value\":[]}");
-        MicrosoftConnectorConfig config = MicrosoftConnectorConfig.builder()
+        config = MicrosoftConnectorConfig.builder()
                 .tenantId("t").clientId("c").clientSecret("s").graphBaseUrl(fake.baseUrl()).build();
         client = new GraphClient(fake.baseUrl(), () -> "graph-token",
                 ai.pipestream.microsoft.v1.AuthMode.AUTH_MODE_DELEGATED,
                 MicrosoftLimits.DEFAULTS.withMaxInFlight(MAX_IN_FLIGHT));
-        MicrosoftGrpcService service = new MicrosoftGrpcService(config, new GraphFiles(client),
-                MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES);
+        MicrosoftGrpcService service = new MicrosoftGrpcService(config, new GraphFiles(client));
         service.sharePointTokens((session, resource) -> () -> "sharepoint-token");
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name)
@@ -228,7 +226,7 @@ class RequestBudgetRpcTest {
 
     @Test
     @Timeout(120)
-    void aSyncFinishesWhenEveryRequestIsThrottledForAFewSeconds() {
+    void aPassFinishesWhenEveryRequestIsThrottledForAFewSeconds() throws Exception {
         fake.stub("/me/drive", MicrosoftFixtures.driveJson("drive-1", "Docs"));
         fake.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(
                 fake.baseUrl() + "/drives/drive-1/root/delta?token=t1",
@@ -246,17 +244,17 @@ class RequestBudgetRpcTest {
             return null;
         });
 
-        List<SyncResponse> events = new ArrayList<>();
-        stub.sync(SyncRequest.getDefaultInstance()).forEachRemaining(events::add);
+        InMemoryMicrosoftChangeSink sink = new InMemoryMicrosoftChangeSink();
+        MicrosoftCrawler.Result result = new MicrosoftCrawler(config, new GraphFiles(client), sink).crawl();
 
         assertThat(refused.get()).isGreaterThanOrEqualTo(5);
-        assertThat(events).anyMatch(event -> event.getChange().getEntity().getEntityId().equals("file-1"));
-        assertThat(events.getLast().getResumeCursor()).isNotBlank();
+        assertThat(sink.changes()).anyMatch(change -> change.getEntity().getEntityId().equals("file-1"));
+        assertThat(result.cursor().getDriveDeltaLinksMap()).isNotEmpty();
         assertThat(client.idleSlots()).isEqualTo(MAX_IN_FLIGHT);
     }
 
     @Test
-    void aSyncPassLogsItsRequestBudgetOnce() {
+    void aPassLogsItsRequestBudgetOnce() throws Exception {
         fake.stub("/me/drive", MicrosoftFixtures.driveJson("drive-1", "Docs"));
         fake.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(
                 fake.baseUrl() + "/drives/drive-1/root/delta?token=t1",
@@ -280,17 +278,17 @@ class RequestBudgetRpcTest {
         Level before = crawler.getLevel();
         crawler.setLevel(Level.INFO);
         crawler.addHandler(capture);
-        List<SyncResponse> events = new ArrayList<>();
+        MicrosoftCrawler.Result result;
         try {
-            stub.sync(SyncRequest.getDefaultInstance()).forEachRemaining(events::add);
+            result = new MicrosoftCrawler(config, new GraphFiles(client), new InMemoryMicrosoftChangeSink()).crawl();
         } finally {
             crawler.removeHandler(capture);
             crawler.setLevel(before);
         }
 
-        assertThat(events.getLast().getResumeCursor()).isNotBlank();
+        assertThat(result.cursor().getDriveDeltaLinksMap()).isNotEmpty();
         assertThat(lines).hasSize(1);
-        assertThat(lines.get(0)).startsWith("sync pass ").endsWith(": " + fake.requests().size()
+        assertThat(lines.get(0)).startsWith("crawl pass ").endsWith(": " + fake.requests().size()
                 + " requests, at most 1 in flight, 0 answered 429 or 503, 0 ms waited for the request budget");
     }
 }

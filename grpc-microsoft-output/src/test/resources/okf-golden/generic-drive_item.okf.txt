@@ -1,0 +1,22 @@
+path: items/_/_.md
+target_uri: urn:okf:0.2:microsoft:item:/
+media_type: 
+kind: file
+capture: NOT_FETCHED
+resource_body: 
+---
+---
+type: File
+resource: "urn:okf:0.2:microsoft:item:/"
+tags: [file]
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "urn:okf:0.2:microsoft:item:/"
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+size: "0"
+capture: not_fetched
+---
+
+* Kind: file
+* Size: 0

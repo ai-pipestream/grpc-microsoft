@@ -7,8 +7,8 @@ import microsoft.graph.connectors.contracts.grpc.OperationStatus;
 import microsoft.graph.connectors.contracts.grpc.RetryDetails;
 
 /**
- * Maps our MicrosoftService statuses onto the GCA {@link OperationStatus}
- * vocabulary.
+ * Maps the connector platform's gRPC statuses onto the GCA
+ * {@link OperationStatus} vocabulary.
  */
 public final class OperationStatuses {
 

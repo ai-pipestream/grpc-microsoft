@@ -16,7 +16,7 @@ import ai.pipestream.microsoft.v1.ExtractOptions;
 import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.MicrosoftSnapshot;
-import ai.pipestream.microsoft.v1.SyncCursor;
+import ai.pipestream.microsoft.v1.CrawlCursor;
 import com.google.protobuf.Timestamp;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
@@ -27,7 +27,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -78,7 +77,7 @@ final class MicrosoftExtract {
      * @throws StatusRuntimeException INVALID_ARGUMENT for a request the connector
      *         cannot run; FAILED_PRECONDITION for security without a certificate
      */
-    SyncCursor check(ExtractRequest request, List<String> namedSites, boolean certificate) {
+    CrawlCursor check(ExtractRequest request, List<String> namedSites, boolean certificate) {
         String connectionId = request.getConnection().getConnectionId();
         for (String kind : request.getKindsList()) {
             if (!EXTRACTED.contains(kind)) {
@@ -99,7 +98,7 @@ final class MicrosoftExtract {
                     + "app-only tokens issued for a client secret: the connection needs client_certificate_pem")
                     .asRuntimeException();
         }
-        SyncCursor.Builder since = SyncCursor.newBuilder();
+        CrawlCursor.Builder since = CrawlCursor.newBuilder();
         for (ScopeCursor cursor : request.getSinceList()) {
             if (!cursor.hasScope()) {
                 throw invalid("since holds a connection-wide cursor; this connector returns one per drive, "
@@ -126,7 +125,7 @@ final class MicrosoftExtract {
      * @throws IOException when Graph or SharePoint cannot be read
      * @throws InterruptedException when the calling thread is interrupted
      */
-    void run(ExtractRequest request, ExtractOptions options, SyncCursor since, List<String> sites,
+    void run(ExtractRequest request, ExtractOptions options, CrawlCursor since, List<String> sites,
             Consumer<ExtractEvent> out, BooleanSupplier cancelled) throws IOException, InterruptedException {
         Instant started = clock.instant();
         String connectionId = request.getConnection().getConnectionId();
@@ -167,22 +166,22 @@ final class MicrosoftExtract {
     }
 
     /** What the crawler covers and reads for a pass. */
-    private MicrosoftCrawler.Options crawlerOptions(ExtractRequest request, ExtractOptions options, SyncCursor since,
+    private MicrosoftCrawler.Options crawlerOptions(ExtractRequest request, ExtractOptions options, CrawlCursor since,
             List<String> sites) {
         DriveItemExpander.Flags flags = DriveItemExpander.Flags.of(options.hasItemInclude(),
                 options.getItemInclude(), true);
         String folder = options.getFolderPath().isBlank() ? session.config().folderPath() : options.getFolderPath();
-        return new MicrosoftCrawler.Options(List.of(), sites, folder, false, 0, flags.listColumns(),
+        return new MicrosoftCrawler.Options(List.of(), sites, folder, flags.listColumns(),
                 flags.permissions(), flags.retentionLabel(), flags.publication(), options.getIncludeLists(),
                 options.getListItemInclude().getDriveItem(), options.getListItemInclude().getPermissions(),
                 options.getDeltaPreferences(), options.getIncludeSystem(), request.getIncludeSecurity(), since);
     }
 
     /** Adds the cursor of one scope to the merged cursor; it must hold that scope's entry alone. */
-    private void merge(SyncCursor.Builder since, String kind, String nativeId, String encoded) {
-        SyncCursor cursor;
+    private void merge(CrawlCursor.Builder since, String kind, String nativeId, String encoded) {
+        CrawlCursor cursor;
         try {
-            cursor = SyncCursors.decode(encoded, session.config().graphBaseUrl());
+            cursor = CrawlCursors.decode(encoded, session.config().graphBaseUrl());
         } catch (IllegalArgumentException e) {
             throw invalid("since holds a cursor this connector did not return: " + e.getMessage());
         }
@@ -193,8 +192,7 @@ final class MicrosoftExtract {
             case MicrosoftKinds.LIST -> cursor.containsListDeltaLinks(nativeId);
             default -> cursor.containsSecurityChangeTokens(nativeId);
         };
-        if (!own || !cursor.getSitesDeltaLink().isEmpty() || !cursor.getUsersDeltaLink().isEmpty()
-                || !cursor.getGroupsDeltaLink().isEmpty()) {
+        if (!own || !cursor.getSitesDeltaLink().isEmpty()) {
             throw invalid("since holds a cursor of " + kind + " " + nativeId + " that names another scope");
         }
         since.putAllDriveDeltaLinks(cursor.getDriveDeltaLinksMap())
@@ -204,7 +202,7 @@ final class MicrosoftExtract {
 
     /** The cursor of a site: its change log token; empty when the log could not be read. */
     private static String siteCursor(String token, String siteId) {
-        return token.isEmpty() ? "" : SyncCursors.encode(SyncCursor.newBuilder()
+        return token.isEmpty() ? "" : CrawlCursors.encode(CrawlCursor.newBuilder()
                 .putSecurityChangeTokens(siteId, token).build());
     }
 
@@ -345,7 +343,7 @@ final class MicrosoftExtract {
             if (!kinds.isEmpty()) {
                 listed.retainAll(kinds);
             }
-            SyncCursor.Builder cursor = SyncCursor.newBuilder();
+            CrawlCursor.Builder cursor = CrawlCursor.newBuilder();
             if (drive) {
                 cursor.putDriveDeltaLinks(nativeId, snapshot.getCursor());
             } else {
@@ -356,7 +354,7 @@ final class MicrosoftExtract {
                     partialSites.add(snapshot.getSiteId());
                 }
                 cursors.put(kind + "/" + nativeId, ScopeCursor.newBuilder().setScope(scope)
-                        .setCursor(SyncCursors.encode(cursor.build())).build());
+                        .setCursor(CrawlCursors.encode(cursor.build())).build());
                 out.accept(ExtractEvent.newBuilder().setScopeCompleted(ScopeCompleted.newBuilder()
                         .setScope(scope)
                         .setSnapshotId(snapshot.getSnapshotId())

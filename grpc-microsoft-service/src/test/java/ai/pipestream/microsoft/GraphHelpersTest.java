@@ -1,7 +1,7 @@
 package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.DeltaPreferences;
-import ai.pipestream.microsoft.v1.SyncCursor;
+import ai.pipestream.microsoft.v1.CrawlCursor;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -42,26 +42,26 @@ class GraphHelpersTest {
 
     @Test
     void syncCursorRoundTripsAndRejectsForeignLinks() {
-        SyncCursor cursor = SyncCursor.newBuilder()
+        CrawlCursor cursor = CrawlCursor.newBuilder()
                 .putDriveDeltaLinks("d1", BASE + "/drives/d1/root/delta?token=a")
-                .putListDeltaLinks(SyncCursors.listKey("host,s1,w1", "l1"),
+                .putListDeltaLinks(CrawlCursors.listKey("host,s1,w1", "l1"),
                         BASE + "/sites/host,s1,w1/lists/l1/items/delta?token=b")
                 .setSitesDeltaLink(BASE + "/sites/delta?token=c")
                 .build();
-        String encoded = SyncCursors.encode(cursor);
+        String encoded = CrawlCursors.encode(cursor);
         assertThat(encoded).doesNotContain("=", "+", "/");
-        assertThat(SyncCursors.decode(encoded, BASE)).isEqualTo(cursor);
-        assertThat(SyncCursors.decode("", BASE)).isEqualTo(SyncCursor.getDefaultInstance());
+        assertThat(CrawlCursors.decode(encoded, BASE)).isEqualTo(cursor);
+        assertThat(CrawlCursors.decode("", BASE)).isEqualTo(CrawlCursor.getDefaultInstance());
 
-        String foreign = SyncCursors.encode(SyncCursor.newBuilder()
+        String foreign = CrawlCursors.encode(CrawlCursor.newBuilder()
                 .putDriveDeltaLinks("d1", "https://evil.example.com/v1.0/drives/d1/root/delta").build());
-        assertThatThrownBy(() -> SyncCursors.decode(foreign, BASE))
+        assertThatThrownBy(() -> CrawlCursors.decode(foreign, BASE))
                 .isInstanceOf(IllegalArgumentException.class);
-        String swapped = SyncCursors.encode(SyncCursor.newBuilder()
+        String swapped = CrawlCursors.encode(CrawlCursor.newBuilder()
                 .putDriveDeltaLinks("d1", BASE + "/drives/d2/root/delta?token=a").build());
-        assertThatThrownBy(() -> SyncCursors.decode(swapped, BASE))
+        assertThatThrownBy(() -> CrawlCursors.decode(swapped, BASE))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> SyncCursors.decode("%%%", BASE))
+        assertThatThrownBy(() -> CrawlCursors.decode("%%%", BASE))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

@@ -1,0 +1,21 @@
+path: entities/x-site_admins.md
+target_uri: urn:okf:0.2:microsoft:entity:x-site_admins
+media_type: text/plain
+kind: entity
+capture: CAPTURED
+resource_body: x-site_admins
+---
+---
+type: Entity
+title: x-site_admins
+resource: "urn:okf:0.2:microsoft:entity:x-site_admins"
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "urn:okf:0.2:microsoft:entity:x-site_admins"
+    title: x-site_admins
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+graph_id: x-site_admins
+---
+
+Captured Graph entity `x-site_admins`.

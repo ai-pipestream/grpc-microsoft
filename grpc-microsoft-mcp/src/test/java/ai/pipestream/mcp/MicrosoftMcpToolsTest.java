@@ -84,7 +84,7 @@ class MicrosoftMcpToolsTest {
             client.initialize();
             assertThat(client.listTools().tools())
                     .extracting(McpSchema.Tool::name)
-                    .contains("microsoft_get_me", "microsoft_sync");
+                    .contains("microsoft_get_me");
 
             McpSchema.CallToolResult me = client.callTool(McpSchema.CallToolRequest.builder("microsoft_get_me")
                     .arguments(Map.of())

@@ -1,0 +1,52 @@
+path: items/drive-1/item-1.md
+target_uri: https://example.invalid/plan.docx
+media_type: application/msword
+kind: file
+capture: CAPTURED
+resource_body: docx bytes
+---
+---
+type: File
+title: plan.docx
+description: The plan
+resource: "https://example.invalid/plan.docx"
+tags: [file]
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "https://example.invalid/plan.docx"
+    title: plan.docx
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+graph_id: item-1
+drive_id: drive-1
+parent_id: root
+etag: "\"e1\""
+mime_type: application/msword
+size: "2048"
+sha256: "sha256:9c53fa3ca6756ee84492a2f5e05fc3ef989127e45c8d863fecf9f57d50186659"
+---
+
+The plan
+
+* Kind: file
+* Size: 2048
+* MIME: application/msword
+* eTag: `"e1"`
+* Created by: Ann (`u1`)
+* Last modified by:  (`u2`)
+* SHA-1: `s1`
+* QuickXOR: `qx`
+* CRC32: `c`
+
+## SharePoint columns
+
+| Column | Value |
+| --- | --- |
+| Title | Budget \| 2026 |
+| Count | 42 |
+| Ratio | 0.25 |
+| Big | 1.0E10 |
+| Done | true |
+| Due | 2025-12-06T05:46:40.005Z |
+| Tags | a, b |
+| Notes | line one line two |

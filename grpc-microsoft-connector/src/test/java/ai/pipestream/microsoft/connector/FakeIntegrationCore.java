@@ -1,0 +1,244 @@
+package ai.pipestream.microsoft.connector;
+
+import ai.pipestream.integration.v1.CatalogServiceGrpc;
+import ai.pipestream.integration.v1.Change;
+import ai.pipestream.integration.v1.ChangeOperation;
+import ai.pipestream.integration.v1.ConnectorDescriptor;
+import ai.pipestream.integration.v1.ConnectorRegistration;
+import ai.pipestream.integration.v1.Entity;
+import ai.pipestream.integration.v1.EntityRef;
+import ai.pipestream.integration.v1.EntityServiceGrpc;
+import ai.pipestream.integration.v1.ExtractCompleted;
+import ai.pipestream.integration.v1.ExtractEvent;
+import ai.pipestream.integration.v1.ListConnectorsRequest;
+import ai.pipestream.integration.v1.ListConnectorsResponse;
+import ai.pipestream.integration.v1.ProbeConnectionRequest;
+import ai.pipestream.integration.v1.ProbeConnectionResponse;
+import ai.pipestream.integration.v1.ProbeResponse;
+import ai.pipestream.integration.v1.ReadContentRequest;
+import ai.pipestream.integration.v1.ReadContentResponse;
+import ai.pipestream.integration.v1.Run;
+import ai.pipestream.integration.v1.RunState;
+import ai.pipestream.integration.v1.ScopeCursor;
+import ai.pipestream.integration.v1.StartExtractRequest;
+import ai.pipestream.integration.v1.StartExtractResponse;
+import ai.pipestream.integration.v1.WatchRunRequest;
+import ai.pipestream.integration.v1.WatchRunResponse;
+import ai.pipestream.microsoft.v1.Deleted;
+import ai.pipestream.microsoft.v1.DriveItem;
+import ai.pipestream.microsoft.v1.FileFacet;
+import com.google.protobuf.Any;
+import com.google.protobuf.ByteString;
+import com.google.protobuf.Timestamp;
+import io.grpc.Server;
+import io.grpc.Status;
+import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
+import io.grpc.stub.StreamObserver;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * The connector platform's core as the adapter sees it: the catalog lists
+ * connectors, a connection probes, and an Extract run streams {@link #changes}
+ * and ends with {@link #cursors}. Listens on a loopback port, because the
+ * adapter dials a {@code host:port}.
+ */
+final class FakeIntegrationCore {
+
+    /** The connection every change belongs to. */
+    static final String CONNECTION = "sharepoint-main";
+
+    /** Changes every Extract run streams, in order. */
+    final List<Change> changes = new ArrayList<>();
+    /** Cursors every run ends with. */
+    final List<ScopeCursor> cursors = new ArrayList<>(List.of(cursor("cursor-1")));
+    /** State every run ends in. */
+    RunState endState = RunState.RUN_STATE_COMPLETED;
+    /** Whether a run sends its terminal frame. */
+    boolean completes = true;
+    /** Refuses StartExtract when set. */
+    Status startError;
+    /** Bytes ReadContent returns, by native id; an id without bytes answers NOT_FOUND. */
+    final Map<String, ByteString> contents = new ConcurrentHashMap<>();
+    /** Connector ids the catalog lists. */
+    final List<String> connectors = new ArrayList<>(List.of(ConnectionManagementServiceImpl.MICROSOFT));
+    /** What ProbeConnection answers. */
+    ProbeResponse probe = ProbeResponse.newBuilder().setOk(true).setIdentity("bot@contoso.com").build();
+
+    final List<StartExtractRequest> startRequests = new CopyOnWriteArrayList<>();
+    final List<ProbeConnectionRequest> probeRequests = new CopyOnWriteArrayList<>();
+    final List<ReadContentRequest> readRequests = new CopyOnWriteArrayList<>();
+
+    private final Server server;
+
+    /**
+     * Starts the core on a free loopback port.
+     *
+     * @throws IOException when the port cannot be bound
+     */
+    FakeIntegrationCore() throws IOException {
+        server = NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1", 0))
+                .addService(new Entities())
+                .addService(new Catalog())
+                .build()
+                .start();
+    }
+
+    /** The core's {@code host:port}. */
+    String target() {
+        return "127.0.0.1:" + server.getPort();
+    }
+
+    /**
+     * Custom configuration JSON for the core and {@link #CONNECTION}.
+     *
+     * @param includeContent whether the crawl reads file bytes
+     * @return the JSON
+     */
+    String config(boolean includeContent) {
+        return "{\"target\":\"" + target() + "\",\"plaintext\":true,\"connectionId\":\"" + CONNECTION
+                + "\",\"includeContent\":" + includeContent + "}";
+    }
+
+    /**
+     * Stops the core.
+     *
+     * @throws InterruptedException when interrupted while it stops
+     */
+    void close() throws InterruptedException {
+        server.shutdownNow();
+        server.awaitTermination(5, TimeUnit.SECONDS);
+    }
+
+    static ScopeCursor cursor(String cursor) {
+        return ScopeCursor.newBuilder()
+                .setScope(EntityRef.newBuilder().setConnectorId("microsoft").setConnectionId(CONNECTION)
+                        .setKind("drive").setNativeId("drive-1"))
+                .setCursor(cursor)
+                .build();
+    }
+
+    /** A text file of 12 bytes. */
+    static Change upsertFile(String id, String name) {
+        return upsert(DriveItem.newBuilder()
+                .setId(id)
+                .setName(name)
+                .setDriveId("drive-1")
+                .setWebUrl("https://contoso.sharepoint.com/" + name)
+                .setFile(FileFacet.newBuilder().setMimeType("text/plain"))
+                .setSize(12)
+                .setCreatedAt(Timestamp.newBuilder().setSeconds(1_700_000_000))
+                .setLastModifiedAt(Timestamp.newBuilder().setSeconds(1_700_000_100))
+                .build());
+    }
+
+    /** An upsert of {@code item}, as the core streams a connector's change. */
+    static Change upsert(DriveItem item) {
+        return Change.newBuilder()
+                .setChangeId("c-" + item.getId())
+                .setOperation(ChangeOperation.CHANGE_OPERATION_UPSERT)
+                .setEntity(Entity.newBuilder()
+                        .setRef(driveItem(item.getDriveId().isEmpty() ? item.getId()
+                                : item.getDriveId() + "/" + item.getId()))
+                        .setRevisionId("r-" + item.getId())
+                        .setPayload(Any.pack(item)))
+                .build();
+    }
+
+    /** A delete of a drive item, as the Microsoft connector emits it for a delta tombstone. */
+    static Change deleted(String id, String driveId) {
+        return Change.newBuilder()
+                .setChangeId("d-" + id)
+                .setOperation(ChangeOperation.CHANGE_OPERATION_DELETE)
+                .setEntity(Entity.newBuilder()
+                        .setRef(driveItem(driveId + "/" + id))
+                        .setRevisionId("r-d-" + id)
+                        .setPayload(Any.pack(DriveItem.newBuilder().setId(id).setDriveId(driveId)
+                                .setDeleted(Deleted.newBuilder().setState("deleted")).build())))
+                .build();
+    }
+
+    static EntityRef driveItem(String nativeId) {
+        return EntityRef.newBuilder()
+                .setConnectorId("microsoft")
+                .setConnectionId(CONNECTION)
+                .setKind(CrawlItemMapper.DRIVE_ITEM)
+                .setNativeId(nativeId)
+                .build();
+    }
+
+    private final class Entities extends EntityServiceGrpc.EntityServiceImplBase {
+
+        @Override
+        public void startExtract(StartExtractRequest request, StreamObserver<StartExtractResponse> observer) {
+            startRequests.add(request);
+            if (startError != null) {
+                observer.onError(startError.asRuntimeException());
+                return;
+            }
+            observer.onNext(StartExtractResponse.newBuilder()
+                    .setRun(Run.newBuilder().setRunId("run-" + startRequests.size())
+                            .setConnectionId(request.getConnectionId()).setState(RunState.RUN_STATE_RUNNING))
+                    .build());
+            observer.onCompleted();
+        }
+
+        @Override
+        public void watchRun(WatchRunRequest request, StreamObserver<WatchRunResponse> observer) {
+            long sequence = 0;
+            for (Change change : changes) {
+                observer.onNext(WatchRunResponse.newBuilder().setSequence(++sequence)
+                        .setConnector(ExtractEvent.newBuilder().setChange(change)).build());
+            }
+            if (completes) {
+                observer.onNext(WatchRunResponse.newBuilder().setSequence(++sequence)
+                        .setCompleted(ExtractCompleted.newBuilder().setRunId(request.getRunId())
+                                .addAllCursors(endState == RunState.RUN_STATE_COMPLETED ? cursors : List.of())
+                                .setState(endState))
+                        .build());
+            }
+            observer.onCompleted();
+        }
+
+        @Override
+        public void readContent(ReadContentRequest request, StreamObserver<ReadContentResponse> observer) {
+            readRequests.add(request);
+            ByteString bytes = contents.get(request.getRevision().getRef().getNativeId());
+            if (bytes == null) {
+                observer.onError(Status.NOT_FOUND.withDescription("no content").asRuntimeException());
+                return;
+            }
+            int half = bytes.size() / 2;
+            observer.onNext(ReadContentResponse.newBuilder().setChunk(bytes.substring(0, half)).build());
+            observer.onNext(ReadContentResponse.newBuilder().setChunk(bytes.substring(half)).build());
+            observer.onCompleted();
+        }
+
+        @Override
+        public void probeConnection(ProbeConnectionRequest request,
+                StreamObserver<ProbeConnectionResponse> observer) {
+            probeRequests.add(request);
+            observer.onNext(ProbeConnectionResponse.newBuilder().setResult(probe).build());
+            observer.onCompleted();
+        }
+    }
+
+    private final class Catalog extends CatalogServiceGrpc.CatalogServiceImplBase {
+
+        @Override
+        public void listConnectors(ListConnectorsRequest request, StreamObserver<ListConnectorsResponse> observer) {
+            ListConnectorsResponse.Builder response = ListConnectorsResponse.newBuilder();
+            connectors.forEach(id -> response.addConnectors(ConnectorRegistration.newBuilder()
+                    .setConnector(ConnectorDescriptor.newBuilder().setConnectorId(id))));
+            observer.onNext(response.build());
+            observer.onCompleted();
+        }
+    }
+}

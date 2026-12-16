@@ -19,7 +19,7 @@ import java.util.function.Supplier;
 final class MicrosoftSessions implements AutoCloseable {
 
     /** Connection id of the process connection. */
-    static final String DEFAULT_CONNECTION_ID = SyncTableMicrosoftChangeSink.DEFAULT_CONNECTION_ID;
+    static final String DEFAULT_CONNECTION_ID = "default";
 
     /**
      * One resolved connection. It keeps the token suppliers made for it, so a

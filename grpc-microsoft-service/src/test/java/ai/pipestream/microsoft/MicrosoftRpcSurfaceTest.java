@@ -1,8 +1,6 @@
 package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.AuthMode;
-import ai.pipestream.microsoft.v1.ChangeOperation;
-import ai.pipestream.microsoft.v1.ChangeSource;
 import ai.pipestream.microsoft.v1.ColumnDefinition;
 import ai.pipestream.microsoft.v1.ColumnType;
 import ai.pipestream.microsoft.v1.DeltaDriveItemsRequest;
@@ -32,7 +30,6 @@ import ai.pipestream.microsoft.v1.GetSiteRequest;
 import ai.pipestream.microsoft.v1.GraphUser;
 import ai.pipestream.microsoft.v1.GroupChange;
 import ai.pipestream.microsoft.v1.GroupMemberChange;
-import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.ListUsersRequest;
 import ai.pipestream.microsoft.v1.ListUserTransitiveMemberOfRequest;
 import ai.pipestream.microsoft.v1.ListGroupsRequest;
@@ -59,9 +56,6 @@ import ai.pipestream.microsoft.v1.PermissionTarget;
 import ai.pipestream.microsoft.v1.RetentionBehavior;
 import ai.pipestream.microsoft.v1.SharePointList;
 import ai.pipestream.microsoft.v1.Site;
-import ai.pipestream.microsoft.v1.SyncCursor;
-import ai.pipestream.microsoft.v1.SyncRequest;
-import ai.pipestream.microsoft.v1.SyncResponse;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.Status;
@@ -124,7 +118,7 @@ class MicrosoftRpcSurfaceTest {
         GraphFiles files = new GraphFiles(new GraphClient(fake.baseUrl(), () -> "token", mode));
         String name = InProcessServerBuilder.generateName();
         servers.add(InProcessServerBuilder.forName(name).executor(executor)
-                .addService(new MicrosoftGrpcService(config, files, 0, null, 4,
+                .addService(new MicrosoftGrpcService(config, files, 4,
                         downloadMaxChunkBytes))
                 .build().start());
         ManagedChannel channel = InProcessChannelBuilder.forName(name).build();
@@ -626,16 +620,16 @@ class MicrosoftRpcSurfaceTest {
                 .tenantId("tenant-1").clientId("client-1").clientSecret("env-secret")
                 .graphBaseUrl(fake.baseUrl()).authority(fake.baseUrl()).build();
         GraphFiles files = new GraphFiles(new GraphClient(fake.baseUrl(), () -> "token"));
-        assertThatThrownBy(() -> new MicrosoftGrpcService(config, files, 0, null, 9, 8))
+        assertThatThrownBy(() -> new MicrosoftGrpcService(config, files, 9, 8))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("downloadChunkBytes 9")
                 .hasMessageContaining("downloadMaxChunkBytes 8");
-        assertThatThrownBy(() -> new MicrosoftGrpcService(config, files, 0, null, 1, 0))
+        assertThatThrownBy(() -> new MicrosoftGrpcService(config, files, 1, 0))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new MicrosoftGrpcService(config, files, 0, null,
+        assertThatThrownBy(() -> new MicrosoftGrpcService(config, files,
                 MicrosoftGrpcService.DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES + 1))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(new MicrosoftGrpcService(config, files, 0, null, 8, 8)).isNotNull();
+        assertThat(new MicrosoftGrpcService(config, files, 8, 8)).isNotNull();
     }
 
     private static byte[] chunks(List<DownloadContentResponse> stream) throws java.io.IOException {
@@ -1000,67 +994,6 @@ class MicrosoftRpcSurfaceTest {
     }
 
     // ------------------------------------------------------------ sync
-
-    @Test
-    void syncSweepsSitesDrivesAndListsThenResumesFromItsCursor() {
-        String drives = "/sites/" + SITE + "/drives";
-        String lists = "/sites/" + SITE + "/lists";
-        String driveLink1 = fake.baseUrl() + "/drives/d1/root/delta?token=a";
-        String listLink1 = fake.baseUrl() + lists + "/L1/items/delta?token=a";
-        fake.stub("/sites/" + SITE, "{\"id\":\"" + SITE + "\",\"name\":\"finance\"}");
-        fake.stub(drives, """
-                {"value":[{"id":"d1","name":"Docs","driveType":"documentLibrary"},
-                          {"id":"d9","name":"Site Assets","driveType":"documentLibrary","system":{}}]}
-                """);
-        fake.stub("/drives/d1/root/delta", MicrosoftFixtures.deltaJson(driveLink1,
-                MicrosoftFixtures.fileJson("x1", "a.txt", "d1")));
-        fake.stub(lists, """
-                {"value":[{"id":"L1","name":"Tasks","list":{"template":"genericList"}},
-                          {"id":"L0","name":"Docs","list":{"template":"documentLibrary"}}]}
-                """);
-        fake.stub(lists + "/L1/items/delta", MicrosoftFixtures.deltaJson(listLink1,
-                "{\"id\":\"1\",\"fields\":{\"Title\":\"T\"}}"));
-
-        List<SyncResponse> first = drain(stub.sync(SyncRequest.newBuilder().addSiteIds(SITE)
-                .setIncludeLists(true).build()));
-        assertThat(fake.requestsTo("/drives/d9/root/delta")).isEmpty();
-        assertThat(fake.requestsTo(lists + "/L0/items/delta")).isEmpty();
-        assertThat(first.stream().filter(SyncResponse::hasChange).map(r -> r.getChange().getEntity()
-                .getEntityId()).toList()).containsExactly(SITE, "d1", "x1", "L1", "L1/1");
-        assertThat(first.stream().filter(SyncResponse::hasSnapshot).map(r -> r.getSnapshot().getSource())
-                .toList()).containsExactly(ChangeSource.CHANGE_SOURCE_CRAWL, ChangeSource.CHANGE_SOURCE_CRAWL);
-        String resume = first.get(first.size() - 1).getResumeCursor();
-        SyncCursor cursor = SyncCursors.decode(resume, fake.baseUrl());
-        assertThat(cursor.getDriveDeltaLinksMap()).containsEntry("d1", driveLink1);
-        assertThat(cursor.getListDeltaLinksMap()).containsEntry(SITE + "/L1", listLink1);
-
-        fake.stub("/drives/d1/root/delta?token=a", MicrosoftFixtures.deltaJson(driveLink1 + "b",
-                MicrosoftFixtures.deletedJson("x1", "d1")));
-        fake.stub(lists + "/L1/items/delta?token=a", MicrosoftFixtures.deltaJson(listLink1 + "b",
-                "{\"id\":\"1\",\"deleted\":{\"state\":\"deleted\"}}"));
-        List<SyncResponse> second = drain(stub.sync(SyncRequest.newBuilder().addSiteIds(SITE)
-                .setIncludeLists(true).setSinceCursor(resume).build()));
-        List<MicrosoftChange> deletes = second.stream()
-                .filter(SyncResponse::hasChange).map(SyncResponse::getChange)
-                .filter(c -> c.getOperation() == ChangeOperation.CHANGE_OPERATION_DELETE).toList();
-        assertThat(deletes).extracting(c -> c.getEntity().getEntityId()).containsExactly("x1", "L1/1");
-        assertThat(second.stream().filter(SyncResponse::hasSnapshot).map(r -> r.getSnapshot().getSource())
-                .toList()).containsExactly(ChangeSource.CHANGE_SOURCE_DELTA, ChangeSource.CHANGE_SOURCE_DELTA);
-        assertThat(SyncCursors.decode(second.get(second.size() - 1).getResumeCursor(), fake.baseUrl())
-                .getDriveDeltaLinksMap()).containsEntry("d1", driveLink1 + "b");
-    }
-
-    @Test
-    void syncRejectsACursorPointingOffTheGraphHost() {
-        String forged = SyncCursors.encode(SyncCursor.newBuilder()
-                .putDriveDeltaLinks("d1", "https://attacker.example/drives/d1/root/delta?token=x").build());
-        int before = fake.requests().size();
-        assertThat(code(() -> drain(stub.sync(SyncRequest.newBuilder().setSinceCursor(forged).build()))))
-                .isEqualTo(Status.Code.INVALID_ARGUMENT);
-        assertThat(code(() -> drain(stub.sync(SyncRequest.newBuilder().setSinceCursor("not-a-cursor!")
-                .build())))).isEqualTo(Status.Code.INVALID_ARGUMENT);
-        assertThat(fake.requests()).hasSize(before);
-    }
 
     private static ListColumn column(ListItem item, String name) {
         return item.getFieldsList().stream().filter(c -> c.getName().equals(name)).findFirst()

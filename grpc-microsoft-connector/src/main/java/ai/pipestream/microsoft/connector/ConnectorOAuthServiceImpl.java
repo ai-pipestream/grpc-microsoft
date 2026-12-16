@@ -8,7 +8,7 @@ import microsoft.graph.connectors.contracts.grpc.RefreshAccessTokenRequest;
 import microsoft.graph.connectors.contracts.grpc.RefreshAccessTokenResponse;
 
 /**
- * GCA OAuth refresh. Graph tokens are owned by {@code MicrosoftService};
+ * GCA OAuth refresh. Graph tokens are owned by the Microsoft connector;
  * this adapter echoes any token GCA already holds and reports success so
  * the agent does not fail the connection.
  */
@@ -25,7 +25,7 @@ public final class ConnectorOAuthServiceImpl
         OAuth2ClientCredentialResponse existing = existing(request.getAuthenticationData());
         observer.onNext(RefreshAccessTokenResponse.newBuilder()
                 .setStatus(OperationStatuses.success(
-                        "MicrosoftService owns Graph tokens; nothing to refresh here"))
+                        "the Microsoft connector owns Graph tokens; nothing to refresh here"))
                 .setRefreshedCredentialData(existing)
                 .build());
         observer.onCompleted();

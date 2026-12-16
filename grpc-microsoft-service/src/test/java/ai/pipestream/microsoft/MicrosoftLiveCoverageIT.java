@@ -60,8 +60,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * round, then an incremental round from the delta link it returned. The
  * test fails only on defects in this codebase: INTERNAL / UNKNOWN that is
  * not an upstream 5xx, a validator rejection, a delta stream without its
- * delta link, a download byte mismatch, duplicate Sync entity ids, a
- * non-gRPC exception, or an rpc this test did not exercise. Permission and
+ * delta link, a download byte mismatch, a non-gRPC exception, or an rpc this test did not exercise. Permission and
  * not-found answers are reported, not failed. The client secret and the
  * access tokens never reach the report or stdout.</p>
  */
@@ -88,9 +87,6 @@ class MicrosoftLiveCoverageIT {
     private static final long DOWNLOAD_CAP = 10L * 1024 * 1024;
     /** Length of the ranged DownloadContent probe. */
     private static final int RANGE_BYTES = 16;
-    /** Safety valves on the one Sync pass (SyncRequest has no bound of its own). */
-    private static final int SYNC_MESSAGE_CAP = 2000;
-    private static final long SYNC_DEADLINE_MINUTES = 5;
     private static final long CALL_DEADLINE_SECONDS = 90;
 
     /** Rpcs whose upstream route exists for one auth mode only. */
@@ -170,8 +166,7 @@ class MicrosoftLiveCoverageIT {
             Map.entry("DeleteGroup", "DELETE /groups/{group-id}"),
             Map.entry("AddGroupMember", "POST /groups/{group-id}/members/$ref"),
             Map.entry("RemoveGroupMember", "DELETE /groups/{group-id}/members/{member-id}/$ref"),
-            Map.entry("ListUserTransitiveMemberOf", "GET /users/{user-id}/transitiveMemberOf"),
-            Map.entry("Sync", "delta crawl of one drive"));
+            Map.entry("ListUserTransitiveMemberOf", "GET /users/{user-id}/transitiveMemberOf"));
 
     private record Row(String rpc, String label, String outcome, String detail, boolean failure) {
     }
@@ -256,7 +251,6 @@ class MicrosoftLiveCoverageIT {
         return response.statusCode() + (code.isEmpty() ? "" : " " + code);
     }
 
-    private final List<String> syncLines = new ArrayList<>();
     /** Credential values to scrub: the client secret and every access / refresh token issued. */
     private final Set<String> secrets = ConcurrentHashMap.newKeySet();
     private MicrosoftServiceGrpc.MicrosoftServiceBlockingStub stub;
@@ -309,8 +303,7 @@ class MicrosoftLiveCoverageIT {
         ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
         String name = InProcessServerBuilder.generateName();
         Server server = InProcessServerBuilder.forName(name).executor(executor)
-                .addService(new MicrosoftGrpcService(config, new GraphFiles(client),
-                        MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES))
+                .addService(new MicrosoftGrpcService(config, new GraphFiles(client)))
                 .build().start();
         ManagedChannel channel = InProcessChannelBuilder.forName(name).build();
         Instant started = Instant.now();
@@ -436,14 +429,11 @@ class MicrosoftLiveCoverageIT {
                 r -> r.getDrivesCount() + " drive(s): " + join(r.getDrivesList(),
                         d -> d.getName() + " (" + d.getDriveType() + ")"));
         Drive drive = null;
-        Drive syncDrive = null;
         if (!config.driveIds().isEmpty()) {
             String pinned = config.driveIds().get(0);
             drive = Drive.newBuilder().setId(pinned).setName(pinned).build();
-            syncDrive = drive;
             discovered.put("drive", pinned + ", from " + MicrosoftConnectorConfig.ENV_DRIVE_IDS);
         } else if (drives != null) {
-            long smallest = Long.MAX_VALUE;
             for (Drive candidate : drives.getDrivesList()) {
                 if (candidate.getIsSystem()) {
                     continue;
@@ -452,30 +442,20 @@ class MicrosoftLiveCoverageIT {
                         && !"documentLibrary".equals(drive.getDriveType())) {
                     drive = candidate;
                 }
-                long used = candidate.getQuota().getUsed();
-                if (used > 0 && used < smallest) {
-                    smallest = used;
-                    syncDrive = candidate;
-                }
             }
             if (drive == null && drives.getDrivesCount() > 0) {
                 drive = drives.getDrives(0);
             }
-            if (syncDrive == null) {
-                syncDrive = drive;
-            }
         }
         if (drive == null) {
             for (String rpc : List.of("GetDrive", "ListChildren", "GetItem", "DownloadContent",
-                    "DeltaDriveItems", "ListItemVersions", "Sync")) {
+                    "DeltaDriveItems", "ListItemVersions")) {
                 skip(rpc, "no drive in the site");
             }
         } else {
             if (!discovered.containsKey("drive")) {
                 discovered.put("drive (probes)", drive.getName() + " (" + drive.getId() + ") "
                         + drive.getDriveType());
-                discovered.put("drive (Sync)", syncDrive.getName() + " (" + syncDrive.getId() + "), "
-                        + syncDrive.getQuota().getUsed() + " bytes used");
             }
             String driveId = drive.getId();
             unary("GetDrive", "GetDrive",
@@ -638,11 +618,6 @@ class MicrosoftLiveCoverageIT {
                                 .setSiteId(chosenSite).setSetId(termSet).build()),
                         l -> l.size() + " term(s)");
             }
-        }
-
-        // -------------------------------------------------------- sync --
-        if (syncDrive != null) {
-            sync(syncDrive);
         }
     }
 
@@ -817,7 +792,6 @@ class MicrosoftLiveCoverageIT {
         download("DownloadContent [range 0-" + (RANGE_BYTES - 1) + "]", DownloadContentRequest.newBuilder()
                 .setDriveId(driveId).setItemId(itemId).setLength(RANGE_BYTES).setInclude(bare).build(),
                 Math.min(RANGE_BYTES, size), false, false);
-        syncWithContent(driveId, itemId, size, office);
     }
 
     /**
@@ -866,77 +840,6 @@ class MicrosoftLiveCoverageIT {
             error(rpc, label, t);
         } finally {
             ctx.detach(previous);
-            ctx.cancel(null);
-        }
-    }
-
-    /**
-     * One bounded Sync pass over the file's drive with bodies, limited to the
-     * file's size: the file comes back inlined whole, and nothing inlined is
-     * larger than the limit.
-     */
-    private void syncWithContent(String driveId, String itemId, long size, boolean office) {
-        String rpc = "Sync";
-        String label = "Sync [one drive, bodies up to the sample file's size]";
-        if (size < 1) {
-            skip(rpc, label, "the file is empty, so there is no positive limit to ask for");
-            return;
-        }
-        Map<String, Long> states = new TreeMap<>();
-        List<String> problems = new ArrayList<>();
-        DriveItem[] sample = {null};
-        int[] messages = {0};
-        Context.CancellableContext ctx = Context.current().withCancellation();
-        try {
-            ctx.run(() -> {
-                Iterator<SyncResponse> it = stub.withDeadlineAfter(SYNC_DEADLINE_MINUTES, TimeUnit.MINUTES)
-                        .sync(SyncRequest.newBuilder().addDriveIds(driveId).setIncludeContent(true)
-                                .setMaxInlineBytes(size).build());
-                while (messages[0] < SYNC_MESSAGE_CAP && it.hasNext()) {
-                    SyncResponse response = it.next();
-                    messages[0]++;
-                    if (!response.hasChange() || !response.getChange().getEntity().hasDriveItem()) {
-                        continue;
-                    }
-                    DriveItem item = response.getChange().getEntity().getDriveItem();
-                    states.merge(item.getContentState().name(), 1L, Long::sum);
-                    if (item.getContent().size() > size) {
-                        problems.add(item.getId() + " came back with " + item.getContent().size()
-                                + " bytes inlined, above the limit");
-                    }
-                    if (item.getId().equals(itemId)) {
-                        sample[0] = item;
-                    }
-                }
-            });
-            String detail = "max_inline_bytes " + size + ", " + messages[0] + " message(s), content states "
-                    + states;
-            if (sample[0] == null) {
-                if (messages[0] < SYNC_MESSAGE_CAP) {
-                    problems.add("the sample file was not in the pass");
-                } else {
-                    detail += "; the sample file was not among the first " + SYNC_MESSAGE_CAP + " messages";
-                }
-            } else {
-                String state = sample[0].getContentState().name();
-                int inlined = sample[0].getContent().size();
-                detail += "; the sample file: " + state + ", " + inlined + " bytes";
-                boolean whole = state.equals("CONTENT_STATE_INLINED") && inlined == size;
-                boolean rewritten = office && (state.equals("CONTENT_STATE_OMITTED_OVER_LIMIT")
-                        || state.equals("CONTENT_STATE_INLINED"));
-                if (!whole && !rewritten) {
-                    problems.add("the sample file of " + size + " bytes came back " + state + " with "
-                            + inlined + " bytes");
-                }
-            }
-            if (problems.isEmpty()) {
-                rows.add(new Row(rpc, label, "OK", detail, false));
-            } else {
-                rows.add(new Row(rpc, label, "CONTENT_MISMATCH", clip(problems + "; " + detail), true));
-            }
-        } catch (Throwable t) {
-            error(rpc, label, t);
-        } finally {
             ctx.cancel(null);
         }
     }
@@ -1189,103 +1092,6 @@ class MicrosoftLiveCoverageIT {
         }
     }
 
-    /**
-     * One bounded Sync pass over one drive (no bodies): counts by kind,
-     * snapshot counts, and duplicate entity ids (a failure).
-     */
-    private void sync(Drive drive) {
-        String label = "Sync [one drive, no bodies]";
-        Map<String, Long> counts = new TreeMap<>();
-        Map<String, Long> operations = new TreeMap<>();
-        Map<String, MicrosoftEntity> byId = new LinkedHashMap<>();
-        List<String> duplicates = new ArrayList<>();
-        Map<String, Long> snapshotCounts = new TreeMap<>();
-        int[] snapshots = {0};
-        int[] inlinePermissions = {0};
-        boolean[] resumed = {false};
-        int[] messages = {0};
-        Context.CancellableContext ctx = Context.current().withCancellation();
-        try {
-            ctx.run(() -> {
-                Iterator<SyncResponse> it = stub.withDeadlineAfter(SYNC_DEADLINE_MINUTES, TimeUnit.MINUTES)
-                        .sync(SyncRequest.newBuilder().addDriveIds(drive.getId()).build());
-                while (messages[0] < SYNC_MESSAGE_CAP && it.hasNext()) {
-                    SyncResponse response = it.next();
-                    messages[0]++;
-                    List<MicrosoftValidator.Violation> v = validate(response);
-                    if (!v.isEmpty()) {
-                        rows.add(new Row("Sync", "Sync [validation, message " + messages[0] + "]", "MAPPING",
-                                clip(v.toString()), true));
-                    }
-                    switch (response.getEventCase()) {
-                        case CHANGE -> {
-                            MicrosoftChange change = response.getChange();
-                            operations.merge(change.getOperation().name(), 1L, Long::sum);
-                            MicrosoftEntity entity = change.getEntity();
-                            String kind = entity.getEntityCase().name().toLowerCase(Locale.ROOT);
-                            counts.merge(kind, 1L, Long::sum);
-                            if (entity.getDriveItem().getPermissionsCount() > 0
-                                    || entity.getListItem().getPermissionsCount() > 0) {
-                                inlinePermissions[0]++;
-                            }
-                            MicrosoftEntity previous = byId.putIfAbsent(entity.getEntityId(), entity);
-                            if (previous != null) {
-                                boolean same = previous.toBuilder().clearIngestedAt().build()
-                                        .equals(entity.toBuilder().clearIngestedAt().build());
-                                duplicates.add(entity.getEntityId() + " ("
-                                        + previous.getEntityCase().name().toLowerCase(Locale.ROOT) + " then " + kind
-                                        + (same ? ", identical payload" : ", different payload") + ")");
-                            }
-                        }
-                        case SNAPSHOT -> {
-                            snapshots[0]++;
-                            response.getSnapshot().getEntityCountsMap()
-                                    .forEach((k, n) -> snapshotCounts.merge(k, n, Long::sum));
-                        }
-                        case RESUME_CURSOR -> resumed[0] = true;
-                        default -> {
-                        }
-                    }
-                }
-            });
-            String detail = "drive " + drive.getName() + ": " + messages[0] + " messages, " + byId.size()
-                    + " distinct entity ids" + (resumed[0] ? ", resume cursor received"
-                    : ", TRUNCATED at the " + SYNC_MESSAGE_CAP + "-message cap (no resume cursor)");
-            if (duplicates.isEmpty()) {
-                rows.add(new Row("Sync", label, "OK", detail, false));
-            } else {
-                rows.add(new Row("Sync", label, "DUPLICATE_IDS",
-                        detail + "; " + duplicates.size() + " duplicate entity ids", true));
-            }
-        } catch (Throwable t) {
-            error("Sync", label, t);
-        } finally {
-            ctx.cancel(null);
-        }
-        syncLines.add("Drive: " + drive.getName() + " (" + drive.getId() + "), " + messages[0] + " messages, "
-                + snapshots[0] + " snapshot(s), " + (resumed[0] ? "resume cursor received." : "no resume cursor."));
-        syncLines.add("");
-        syncLines.add("Entity counts by kind (from the change stream): " + (counts.isEmpty() ? "none" : ""));
-        counts.forEach((k, n) -> syncLines.add("- " + k + ": " + n));
-        syncLines.add("");
-        syncLines.add("Change operations: " + (operations.isEmpty() ? "none" : ""));
-        operations.forEach((k, n) -> syncLines.add("- " + k + ": " + n));
-        syncLines.add("");
-        syncLines.add("Snapshot entity_counts: " + (snapshotCounts.isEmpty() ? "none" : ""));
-        snapshotCounts.forEach((k, n) -> syncLines.add("- " + k + ": " + n));
-        syncLines.add("");
-        syncLines.add("Permission completeness: not modeled (MicrosoftEntity has no completeness marker; ACLs"
-                + " ride inline as DriveItem / ListItem permissions only when include.permissions is set,"
-                + " which this bounded pass leaves off to keep request volume low). Entities carrying"
-                + " inline permissions: " + inlinePermissions[0] + ".");
-        syncLines.add("");
-        syncLines.add("Duplicate entity_ids (failure): " + (duplicates.isEmpty() ? "none" : duplicates.size()));
-        duplicates.stream().limit(50).forEach(line -> syncLines.add("- " + line));
-        if (duplicates.size() > 50) {
-            syncLines.add("- ... " + (duplicates.size() - 50) + " more");
-        }
-    }
-
     // ======================================================================
     // CALL HELPERS AND OUTCOME CLASSIFICATION
     // ======================================================================
@@ -1508,11 +1314,6 @@ class MicrosoftLiveCoverageIT {
         }
         deltaLines.forEach(line -> md.append("- ").append(cell(line)).append('\n'));
 
-        md.append("\n## Sync\n\n");
-        if (syncLines.isEmpty()) {
-            md.append("not run\n");
-        }
-        syncLines.forEach(line -> md.append(cell(line)).append('\n'));
 
         md.append("\n## Needs other credentials or permissions\n\n");
         md.append("The run holds an app-only token with Sites.Read.All + Files.Read.All in mind. These calls"

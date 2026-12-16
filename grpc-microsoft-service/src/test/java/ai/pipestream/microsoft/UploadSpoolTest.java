@@ -74,7 +74,7 @@ class UploadSpoolTest {
                 .graphBaseUrl(fake.baseUrl()).authority(fake.baseUrl())
                 .build();
         service = new MicrosoftGrpcService(config,
-                new GraphFiles(new GraphClient(fake.baseUrl(), () -> "token")), 0);
+                new GraphFiles(new GraphClient(fake.baseUrl(), () -> "token")));
         service.uploadSpool(new UploadSpool(spoolDirectory));
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(executor)

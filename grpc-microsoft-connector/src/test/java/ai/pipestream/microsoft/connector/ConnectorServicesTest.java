@@ -1,5 +1,7 @@
 package ai.pipestream.microsoft.connector;
 
+import ai.pipestream.integration.v1.RunState;
+import ai.pipestream.integration.v1.ScopeCursor;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.Status;
@@ -27,45 +29,27 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * The four GCA services against an in-process MicrosoftService, plus a
- * real Netty listen for the MicrosoftService target the adapter dials.
- */
+/** The four GCA services against a fake connector platform core. */
 class ConnectorServicesTest {
 
-    private Server microsoftServer;
+    private FakeIntegrationCore core;
     private Server connectorServer;
     private ManagedChannel connectorChannel;
-    private FakeMicrosoftService microsoft;
     private ConnectorInfoServiceGrpc.ConnectorInfoServiceBlockingStub info;
     private ConnectionManagementServiceGrpc.ConnectionManagementServiceBlockingStub management;
     private ConnectorCrawlerServiceGrpc.ConnectorCrawlerServiceBlockingStub crawler;
     private ConnectorOAuthServiceGrpc.ConnectorOAuthServiceBlockingStub oauth;
-    private String targetJson;
 
     @BeforeEach
     void startStack() throws Exception {
-        microsoft = new FakeMicrosoftService();
-        microsoft.changes.add(FakeMicrosoftService.upsertFile("file-1", "notes.txt"));
-        // The adapter dials a real host:port, so MicrosoftService also
-        // listens on a loopback socket.
-        int port = freePort();
-        microsoftServer = io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder
-                .forAddress(new InetSocketAddress("127.0.0.1", port))
-                .addService(microsoft)
-                .build()
-                .start();
-        targetJson = "{\"target\":\"127.0.0.1:" + port + "\",\"plaintext\":true}";
-
+        core = new FakeIntegrationCore();
+        core.changes.add(FakeIntegrationCore.upsertFile("file-1", "notes.txt"));
         String connectorName = InProcessServerBuilder.generateName();
         connectorServer = InProcessServerBuilder.forName(connectorName)
                 .directExecutor()
@@ -91,9 +75,8 @@ class ConnectorServicesTest {
             connectorServer.shutdownNow();
             connectorServer.awaitTermination(5, TimeUnit.SECONDS);
         }
-        if (microsoftServer != null) {
-            microsoftServer.shutdownNow();
-            microsoftServer.awaitTermination(5, TimeUnit.SECONDS);
+        if (core != null) {
+            core.close();
         }
     }
 
@@ -105,24 +88,50 @@ class ConnectorServicesTest {
     }
 
     @Test
-    void validateAuthenticationCallsGetMe() {
-        String hostPort = targetJson.replaceAll(".*\"target\":\"([^\"]+)\".*", "$1");
+    void authenticationChecksTheCoreServesTheMicrosoftConnector() {
         var auth = management.validateAuthentication(ValidateAuthenticationRequest.newBuilder()
-                .setAuthenticationData(AuthenticationData.newBuilder()
-                        .setDatasourceUrl(hostPort))
+                .setAuthenticationData(AuthenticationData.newBuilder().setDatasourceUrl(core.target()))
                 .build());
         assertThat(auth.getStatus().getResult()).isEqualTo(OperationResult.Success);
-        assertThat(auth.getStatus().getStatusMessage()).contains("bot@contoso.com");
+        assertThat(auth.getStatus().getStatusMessage()).contains(core.target(), "Microsoft connector");
 
-        var withConfig = management.validateCustomConfiguration(
-                ValidateCustomConfigurationRequest.newBuilder()
-                        .setCustomConfiguration(config())
-                        .build());
-        assertThat(withConfig.getStatus().getResult()).isEqualTo(OperationResult.Success);
+        core.connectors.clear();
+        core.connectors.add("confluence");
+        var without = management.validateAuthentication(ValidateAuthenticationRequest.newBuilder()
+                .setAuthenticationData(AuthenticationData.newBuilder().setDatasourceUrl(core.target()))
+                .build());
+        assertThat(without.getStatus().getResult()).isEqualTo(OperationResult.AuthenticationIssue);
     }
 
     @Test
-    void schemaAndAuthAgainstTheFakeMicrosoftService() {
+    void customConfigurationProbesTheConnectionItNames() {
+        var ok = management.validateCustomConfiguration(ValidateCustomConfigurationRequest.newBuilder()
+                .setCustomConfiguration(config()).build());
+        assertThat(ok.getStatus().getResult()).isEqualTo(OperationResult.Success);
+        assertThat(ok.getStatus().getStatusMessage()).contains(FakeIntegrationCore.CONNECTION, "bot@contoso.com");
+        assertThat(core.probeRequests).singleElement()
+                .satisfies(probe -> assertThat(probe.getConnectionId()).isEqualTo(FakeIntegrationCore.CONNECTION));
+
+        core.probe = core.probe.toBuilder().setOk(false).setErrorMessage("secret expired").build();
+        var failed = management.validateCustomConfiguration(ValidateCustomConfigurationRequest.newBuilder()
+                .setCustomConfiguration(config()).build());
+        assertThat(failed.getStatus().getResult()).isEqualTo(OperationResult.ValidationFailure);
+        assertThat(failed.getStatus().getStatusMessage()).contains("secret expired");
+    }
+
+    @Test
+    void aConfigurationWithoutAConnectionFailsValidation() {
+        var response = management.validateCustomConfiguration(ValidateCustomConfigurationRequest.newBuilder()
+                .setCustomConfiguration(CustomConfiguration.newBuilder()
+                        .setConfiguration("{\"target\":\"" + core.target() + "\"}"))
+                .build());
+        assertThat(response.getStatus().getResult()).isEqualTo(OperationResult.ValidationFailure);
+        assertThat(response.getStatus().getStatusMessage()).contains("connectionId");
+        assertThat(core.probeRequests).isEmpty();
+    }
+
+    @Test
+    void aFullCrawlIsOneExtractRunOfTheConnectionsDriveItems() {
         var schema = management.getDataSourceSchema(GetDataSourceSchemaRequest.newBuilder()
                 .setCustomConfiguration(config())
                 .build());
@@ -131,143 +140,137 @@ class ConnectorServicesTest {
                 .extracting(p -> p.getName())
                 .contains(DataSourceSchemas.TITLE, DataSourceSchemas.WEB_URL);
 
-        var auth = ConnectionManagementServiceImpl.parse(config(),
-                AuthenticationData.getDefaultInstance());
-        assertThat(auth.target()).startsWith("127.0.0.1:");
+        List<CrawlStreamBit> bits = fullCrawl(CrawlCheckpoint.getDefaultInstance());
 
-        // Call GetMe through the real adapter method by stuffing target in JSON
-        // and using a request whose custom config is empty... ValidateAuthentication
-        // only sees AuthenticationData. Use the crawler to prove the channel.
-        List<microsoft.graph.connectors.contracts.grpc.CrawlStreamBit> bits = new ArrayList<>();
-        crawler.getCrawlStream(GetCrawlStreamRequest.newBuilder()
-                .setCustomConfiguration(config())
-                .build()).forEachRemaining(bits::add);
-
-        assertThat(microsoft.syncCalls.get()).isEqualTo(1);
+        assertThat(core.startRequests).singleElement().satisfies(start -> {
+            assertThat(start.getConnectionId()).isEqualTo(FakeIntegrationCore.CONNECTION);
+            assertThat(start.getKindsList()).containsExactly(CrawlItemMapper.DRIVE_ITEM);
+            assertThat(start.getMetadataOnly()).isTrue();
+            assertThat(start.getSinceList()).isEmpty();
+            assertThat(start.hasOptions()).isFalse();
+        });
         assertThat(bits).anyMatch(bit -> bit.hasCrawlItem()
                 && bit.getCrawlItem().getItemId().equals("drive-1/file-1"));
-        assertThat(bits.get(bits.size() - 1).getCrawlProgressMarker().getCustomMarkerData())
-                .isEqualTo("cursor-1");
+        assertThat(cursorsOf(bits.get(bits.size() - 1).getCrawlProgressMarker())).isEqualTo(core.cursors);
         assertThat(bits).allMatch(bit -> bit.getStatus().getResult() == OperationResult.Success);
     }
 
     @Test
-    void incrementalCrawlResumesFromTheStoredCursor() {
-        microsoft.resumeCursor = "cursor-2";
+    void aFolderPathBecomesTheRunsExtractOptions() throws Exception {
+        crawler.getCrawlStream(GetCrawlStreamRequest.newBuilder()
+                .setCustomConfiguration(CustomConfiguration.newBuilder().setConfiguration(
+                        "{\"target\":\"" + core.target() + "\",\"connectionId\":\"" + FakeIntegrationCore.CONNECTION
+                                + "\",\"folderPath\":\"/Shared\"}"))
+                .build()).forEachRemaining(bit -> { });
 
-        List<IncrementalCrawlStreamBit> bits = incremental(
-                GetIncrementalCrawlStreamRequest.newBuilder()
-                        .setCustomConfiguration(config())
-                        .setCrawlProgressMarker(CrawlCheckpoint.newBuilder()
-                                .setCustomMarkerData("cursor-1"))
-                        .build());
+        assertThat(core.startRequests.get(0).getOptions()
+                .unpack(ai.pipestream.microsoft.v1.ExtractOptions.class).getFolderPath()).isEqualTo("/Shared");
+    }
 
-        // The stored cursor goes back to Sync, so the pass is a delta pass
+    @Test
+    void incrementalCrawlResumesFromTheStoredCursors() {
+        List<ScopeCursor> stored = List.of(FakeIntegrationCore.cursor("cursor-0"));
+        core.cursors.clear();
+        core.cursors.add(FakeIntegrationCore.cursor("cursor-2"));
+
+        List<IncrementalCrawlStreamBit> bits = incremental(GetIncrementalCrawlStreamRequest.newBuilder()
+                .setCustomConfiguration(config())
+                .setCrawlProgressMarker(marker(stored))
+                .build());
+
+        // The stored cursors go back to the core, so the run is a delta pass
         // and carries the deletes since the last one.
-        assertThat(microsoft.syncRequests).hasSize(1);
-        assertThat(microsoft.syncRequests.get(0).getSinceCursor()).isEqualTo("cursor-1");
+        assertThat(core.startRequests).singleElement()
+                .satisfies(start -> assertThat(start.getSinceList()).isEqualTo(stored));
         assertThat(bits).allMatch(bit -> bit.getStatus().getResult() == OperationResult.Success);
-        // A checkpoint written before the pass ends still names the cursor
-        // the pass started from: a crawl resumed from it replays this pass.
+        // A checkpoint written before the run ends still names the cursors
+        // the run started from: a crawl resumed from it replays this pass.
         assertThat(bits.subList(0, bits.size() - 1))
                 .isNotEmpty()
                 .allMatch(IncrementalCrawlStreamBit::hasCrawlItem)
-                .extracting(bit -> bit.getCrawlProgressMarker().getCustomMarkerData())
-                .containsOnly("cursor-1");
-        assertThat(bits.get(bits.size() - 1).getCrawlProgressMarker().getCustomMarkerData())
-                .isEqualTo("cursor-2");
+                .extracting(bit -> cursorsOf(bit.getCrawlProgressMarker()))
+                .containsOnly(stored);
+        assertThat(cursorsOf(bits.get(bits.size() - 1).getCrawlProgressMarker())).isEqualTo(core.cursors);
     }
 
     @Test
     void incrementalCrawlWithoutACursorIsAFullEnumeration() {
-        List<IncrementalCrawlStreamBit> bits = incremental(
-                GetIncrementalCrawlStreamRequest.newBuilder()
-                        .setCustomConfiguration(config())
-                        .setPreviousCrawlStartTimeInUtc(
-                                com.google.protobuf.Timestamp.newBuilder().setSeconds(1_700_000_000))
-                        .build());
+        List<IncrementalCrawlStreamBit> bits = incremental(GetIncrementalCrawlStreamRequest.newBuilder()
+                .setCustomConfiguration(config())
+                .setPreviousCrawlStartTimeInUtc(com.google.protobuf.Timestamp.newBuilder().setSeconds(1_700_000_000))
+                .build());
 
-        assertThat(microsoft.syncRequests.get(0).getSinceCursor()).isEmpty();
+        assertThat(core.startRequests.get(0).getSinceList()).isEmpty();
         // The previous crawl's start time is not a resume cursor and is
         // never stored as one.
         assertThat(bits.subList(0, bits.size() - 1))
                 .extracting(bit -> bit.getCrawlProgressMarker().getCustomMarkerData())
                 .containsOnly("");
-        assertThat(bits.get(bits.size() - 1).getCrawlProgressMarker().getCustomMarkerData())
-                .isEqualTo("cursor-1");
+        assertThat(cursorsOf(bits.get(bits.size() - 1).getCrawlProgressMarker())).isEqualTo(core.cursors);
     }
 
     @Test
-    void fullCrawlEnumeratesEverythingAndKeepsTheStoredCursorUntilItEnds() {
-        microsoft.resumeCursor = "cursor-2";
-        List<CrawlStreamBit> bits = new ArrayList<>();
-        crawler.getCrawlStream(GetCrawlStreamRequest.newBuilder()
-                .setCustomConfiguration(config())
-                .setCrawlProgressMarker(CrawlCheckpoint.newBuilder()
-                        .setCustomMarkerData("cursor-1"))
-                .build()).forEachRemaining(bits::add);
+    void fullCrawlEnumeratesEverythingAndKeepsTheStoredCursorsUntilItEnds() {
+        CrawlCheckpoint stored = marker(List.of(FakeIntegrationCore.cursor("cursor-0")));
+
+        List<CrawlStreamBit> bits = fullCrawl(stored);
 
         // A full crawl never asks for a delta pass.
-        assertThat(microsoft.syncRequests.get(0).getSinceCursor()).isEmpty();
+        assertThat(core.startRequests.get(0).getSinceList()).isEmpty();
         assertThat(bits.subList(0, bits.size() - 1))
                 .isNotEmpty()
                 .extracting(bit -> bit.getCrawlProgressMarker().getCustomMarkerData())
-                .containsOnly("cursor-1");
-        assertThat(bits.get(bits.size() - 1).getCrawlProgressMarker().getCustomMarkerData())
-                .isEqualTo("cursor-2");
+                .containsOnly(stored.getCustomMarkerData());
+        assertThat(cursorsOf(bits.get(bits.size() - 1).getCrawlProgressMarker())).isEqualTo(core.cursors);
     }
 
     @Test
-    void aSyncStreamWithoutItsResumeCursorFailsTheCrawl() {
-        microsoft.resumeCursor = null;
+    void aRunThatDoesNotCompleteFailsTheCrawlWithoutANewCheckpoint() {
+        CrawlCheckpoint stored = marker(List.of(FakeIntegrationCore.cursor("cursor-0")));
+        core.endState = RunState.RUN_STATE_FAILED;
 
-        List<IncrementalCrawlStreamBit> incremental = incremental(
-                GetIncrementalCrawlStreamRequest.newBuilder()
-                        .setCustomConfiguration(config())
-                        .setCrawlProgressMarker(CrawlCheckpoint.newBuilder()
-                                .setCustomMarkerData("cursor-1"))
-                        .build());
-        IncrementalCrawlStreamBit lastIncremental = incremental.get(incremental.size() - 1);
-        assertThat(lastIncremental.getStatus().getResult())
-                .isEqualTo(OperationResult.DatasourceError);
-        assertThat(lastIncremental.getStatus().getStatusMessage()).contains("resume cursor");
-        // No bit of the truncated pass moves the stored cursor.
+        List<IncrementalCrawlStreamBit> incremental = incremental(GetIncrementalCrawlStreamRequest.newBuilder()
+                .setCustomConfiguration(config())
+                .setCrawlProgressMarker(stored)
+                .build());
+        IncrementalCrawlStreamBit last = incremental.get(incremental.size() - 1);
+        assertThat(last.getStatus().getResult()).isEqualTo(OperationResult.DatasourceError);
+        assertThat(last.getStatus().getStatusMessage()).contains("RUN_STATE_FAILED");
+        // No bit of the failed run moves the stored cursors.
         assertThat(incremental)
                 .filteredOn(IncrementalCrawlStreamBit::hasCrawlProgressMarker)
                 .extracting(bit -> bit.getCrawlProgressMarker().getCustomMarkerData())
-                .containsOnly("cursor-1");
+                .containsOnly(stored.getCustomMarkerData());
 
-        List<CrawlStreamBit> full = new ArrayList<>();
-        crawler.getCrawlStream(GetCrawlStreamRequest.newBuilder()
-                .setCustomConfiguration(config())
-                .build()).forEachRemaining(full::add);
-        assertThat(full.get(full.size() - 1).getStatus().getResult())
-                .isEqualTo(OperationResult.DatasourceError);
+        core.completes = false;
+        List<CrawlStreamBit> full = fullCrawl(CrawlCheckpoint.getDefaultInstance());
+        assertThat(full.get(full.size() - 1).getStatus().getResult()).isEqualTo(OperationResult.DatasourceError);
         assertThat(full.get(full.size() - 1).getStatus().getStatusMessage())
-                .contains("resume cursor");
-    }
-
-    private List<IncrementalCrawlStreamBit> incremental(GetIncrementalCrawlStreamRequest request) {
-        List<IncrementalCrawlStreamBit> bits = new ArrayList<>();
-        crawler.getIncrementalCrawlStream(request).forEachRemaining(bits::add);
-        return bits;
+                .contains(ConnectorCrawlerServiceImpl.NO_COMPLETION);
     }
 
     @Test
-    void authFailureIsAuthenticationIssue() {
-        microsoft.meError = Status.PERMISSION_DENIED.withDescription("nope");
-        // ValidateAuthentication uses default target unless we can pass config.
-        // The GCA request has no custom config field; operators put the target
-        // in custom configuration on the other two RPCs. Prove mapping via
-        // a crawl against a failing Sync instead.
-        microsoft.syncError = Status.PERMISSION_DENIED.withDescription("nope");
-        List<microsoft.graph.connectors.contracts.grpc.CrawlStreamBit> bits = new ArrayList<>();
-        crawler.getCrawlStream(GetCrawlStreamRequest.newBuilder()
+    void aMarkerThisAdapterDidNotWriteFailsTheIncrementalCrawl() {
+        List<IncrementalCrawlStreamBit> bits = incremental(GetIncrementalCrawlStreamRequest.newBuilder()
                 .setCustomConfiguration(config())
-                .build()).forEachRemaining(bits::add);
-        assertThat(bits).isNotEmpty();
-        assertThat(bits.get(0).getStatus().getResult())
-                .isEqualTo(OperationResult.AuthenticationIssue);
+                .setCrawlProgressMarker(CrawlCheckpoint.newBuilder().setCustomMarkerData("not base64 !"))
+                .build());
+
+        assertThat(bits).singleElement().satisfies(bit -> {
+            assertThat(bit.getStatus().getResult()).isEqualTo(OperationResult.ValidationFailure);
+            assertThat(bit.getStatus().getStatusMessage()).contains("marker");
+        });
+        assertThat(core.startRequests).isEmpty();
+    }
+
+    @Test
+    void aRefusedRunIsAnAuthenticationIssue() {
+        core.startError = Status.PERMISSION_DENIED.withDescription("nope");
+
+        List<CrawlStreamBit> bits = fullCrawl(CrawlCheckpoint.getDefaultInstance());
+
+        assertThat(bits).singleElement().satisfies(bit -> assertThat(bit.getStatus().getResult())
+                .isEqualTo(OperationResult.AuthenticationIssue));
     }
 
     @Test
@@ -278,21 +281,36 @@ class ConnectorServicesTest {
 
     @Test
     void invalidCustomConfigurationFailsValidation() {
-        var response = management.validateCustomConfiguration(
-                ValidateCustomConfigurationRequest.newBuilder()
-                        .setCustomConfiguration(CustomConfiguration.newBuilder()
-                                .setConfiguration("not-json"))
-                        .build());
+        var response = management.validateCustomConfiguration(ValidateCustomConfigurationRequest.newBuilder()
+                .setCustomConfiguration(CustomConfiguration.newBuilder().setConfiguration("not-json"))
+                .build());
         assertThat(response.getStatus().getResult()).isEqualTo(OperationResult.ValidationFailure);
     }
 
-    private CustomConfiguration config() {
-        return CustomConfiguration.newBuilder().setConfiguration(targetJson).build();
+    private List<CrawlStreamBit> fullCrawl(CrawlCheckpoint stored) {
+        List<CrawlStreamBit> bits = new ArrayList<>();
+        crawler.getCrawlStream(GetCrawlStreamRequest.newBuilder()
+                .setCustomConfiguration(config())
+                .setCrawlProgressMarker(stored)
+                .build()).forEachRemaining(bits::add);
+        return bits;
     }
 
-    private static int freePort() throws IOException {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
-        }
+    private List<IncrementalCrawlStreamBit> incremental(GetIncrementalCrawlStreamRequest request) {
+        List<IncrementalCrawlStreamBit> bits = new ArrayList<>();
+        crawler.getIncrementalCrawlStream(request).forEachRemaining(bits::add);
+        return bits;
+    }
+
+    private CustomConfiguration config() {
+        return CustomConfiguration.newBuilder().setConfiguration(core.config(false)).build();
+    }
+
+    private static CrawlCheckpoint marker(List<ScopeCursor> cursors) {
+        return CrawlCheckpoint.newBuilder().setCustomMarkerData(ConnectorCrawlerServiceImpl.marker(cursors)).build();
+    }
+
+    private static List<ScopeCursor> cursorsOf(CrawlCheckpoint checkpoint) {
+        return ConnectorCrawlerServiceImpl.cursors(checkpoint.getCustomMarkerData());
     }
 }

@@ -2,9 +2,7 @@ package ai.pipestream.microsoft.output;
 
 import ai.pipestream.microsoft.v1.FolderFacet;
 import ai.pipestream.microsoft.v1.FileFacet;
-import ai.pipestream.microsoft.v1.ChangeOperation;
 import ai.pipestream.microsoft.v1.DriveItem;
-import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.okf.CatalogEntry;
 import ai.pipestream.okf.KnowledgeBundle;
@@ -24,8 +22,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The archive holds a record for a drive item's URL only when bytes read
- * from Graph stand behind it. A Sync without {@code include_content}, a file
- * over the inline limit, and every folder arrive as metadata: such an item
+ * from Graph stand behind it. A pass without content, a file over the
+ * inline limit, and every folder arrive as metadata: such an item
  * keeps its OKF markdown and its link, and gets no resource record and no
  * stand-in text. The item is named by its stable {@code web_url}, never by
  * the short-lived pre-authenticated {@code download_url}.
@@ -42,7 +40,7 @@ class NotFetchedFileTest {
 
     @Test
     void aFileWhoseBytesWereNotFetchedHasNoResourceRecord() {
-        CatalogEntry entry = entry(file(), ChangeOperation.CHANGE_OPERATION_UPSERT);
+        CatalogEntry entry = entry(file());
 
         List<WarcParse.Record> records = warc(entry);
 
@@ -63,10 +61,8 @@ class NotFetchedFileTest {
     @Test
     void thePreAuthenticatedDownloadUrlIsNeverWritten() {
         List<WarcParse.Record> metadataOnly =
-                warc(entry(file(), ChangeOperation.CHANGE_OPERATION_UPSERT));
-        List<WarcParse.Record> withBytes = warc(entry(
-                file().setContent(ByteString.copyFromUtf8("PK-docx-bytes")),
-                ChangeOperation.CHANGE_OPERATION_UPSERT));
+                warc(entry(file()));
+        List<WarcParse.Record> withBytes = warc(entry(file(), ByteString.copyFromUtf8("PK-docx-bytes")));
 
         for (List<WarcParse.Record> records : List.of(metadataOnly, withBytes)) {
             assertThat(records).extracting(WarcParse.Record::targetUri).doesNotContain(DOWNLOAD);
@@ -78,8 +74,7 @@ class NotFetchedFileTest {
     @Test
     void aFileWhoseBytesWereFetchedIsStoredUnderItsWebUrl() {
         byte[] bytes = "PK-docx-bytes".getBytes(StandardCharsets.UTF_8);
-        CatalogEntry entry = entry(file().setContent(ByteString.copyFrom(bytes)),
-                ChangeOperation.CHANGE_OPERATION_UPSERT);
+        CatalogEntry entry = entry(file(), ByteString.copyFrom(bytes));
 
         List<WarcParse.Record> records = warc(entry);
 
@@ -97,8 +92,7 @@ class NotFetchedFileTest {
         String url = "https://contoso.sharepoint.com/sites/ENG/Shared%20Documents/Reports";
         CatalogEntry entry = entry(DriveItem.newBuilder()
                 .setId("folder-1").setName("Reports").setDriveId("drive-1")
-                .setFolder(FolderFacet.newBuilder().setChildCount(3)).setWebUrl(url),
-                ChangeOperation.CHANGE_OPERATION_UPSERT);
+                .setFolder(FolderFacet.newBuilder().setChildCount(3)).setWebUrl(url));
 
         List<WarcParse.Record> records = warc(entry);
 
@@ -111,7 +105,7 @@ class NotFetchedFileTest {
 
     @Test
     void aFileWithOnlyADownloadUrlIsNamedByItsIds() {
-        CatalogEntry entry = entry(file().clearWebUrl(), ChangeOperation.CHANGE_OPERATION_UPSERT);
+        CatalogEntry entry = entry(file().clearWebUrl());
 
         assertThat(entry.targetUri()).startsWith("urn:okf:0.2:microsoft:item:")
                 .contains("drive-1").contains("file-1");
@@ -126,22 +120,23 @@ class NotFetchedFileTest {
                 .setDownloadUrl(DOWNLOAD);
     }
 
-    private static CatalogEntry entry(DriveItem.Builder item, ChangeOperation operation) {
-        return MicrosoftCatalog.from(MicrosoftChange.newBuilder()
-                .setChangeId("c")
-                .setOperation(operation)
-                .setEntity(MicrosoftEntity.newBuilder()
-                        .setEntityId(item.getId())
-                        .setIngestedAt(Timestamp.newBuilder().setSeconds(1_700_000_000))
-                        .setDriveItem(item))
-                .build()).orElseThrow();
+    private static CatalogEntry entry(DriveItem.Builder item) {
+        return entry(item, ByteString.EMPTY);
+    }
+
+    private static CatalogEntry entry(DriveItem.Builder item, ByteString content) {
+        return MicrosoftOkfTestRules.entry(MicrosoftEntity.newBuilder()
+                .setEntityId(item.getId())
+                .setIngestedAt(Timestamp.newBuilder().setSeconds(1_700_000_000))
+                .setDriveItem(item)
+                .build(), content);
     }
 
     private static List<WarcParse.Record> warc(CatalogEntry... entries) {
         KnowledgeBundle bundle = KnowledgeBundle.assemble(
                 "Engineering library",
-                "OKF v0.2 capture of a MicrosoftService.Sync run.",
-                MicrosoftCatalog.ACTOR,
+                "OKF v0.2 capture of a Microsoft connection.",
+                MicrosoftOkfTestRules.rules().mapping().getActor(),
                 Instant.parse("2026-08-23T12:00:00Z"),
                 "grpc-microsoft/okf-producer",
                 List.of(entries));

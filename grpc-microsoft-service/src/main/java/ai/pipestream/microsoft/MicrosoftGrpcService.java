@@ -72,15 +72,10 @@ import ai.pipestream.microsoft.v1.ListUserTransitiveMemberOfResponse;
 import ai.pipestream.microsoft.v1.ListUsersRequest;
 import ai.pipestream.microsoft.v1.ListUsersResponse;
 import ai.pipestream.microsoft.v1.ListSubsitesResponse;
-import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
-import ai.pipestream.microsoft.v1.MicrosoftSnapshot;
 import ai.pipestream.microsoft.v1.PermissionTarget;
 import ai.pipestream.microsoft.v1.SharePointList;
 import ai.pipestream.microsoft.v1.Site;
-import ai.pipestream.microsoft.v1.SyncCursor;
-import ai.pipestream.microsoft.v1.SyncRequest;
-import ai.pipestream.microsoft.v1.SyncResponse;
 import ai.pipestream.microsoft.v1.ColumnOutcome;
 import ai.pipestream.microsoft.v1.ColumnScope;
 import ai.pipestream.microsoft.v1.ColumnSpec;
@@ -163,13 +158,6 @@ public final class MicrosoftGrpcService
                 new FlowControlInterceptor(), ProjectionReport.interceptor());
     }
 
-
-    /**
-     * Default inline byte cap: 0, meaning none but what one reply can hold. Set a
-     * positive value to enforce one.
-     */
-    public static final long DEFAULT_ATTACHMENT_MAX_BYTES = 0L;
-
     /**
      * Server default for {@code DownloadContentRequest.chunk_bytes = 0}: 1 MiB per
      * streamed message, well under gRPC's default 4 MiB message limit. Override per
@@ -213,8 +201,6 @@ public final class MicrosoftGrpcService
 
     private final MicrosoftSessions sessions;
     private final MicrosoftMapper mapper;
-    private final long attachmentMaxBytes;
-    private final MicrosoftChangeSink downstream;
     private final int downloadChunkBytes;
     private final int downloadMaxChunkBytes;
     private final WritePlans plans;
@@ -228,31 +214,13 @@ public final class MicrosoftGrpcService
     private volatile SharePointRest sharePoint = new SharePointRest(SharePointRest::certificateTokens);
 
     /**
-     * Creates a service with no downstream {@link MicrosoftChangeSink}.
+     * Creates a service with the default {@code DownloadContent} chunk sizes.
      *
      * @param config connector config
      * @param files the authorized files API
-     * @param attachmentMaxBytes server-wide inline byte limit used when a request
-     *        leaves its own limit at 0; 0 = no limit
      */
-    public MicrosoftGrpcService(MicrosoftConnectorConfig config, GraphFiles files,
-            long attachmentMaxBytes) {
-        this(config, files, attachmentMaxBytes, null);
-    }
-
-    /**
-     * Creates a service. When {@code downstream} is non-null, {@code Sync} also
-     * fans out to that sink.
-     *
-     * @param config connector config
-     * @param files the authorized files API
-     * @param attachmentMaxBytes server-wide inline byte limit; 0 = no limit
-     * @param downstream optional extra sink for {@code Sync} emissions;
-     *        {@code null} for none
-     */
-    public MicrosoftGrpcService(MicrosoftConnectorConfig config, GraphFiles files,
-            long attachmentMaxBytes, MicrosoftChangeSink downstream) {
-        this(config, files, attachmentMaxBytes, downstream, DEFAULT_DOWNLOAD_CHUNK_BYTES);
+    public MicrosoftGrpcService(MicrosoftConnectorConfig config, GraphFiles files) {
+        this(config, files, DEFAULT_DOWNLOAD_CHUNK_BYTES);
     }
 
     /**
@@ -261,14 +229,11 @@ public final class MicrosoftGrpcService
      *
      * @param config the process connection's connector config
      * @param files the process connection's authorized files API
-     * @param attachmentMaxBytes server-wide inline byte limit; 0 = no limit
-     * @param downstream optional extra sink for {@code Sync}; {@code null} for none
      * @param downloadChunkBytes default chunk size for {@code DownloadContent};
      *        must be positive and at most the maximum
      */
-    public MicrosoftGrpcService(MicrosoftConnectorConfig config, GraphFiles files,
-            long attachmentMaxBytes, MicrosoftChangeSink downstream, int downloadChunkBytes) {
-        this(config, files, attachmentMaxBytes, downstream, downloadChunkBytes, DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES);
+    public MicrosoftGrpcService(MicrosoftConnectorConfig config, GraphFiles files, int downloadChunkBytes) {
+        this(config, files, downloadChunkBytes, DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES);
     }
 
     /**
@@ -276,17 +241,14 @@ public final class MicrosoftGrpcService
      *
      * @param config the process connection's connector config
      * @param files the process connection's authorized files API
-     * @param attachmentMaxBytes server-wide inline byte limit; 0 = no limit
-     * @param downstream optional extra sink for {@code Sync}; {@code null} for none
      * @param downloadChunkBytes default chunk size for {@code DownloadContent};
      *        must be positive and at most {@code downloadMaxChunkBytes}
      * @param downloadMaxChunkBytes largest chunk {@code DownloadContent} sends; a
      *        request's larger {@code chunk_bytes} is lowered to it; must be positive
      */
-    public MicrosoftGrpcService(MicrosoftConnectorConfig config, GraphFiles files,
-            long attachmentMaxBytes, MicrosoftChangeSink downstream, int downloadChunkBytes,
+    public MicrosoftGrpcService(MicrosoftConnectorConfig config, GraphFiles files, int downloadChunkBytes,
             int downloadMaxChunkBytes) {
-        this(config, files, attachmentMaxBytes, downstream, downloadChunkBytes, downloadMaxChunkBytes, null);
+        this(config, files, downloadChunkBytes, downloadMaxChunkBytes, null);
     }
 
     /**
@@ -295,8 +257,6 @@ public final class MicrosoftGrpcService
      *
      * @param config the process connection's connector config
      * @param files the process connection's authorized files API
-     * @param attachmentMaxBytes server-wide inline byte limit; 0 = no limit
-     * @param downstream optional extra sink for {@code Sync}; {@code null} for none
      * @param downloadChunkBytes default chunk size for {@code DownloadContent};
      *        must be positive and at most {@code downloadMaxChunkBytes}
      * @param downloadMaxChunkBytes largest chunk {@code DownloadContent} sends; a
@@ -304,14 +264,10 @@ public final class MicrosoftGrpcService
      * @param http the HTTP client of the token requests, which
      *        {@link #close()} shuts down; {@code null} makes one on first use
      */
-    MicrosoftGrpcService(MicrosoftConnectorConfig config, GraphFiles files,
-            long attachmentMaxBytes, MicrosoftChangeSink downstream, int downloadChunkBytes,
+    MicrosoftGrpcService(MicrosoftConnectorConfig config, GraphFiles files, int downloadChunkBytes,
             int downloadMaxChunkBytes, java.net.http.HttpClient http) {
         Objects.requireNonNull(config, "config");
         Objects.requireNonNull(files, "files");
-        if (attachmentMaxBytes < 0) {
-            throw new IllegalArgumentException("attachmentMaxBytes must not be negative");
-        }
         if (downloadChunkBytes <= 0) {
             throw new IllegalArgumentException("downloadChunkBytes must be positive");
         }
@@ -324,8 +280,6 @@ public final class MicrosoftGrpcService
         }
         this.sessions = new MicrosoftSessions(config, files, http);
         this.mapper = new MicrosoftMapper();
-        this.attachmentMaxBytes = attachmentMaxBytes;
-        this.downstream = downstream;
         this.downloadChunkBytes = downloadChunkBytes;
         this.downloadMaxChunkBytes = downloadMaxChunkBytes;
         this.plans = new WritePlans(mapper, () -> sharePoint);
@@ -1173,6 +1127,16 @@ public final class MicrosoftGrpcService
         return sessions;
     }
 
+    /**
+     * The SharePoint REST API of each site of a session, with this service's tokens.
+     *
+     * @param session the session
+     * @return the site webs
+     */
+    MicrosoftCrawler.SiteWebs siteWebs(MicrosoftSessions.Session session) {
+        return siteId -> sharePoint.web(session, siteId);
+    }
+
     // ------------------------------------------------------------ site security
 
     /**
@@ -1430,55 +1394,6 @@ public final class MicrosoftGrpcService
             SiteSecurityWriter.roleAssignment(sharePoint.web(session, SharePointRest.siteId(securable)),
                     securable, request.getPrincipalId(), request.getRoleDefinitionId(), false);
             return ai.pipestream.microsoft.v1.RemoveSiteRoleAssignmentResponse.getDefaultInstance();
-        });
-    }
-
-    // ------------------------------------------------------------ sync
-
-    @Override
-    public void sync(SyncRequest request, StreamObserver<SyncResponse> observer) {
-        stream(observer, () -> {
-            MicrosoftSessions.Session session = sessions.session();
-            SyncCursor since = SyncCursors.decode(request.getSinceCursor(), session.graph().baseUrl());
-            DriveItemExpander.Flags flags = DriveItemExpander.Flags.of(request.hasInclude(),
-                    request.getInclude(), true);
-            ListItemInclude listInclude = request.getListItemInclude();
-            MicrosoftCrawler.Options options = new MicrosoftCrawler.Options(
-                    request.getDriveIdsList(), request.getSiteIdsList(),
-                    request.getFolderPath().isBlank() ? session.config().folderPath()
-                            : request.getFolderPath(),
-                    request.getIncludeContent(), inlineLimit(request.getMaxInlineBytes()),
-                    flags.listColumns(), flags.permissions(), flags.retentionLabel(), flags.publication(),
-                    request.getIncludeLists(), listInclude.getDriveItem(), listInclude.getPermissions(),
-                    request.getDeltaPreferences(), request.getIncludeSystem(),
-                    request.getIncludeSecurity(), since);
-            DeltaHeaders.prefer(options.preferences());
-            Object lock = new Object();
-            MicrosoftChangeSink observerSink = new MicrosoftChangeSink() {
-                @Override
-                public void emit(MicrosoftChange change) {
-                    synchronized (lock) {
-                        observer.onNext(SyncResponse.newBuilder().setChange(change).build());
-                    }
-                }
-
-                @Override
-                public void snapshot(MicrosoftSnapshot snapshot) {
-                    synchronized (lock) {
-                        observer.onNext(SyncResponse.newBuilder().setSnapshot(snapshot).build());
-                    }
-                }
-            };
-            MicrosoftChangeSink sink = downstream == null ? observerSink
-                    : new CompositeMicrosoftChangeSink(List.of(observerSink,
-                            downstream.forConnection(session.connectionId())));
-            MicrosoftCrawler.Result result = new MicrosoftCrawler(session.config(), session.files(), sink,
-                    options, siteId -> sharePoint.web(session, siteId)).crawl();
-            sink.completeRun(result.runId(), result.enumerated(), result.scopes());
-            synchronized (lock) {
-                observer.onNext(SyncResponse.newBuilder()
-                        .setResumeCursor(SyncCursors.encode(result.cursor())).build());
-            }
         });
     }
 
@@ -1794,17 +1709,6 @@ public final class MicrosoftGrpcService
         String encoded = GraphPaths.encodePath(folderPath);
         return encoded.isEmpty() ? GraphPaths.drive(driveId) + "/root/children"
                 : GraphPaths.drive(driveId) + "/root:" + encoded + ":/children";
-    }
-
-    /** The tighter of the request's inline limit and the server-wide one; 0 = no limit. */
-    private long inlineLimit(long requested) {
-        if (requested < 0) {
-            throw new IllegalArgumentException("max_inline_bytes must not be negative");
-        }
-        if (requested == 0) {
-            return attachmentMaxBytes;
-        }
-        return attachmentMaxBytes > 0 ? Math.min(requested, attachmentMaxBytes) : requested;
     }
 
     /**

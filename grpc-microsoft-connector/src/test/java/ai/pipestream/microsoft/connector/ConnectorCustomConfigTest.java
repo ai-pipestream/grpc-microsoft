@@ -13,7 +13,7 @@ class ConnectorCustomConfigTest {
 
         assertThat(config.target()).isEqualTo(ConnectorCustomConfig.DEFAULT_TARGET);
         assertThat(config.plaintext()).isTrue();
-        assertThat(config.driveIds()).isEmpty();
+        assertThat(config.connectionId()).isEmpty();
         assertThat(config.folderPath()).isEqualTo("/");
         assertThat(config.includeContent()).isFalse();
     }
@@ -22,17 +22,18 @@ class ConnectorCustomConfigTest {
     void parsesAdminJson() {
         ConnectorCustomConfig config = ConnectorCustomConfig.parse("""
                 {
-                  "target": "graph-proxy:9096",
+                  "target": "integration:9098",
                   "plaintext": false,
-                  "driveIds": ["d1", "d2"],
+                  "connectionId": " sharepoint-main ",
                   "folderPath": "/Shared",
                   "includeContent": true
                 }
                 """, "https://contoso.sharepoint.com");
 
-        assertThat(config.target()).isEqualTo("graph-proxy:9096");
+        assertThat(config.target()).isEqualTo("integration:9098");
         assertThat(config.plaintext()).isFalse();
-        assertThat(config.driveIds()).containsExactly("d1", "d2");
+        assertThat(config.connectionId()).isEqualTo("sharepoint-main");
+        assertThat(config.requireConnectionId()).isEqualTo("sharepoint-main");
         assertThat(config.folderPath()).isEqualTo("/Shared");
         assertThat(config.includeContent()).isTrue();
     }
@@ -45,11 +46,19 @@ class ConnectorCustomConfigTest {
     }
 
     @Test
+    void aCrawlNeedsTheConnectionItReads() {
+        assertThat(ConnectorCustomConfig.DEFAULT_TARGET).isEqualTo("localhost:9098");
+        assertThatThrownBy(() -> ConnectorCustomConfig.parse("{}", null).requireConnectionId())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("connectionId");
+    }
+
+    @Test
     void hostPortDatasourceUrlIsTheGrpcTarget() {
-        ConnectorCustomConfig config = ConnectorCustomConfig.parse("", "127.0.0.1:9096");
-        assertThat(config.target()).isEqualTo("127.0.0.1:9096");
-        assertThat(ConnectorCustomConfig.parse("", "grpc://graph-proxy:9096").target())
-                .isEqualTo("graph-proxy:9096");
+        ConnectorCustomConfig config = ConnectorCustomConfig.parse("", "127.0.0.1:9098");
+        assertThat(config.target()).isEqualTo("127.0.0.1:9098");
+        assertThat(ConnectorCustomConfig.parse("", "grpc://integration:9098").target())
+                .isEqualTo("integration:9098");
         assertThat(ConnectorCustomConfig.parse("", "https://contoso.sharepoint.com").target())
                 .isEqualTo(ConnectorCustomConfig.DEFAULT_TARGET);
     }

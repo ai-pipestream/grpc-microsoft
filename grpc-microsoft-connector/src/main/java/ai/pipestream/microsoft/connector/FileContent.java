@@ -1,7 +1,7 @@
 package ai.pipestream.microsoft.connector;
 
-import ai.pipestream.microsoft.v1.ContentState;
 import ai.pipestream.microsoft.v1.DriveItem;
+import com.google.protobuf.ByteString;
 import microsoft.graph.connectors.contracts.grpc.Content;
 
 import java.nio.ByteBuffer;
@@ -18,7 +18,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Turns a drive item's inlined bytes into GCA {@link Content}, or says why
+ * Turns a drive item's bytes into GCA {@link Content}, or says why
  * it could not.
  *
  * <p>GCA content is text or HTML, so only text media types are sent. The
@@ -74,32 +74,38 @@ final class FileContent {
     }
 
     /**
+     * Whether a crawl that asked for content reads {@code item}'s bytes: a
+     * non-empty text file within {@link CrawlItemMapper#CONTENT_CAP_BYTES}
+     * that Graph did not flag as malware.
+     *
+     * @param item the drive item
+     * @return whether its bytes are read
+     */
+    static boolean wanted(DriveItem item) {
+        return isFile(item) && !item.hasMalware() && item.getSize() > 0
+                && item.getSize() <= CrawlItemMapper.CONTENT_CAP_BYTES
+                && MediaType.parse(item.getFile().getMimeType()).isText();
+    }
+
+    /**
      * Maps {@code item}'s bytes to GCA content.
      *
      * @param item the drive item
-     * @param contentRequested whether the crawl asked MicrosoftService to
-     *        inline file bytes; when it did not, a file without bytes is
-     *        not an omission
+     * @param read the file's bytes, when they were read
+     * @param contentRequested whether the crawl asked for file bytes; when
+     *        it did not, a file without bytes is not an omission
      * @return the content, the reason there is none, or neither for a
-     *         folder, an empty file and a crawl that did not ask for content
+     *         folder, a package, an empty file and a crawl that did not ask
+     *         for content
      */
-    static Outcome of(DriveItem item, boolean contentRequested) {
-        boolean inlined = item.hasContent() && !item.getContent().isEmpty();
-        if (item.hasFolder() || (!inlined && (!contentRequested || item.getSize() == 0))) {
+    static Outcome of(DriveItem item, Optional<ByteString> read, boolean contentRequested) {
+        boolean hasBytes = read.isPresent() && !read.get().isEmpty();
+        if (!isFile(item) || (!hasBytes && (!contentRequested || item.getSize() == 0))) {
             return Outcome.NOTHING;
         }
-        // What MicrosoftService itself says became of the bytes, when it says.
-        switch (item.getContentState()) {
-            case CONTENT_STATE_OMITTED_NOT_A_FILE, CONTENT_STATE_EMPTY -> {
-                return Outcome.NOTHING;
-            }
-            case CONTENT_STATE_OMITTED_MALWARE -> {
-                return Outcome.omitted(OmittedContent.Reason.MALWARE,
-                        "Graph flagged the file as malware; it was not downloaded");
-            }
-            default -> {
-                // Inlined, over the limit, or an older service: read below.
-            }
+        if (item.hasMalware()) {
+            return Outcome.omitted(OmittedContent.Reason.MALWARE,
+                    "Graph flagged the file as malware; it was not downloaded");
         }
         MediaType mediaType = MediaType.parse(item.getFile().getMimeType());
         if (!mediaType.isText()) {
@@ -107,20 +113,15 @@ final class FileContent {
                     ? "the file has no media type"
                     : "media type " + mediaType.type() + " is not text");
         }
-        long rawSize = inlined ? item.getContent().size() : item.getSize();
+        long rawSize = hasBytes ? read.get().size() : item.getSize();
         if (rawSize > CrawlItemMapper.CONTENT_CAP_BYTES) {
             return tooLarge("the file is " + rawSize + " bytes");
         }
-        if (!inlined && item.getContentState() == ContentState.CONTENT_STATE_OMITTED_OVER_LIMIT) {
-            return Outcome.omitted(OmittedContent.Reason.TOO_LARGE, "MicrosoftService found the "
-                    + "file over its inline limit when it downloaded it (listed as "
-                    + item.getSize() + " bytes)");
+        if (!hasBytes) {
+            return Outcome.omitted(OmittedContent.Reason.NOT_READ,
+                    "the connector platform returned none of the file's " + item.getSize() + " bytes");
         }
-        if (!inlined) {
-            return Outcome.omitted(OmittedContent.Reason.NOT_INLINED,
-                    "MicrosoftService did not inline the file's " + item.getSize() + " bytes");
-        }
-        byte[] bytes = item.getContent().toByteArray();
+        byte[] bytes = read.get().toByteArray();
         Bom bom = Bom.of(bytes);
         Charset charset;
         try {
@@ -153,6 +154,11 @@ final class FileContent {
                         : Content.ContentType.Text)
                 .setContentValue(text)
                 .build()), Optional.empty());
+    }
+
+    /** A file with a binary of its own: not a folder and not a package. */
+    private static boolean isFile(DriveItem item) {
+        return item.hasFile() && !item.hasFolder() && !item.hasPackage();
     }
 
     private static Outcome tooLarge(String found) {

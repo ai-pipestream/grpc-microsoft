@@ -1,14 +1,16 @@
 package ai.pipestream.microsoft.connector;
 
-import ai.pipestream.microsoft.v1.FileFacet;
-import ai.pipestream.microsoft.v1.ChangeOperation;
+import ai.pipestream.integration.v1.Change;
+import ai.pipestream.integration.v1.ChangeOperation;
+import ai.pipestream.integration.v1.Entity;
+import ai.pipestream.integration.v1.EntityRef;
+import ai.pipestream.microsoft.v1.Drive;
 import ai.pipestream.microsoft.v1.DriveItem;
+import ai.pipestream.microsoft.v1.FileFacet;
 import ai.pipestream.microsoft.v1.Identity;
 import ai.pipestream.microsoft.v1.IdentitySet;
-import ai.pipestream.microsoft.v1.MicrosoftChange;
-import ai.pipestream.microsoft.v1.MicrosoftEntity;
+import com.google.protobuf.Any;
 import com.google.protobuf.ByteString;
-import com.google.protobuf.Timestamp;
 import microsoft.graph.connectors.contracts.grpc.Content;
 import microsoft.graph.connectors.contracts.grpc.CrawlItem;
 import microsoft.graph.connectors.contracts.grpc.IncrementalCrawlItem;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -31,12 +34,12 @@ class CrawlItemMapperTest {
                 .setWebUrl("https://contoso/notes.txt")
                 .setFile(FileFacet.newBuilder().setMimeType("text/plain"))
                 .setSize(5)
-                .setContent(ByteString.copyFromUtf8("hello"))
                 .setCreatedBy(IdentitySet.newBuilder()
                         .setUser(Identity.newBuilder().setId("u1").setDisplayName("Ada")))
                 .build();
 
-        CrawlItemMapper.Mapped<CrawlItem> mapped = CrawlItemMapper.toCrawlItem(item, true);
+        CrawlItemMapper.Mapped<CrawlItem> mapped = CrawlItemMapper.toCrawlItem(item,
+                Optional.of(ByteString.copyFromUtf8("hello")), true);
         CrawlItem crawl = mapped.item();
 
         assertThat(mapped.omittedContent()).isEmpty();
@@ -55,79 +58,69 @@ class CrawlItemMapperTest {
     }
 
     @Test
-    void deleteBecomesIncrementalDeletedItemUnderTheIdItWasIndexedWith() {
+    void aDeleteIsSentUnderTheIdItsUpsertWasIndexedWith() {
         DriveItem indexed = DriveItem.newBuilder().setId("file-1").setDriveId("drive-1")
                 .setName("notes.txt").build();
-        MicrosoftChange change = delete(MicrosoftEntity.newBuilder()
-                .setEntityId("file-1")
-                .setDriveItem(DriveItem.newBuilder().setId("file-1").setDriveId("drive-1")
-                        .setDeleted(ai.pipestream.microsoft.v1.Deleted.newBuilder()
-                                .setState("deleted"))));
+        Change change = delete(FakeIntegrationCore.driveItem("drive-1/file-1"));
 
-        IncrementalCrawlItem item =
-                CrawlItemMapper.toIncrementalCrawlItem(change, true).orElseThrow().item();
+        IncrementalCrawlItem item = CrawlItemMapper.deletedItem(change).orElseThrow();
 
         assertThat(item.getItemType()).isEqualTo(IncrementalCrawlItem.ItemType.DeletedItem);
         assertThat(item.getItemId()).isEqualTo("drive-1/file-1")
-                .isEqualTo(CrawlItemMapper.toCrawlItem(indexed, true).item().getItemId());
-        assertThat(CrawlItemMapper.toCrawlItem(change, true)).isEmpty();
+                .isEqualTo(CrawlItemMapper.toCrawlItem(indexed, Optional.empty(), true).item().getItemId());
+        assertThat(CrawlItemMapper.driveItem(change)).as("a delete is no upsert").isEmpty();
     }
 
     @Test
-    void aDeleteWithoutADriveIdUsesTheIdAnUpsertWithoutOneWouldHave() {
-        DriveItem indexed = DriveItem.newBuilder().setId("file-1").build();
-        MicrosoftChange change = delete(MicrosoftEntity.newBuilder()
-                .setEntityId("file-1").setDriveItem(indexed));
+    void aDeleteThatNamesNoItemIsRefusedNotSentUnderAnotherId() {
+        Change bare = delete(FakeIntegrationCore.driveItem(""));
 
-        assertThat(CrawlItemMapper.toIncrementalCrawlItem(change, true).orElseThrow().item()
-                .getItemId())
-                .isEqualTo("file-1")
-                .isEqualTo(CrawlItemMapper.toCrawlItem(indexed, true).item().getItemId());
-    }
-
-    @Test
-    void aDeleteThatDoesNotCarryItsDriveItemIsRefusedNotSentUnderAnotherId() {
-        MicrosoftChange bare = delete(MicrosoftEntity.newBuilder().setEntityId("gone"));
-        MicrosoftChange noId = delete(MicrosoftEntity.newBuilder().setEntityId("gone")
-                .setDriveItem(DriveItem.newBuilder().setDriveId("drive-1")));
-
-        assertThatThrownBy(() -> CrawlItemMapper.toIncrementalCrawlItem(bare, true))
+        assertThatThrownBy(() -> CrawlItemMapper.deletedItem(bare))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("c1").hasMessageContaining("gone");
-        assertThatThrownBy(() -> CrawlItemMapper.toIncrementalCrawlItem(noId, true))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("c1").hasMessageContaining("gone");
+                .hasMessageContaining("c1");
     }
 
     @Test
     void aDeleteOfAnEntityThatIsNeverIndexedIsSkippedLikeItsUpsert() {
-        MicrosoftChange change = delete(MicrosoftEntity.newBuilder()
-                .setEntityId("list-item-1")
-                .setListItem(ai.pipestream.microsoft.v1.ListItem.newBuilder().setId("7")));
+        Change change = delete(FakeIntegrationCore.driveItem("site-a/L1/7").toBuilder().setKind("list_item").build());
 
-        assertThat(CrawlItemMapper.toIncrementalCrawlItem(change, true)).isEmpty();
+        assertThat(CrawlItemMapper.deletedItem(change)).isEmpty();
     }
 
-    private static MicrosoftChange delete(MicrosoftEntity.Builder entity) {
-        return MicrosoftChange.newBuilder()
+    private static Change delete(EntityRef ref) {
+        return Change.newBuilder()
                 .setChangeId("c1")
                 .setOperation(ChangeOperation.CHANGE_OPERATION_DELETE)
-                .setEntity(entity.setIngestedAt(Timestamp.newBuilder().setSeconds(1)))
+                .setEntity(Entity.newBuilder().setRef(ref))
                 .build();
     }
 
     @Test
     void skipsNonDriveItemEntities() {
-        MicrosoftChange change = MicrosoftChange.newBuilder()
+        Change change = Change.newBuilder()
                 .setChangeId("c2")
                 .setOperation(ChangeOperation.CHANGE_OPERATION_UPSERT)
-                .setEntity(MicrosoftEntity.newBuilder()
-                        .setEntityId("drive-1")
-                        .setIngestedAt(Timestamp.newBuilder().setSeconds(1))
-                        .setDrive(ai.pipestream.microsoft.v1.Drive.newBuilder().setId("drive-1")))
+                .setEntity(Entity.newBuilder()
+                        .setRef(FakeIntegrationCore.driveItem("drive-1").toBuilder().setKind("drive"))
+                        .setPayload(Any.pack(Drive.newBuilder().setId("drive-1").build())))
                 .build();
 
-        assertThat(CrawlItemMapper.toCrawlItem(change, true)).isEmpty();
+        assertThat(CrawlItemMapper.driveItem(change)).isEmpty();
+    }
+
+    @Test
+    void aDriveItemChangeWhosePayloadIsNotADriveItemIsRefused() {
+        Change change = Change.newBuilder()
+                .setChangeId("c3")
+                .setOperation(ChangeOperation.CHANGE_OPERATION_UPSERT)
+                .setEntity(Entity.newBuilder()
+                        .setRef(FakeIntegrationCore.driveItem("drive-1/file-1"))
+                        .setPayload(Any.pack(Drive.newBuilder().setId("drive-1").build())))
+                .build();
+
+        assertThatThrownBy(() -> CrawlItemMapper.driveItem(change))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("c3").hasMessageContaining("drive-1/file-1");
     }
 
     @Test
@@ -219,7 +212,6 @@ class CrawlItemMapperTest {
                 .setDriveId("drive-1")
                 .setFile(FileFacet.newBuilder().setMimeType(mimeType))
                 .setSize(content.length)
-                .setContent(ByteString.copyFrom(content))
-                .build(), true);
+                .build(), Optional.of(ByteString.copyFrom(content)), true);
     }
 }

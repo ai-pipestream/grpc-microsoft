@@ -13,14 +13,14 @@ import java.util.concurrent.TimeUnit;
 /**
  * GCA-facing Copilot connector process. Listens on port 30303 by default
  * (the Graph Connector Agent template port) and implements the four SDK
- * services. Microsoft Graph traffic goes to {@code MicrosoftService}.
+ * services. It reads Microsoft Graph through the connector platform's core.
  *
  * <p>Environment:</p>
  * <ul>
  *   <li>{@code CONNECTOR_GRPC_PORT}: listen port, default 30303</li>
- *   <li>{@code MICROSOFT_GRPC_TARGET}: default MicrosoftService
- *   {@code host:port} when custom configuration omits {@code target}</li>
- *   <li>{@code MICROSOFT_GRPC_PLAINTEXT}: default true</li>
+ *   <li>{@code INTEGRATION_GRPC_TARGET}: default core {@code host:port}
+ *   when custom configuration omits {@code target}</li>
+ *   <li>{@code INTEGRATION_GRPC_PLAINTEXT}: default true</li>
  * </ul>
  */
 public final class ConnectorServer {
@@ -55,7 +55,7 @@ public final class ConnectorServer {
             }
         }, "connector-shutdown"));
         LOG.log(System.Logger.Level.INFO,
-                "copilot-connector {0} listening on port {1} (MicrosoftService default {2})",
+                "copilot-connector {0} listening on port {1} (core default {2})",
                 ConnectorId.VALUE, server.getPort(),
                 firstNonBlank(System.getenv(ConnectorCustomConfig.ENV_TARGET),
                         ConnectorCustomConfig.DEFAULT_TARGET));

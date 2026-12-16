@@ -1,0 +1,29 @@
+path: lists/list-1.md
+target_uri: https://example.invalid/lists/tasks
+media_type: text/plain
+kind: list
+capture: CAPTURED
+resource_body: Tasks
+---
+---
+type: List
+title: Tasks
+description: Team tasks
+resource: "https://example.invalid/lists/tasks"
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "https://example.invalid/lists/tasks"
+    title: Tasks
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+graph_id: list-1
+site_id: site-1
+template: genericList
+drive_id: drive-9
+---
+
+Team tasks
+
+* Template: genericList
+* Hidden: false
+* Created by: Ann (`u1`)

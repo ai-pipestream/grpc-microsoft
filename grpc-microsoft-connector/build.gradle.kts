@@ -7,6 +7,7 @@ plugins {
 
 dependencies {
     implementation(project(":grpc-microsoft-api"))
+    implementation(libs.integration.api)
     implementation(libs.grpc.netty.shaded)
     implementation(libs.grpc.protobuf)
     implementation(libs.grpc.stub)

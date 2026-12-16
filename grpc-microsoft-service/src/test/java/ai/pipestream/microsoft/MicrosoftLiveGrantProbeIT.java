@@ -130,8 +130,7 @@ class MicrosoftLiveGrantProbeIT {
         ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
         String name = InProcessServerBuilder.generateName();
         Server server = InProcessServerBuilder.forName(name).executor(executor)
-                .addService(new MicrosoftGrpcService(config, new GraphFiles(client),
-                        MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES))
+                .addService(new MicrosoftGrpcService(config, new GraphFiles(client)))
                 .build().start();
         ManagedChannel channel = InProcessChannelBuilder.forName(name).build();
         List<String> left;

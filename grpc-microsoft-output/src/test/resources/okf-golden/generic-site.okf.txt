@@ -1,0 +1,18 @@
+path: sites/_.md
+target_uri: urn:okf:0.2:microsoft:site:_
+media_type: text/plain
+kind: site
+capture: CAPTURED
+resource_body: 
+---
+---
+type: Site
+resource: "urn:okf:0.2:microsoft:site:_"
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "urn:okf:0.2:microsoft:site:_"
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+---
+
+SharePoint site ``.

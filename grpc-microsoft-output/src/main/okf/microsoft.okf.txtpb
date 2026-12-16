@@ -44,6 +44,7 @@ kinds {
 kinds {
   kind: "drive_item"
   payload_type: "ai.pipestream.microsoft.v1.DriveItem"
+  reads_content: true
   rules { target: "path" selector: "'items/' + okf.segment(payload.drive_id) + '/' + okf.segment(payload.id) + '.md'" }
   rules { target: "kind" selector: "(has(payload.folder) ? 'folder' : 'file')" }
   rules { target: "target_uri" selector: "payload.web_url.trim() != '' ? payload.web_url : 'urn:okf:0.2:microsoft:item:' + ((payload.drive_id + '/' + payload.id).trim() == '' ? '_' : payload.drive_id + '/' + payload.id)" }
@@ -59,10 +60,10 @@ kinds {
     target: "concept.body.tables"
     selector: "[OkfTable{heading: 'SharePoint columns', columns: ['Column', 'Value'], rows: payload.list_columns.map(c, OkfRow{cells: [c.name, has(c.string_value) ? c.string_value : has(c.int_value) ? string(c.int_value) : has(c.double_value) ? okf.double(c.double_value) : has(c.bool_value) ? string(c.bool_value) : has(c.timestamp_value) ? okf.iso(c.timestamp_value) : c.string_values.join(', ')]})}]"
   }
-  rules { filter: "!(has(payload.content) && size(payload.content) > 0)" target: "media_type" selector: "payload.file.mime_type" }
-  rules { filter: "has(payload.content) && size(payload.content) > 0" target: "media_type" selector: "payload.file.mime_type.trim() == '' ? 'application/octet-stream' : payload.file.mime_type" }
-  rules { filter: "has(payload.content) && size(payload.content) > 0" target: "resource_body" selector: "payload.content" }
-  rules { filter: "has(payload.content) && size(payload.content) > 0" target: "concept.attributes" selector: "entry.concept.attributes + [OkfAttribute{key: 'sha256', value: 'sha256:' + okf.sha256Hex(payload.content)}]" }
+  rules { filter: "size(content) == 0" target: "media_type" selector: "payload.file.mime_type" }
+  rules { filter: "size(content) > 0" target: "media_type" selector: "payload.file.mime_type.trim() == '' ? 'application/octet-stream' : payload.file.mime_type" }
+  rules { filter: "size(content) > 0" target: "resource_body" selector: "content" }
+  rules { filter: "size(content) > 0" target: "concept.attributes" selector: "entry.concept.attributes + [OkfAttribute{key: 'sha256', value: 'sha256:' + okf.sha256Hex(content)}]" }
 }
 
 kinds {

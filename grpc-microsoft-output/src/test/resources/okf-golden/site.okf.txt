@@ -1,0 +1,22 @@
+path: sites/site-1.md
+target_uri: https://example.invalid/sites/Welcome
+media_type: text/plain
+kind: site
+capture: CAPTURED
+resource_body: Welcome
+---
+---
+type: Site
+title: Welcome
+description: pipestream
+resource: "https://example.invalid/sites/Welcome"
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "https://example.invalid/sites/Welcome"
+    title: Welcome
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+graph_id: site-1
+---
+
+SharePoint site `pipestream`.

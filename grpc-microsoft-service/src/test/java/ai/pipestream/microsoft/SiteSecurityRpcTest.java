@@ -12,8 +12,6 @@ import ai.pipestream.microsoft.v1.GetSiteRoleInheritanceRequest;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.SetSiteRoleInheritanceRequest;
 import ai.pipestream.microsoft.v1.SiteGroupMembers;
-import ai.pipestream.microsoft.v1.SyncRequest;
-import ai.pipestream.microsoft.v1.SyncResponse;
 import ai.pipestream.microsoft.v1.ListItemRef;
 import ai.pipestream.microsoft.v1.ListRef;
 import ai.pipestream.microsoft.v1.ListSiteGroupMembersRequest;
@@ -62,7 +60,7 @@ class SiteSecurityRpcTest {
                 .tenantId("tenant-1").clientId("client-1").clientSecret("env-secret")
                 .graphBaseUrl(fake.baseUrl()).authority(fake.baseUrl()).build();
         service = new MicrosoftGrpcService(config,
-                new GraphFiles(new GraphClient(fake.baseUrl(), () -> "graph-token")), 0);
+                new GraphFiles(new GraphClient(fake.baseUrl(), () -> "graph-token")));
         service.sharePointTokens((session, resource) -> {
             resources.add(resource);
             return () -> "sharepoint-token";
@@ -286,7 +284,7 @@ class SiteSecurityRpcTest {
     }
 
     @Test
-    void aSecuritySyncEmitsGroupsAclsAndTheOwnerOfEveryItem() {
+    void aSecurityPassEmitsGroupsAclsAndTheOwnerOfEveryItem() {
         String list = WEB + "/web/lists(guid'" + LIST_ID + "')";
         fake.stub(WEB + "/web/sitegroups", """
                 {"value":[{"Id":5,"LoginName":"Team Owners","Title":"Team Owners","PrincipalType":8}]}""");
@@ -321,9 +319,8 @@ class SiteSecurityRpcTest {
                 MicrosoftFixtures.rootJson("drive-1"), driveItem("folder-1", "1", true),
                 driveItem("file-1", "2", false), driveItem("file-2", "3", false)));
 
-        List<MicrosoftEntity> entities = drain(stub.sync(SyncRequest.newBuilder().addSiteIds("s1")
-                .setInclude(DriveItemInclude.getDefaultInstance()).setIncludeSecurity(true).build()))
-                .stream().filter(SyncResponse::hasChange).map(r -> r.getChange().getEntity()).toList();
+        List<MicrosoftEntity> entities = CrawlPasses.run(service, secured()).changes().stream()
+                .map(MicrosoftChange::getEntity).toList();
 
         String siteAcl = "site_acl/site/s1";
         String folderAcl = "site_acl/list_item/s1/" + LIST_ID + "/1";
@@ -365,9 +362,8 @@ class SiteSecurityRpcTest {
         fake.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(
                 fake.baseUrl() + "/drives/drive-1/root/delta?token=d1", driveItem("file-1", "2", false)));
 
-        List<MicrosoftEntity> entities = drain(stub.sync(SyncRequest.newBuilder().addSiteIds("s1")
-                .setInclude(DriveItemInclude.getDefaultInstance()).setIncludeSecurity(true).build()))
-                .stream().filter(SyncResponse::hasChange).map(r -> r.getChange().getEntity()).toList();
+        List<MicrosoftEntity> entities = CrawlPasses.run(service, secured()).changes().stream()
+                .map(MicrosoftChange::getEntity).toList();
 
         String listAcl = "site_acl/list/s1/" + LIST_ID;
         MicrosoftEntity acl = entities.stream().filter(e -> e.getEntityId().equals(listAcl)).findFirst()
@@ -378,7 +374,7 @@ class SiteSecurityRpcTest {
     }
 
     @Test
-    void aResumedSecuritySyncEmitsAgainTheItemsWhoseRoleAssignmentsMoved() {
+    void aResumedSecurityPassEmitsAgainTheItemsWhoseRoleAssignmentsMoved() {
         String list = WEB + "/web/lists(guid'" + LIST_ID + "')";
         String folderAcl = "site_acl/list_item/s1/" + LIST_ID + "/1";
         securedLibrary(true);
@@ -386,9 +382,7 @@ class SiteSecurityRpcTest {
                 fake.baseUrl() + "/drives/drive-1/root/delta?token=d1",
                 MicrosoftFixtures.rootJson("drive-1"), driveItem("folder-1", "1", true),
                 driveItem("file-1", "2", false), driveItem("file-2", "3", false)));
-        SyncRequest request = SyncRequest.newBuilder().addSiteIds("s1")
-                .setInclude(DriveItemInclude.getDefaultInstance()).setIncludeSecurity(true).build();
-        String cursor = drain(stub.sync(request)).getLast().getResumeCursor();
+        String cursor = CrawlPasses.run(service, secured()).cursor();
         assertThat(fake.requests()).noneMatch(r -> r.path().endsWith("/getchanges"));
 
         // The folder inherits again; delta reports nothing.
@@ -402,10 +396,9 @@ class SiteSecurityRpcTest {
         fake.stub(items + "1/driveItem", driveItem("folder-1", "1", true));
         fake.stub(items + "2/driveItem", driveItem("file-1", "2", false));
 
-        List<SyncResponse> resumed = drain(stub.sync(request.toBuilder().setSinceCursor(cursor).build()));
+        CrawlPasses.Pass resumed = CrawlPasses.run(service, secured().since(cursor));
 
-        List<MicrosoftChange> changes = resumed.stream().filter(SyncResponse::hasChange)
-                .map(SyncResponse::getChange).toList();
+        List<MicrosoftChange> changes = resumed.changes();
         assertThat(changes).filteredOn(c -> c.getEntity().hasDriveItem())
                 .extracting(c -> c.getEntity().getEntityId(), c -> c.getEntity().getDriveItem().getAclOwnerId())
                 .containsExactly(tuple("folder-1", "site_acl/site/s1"), tuple("file-1", "site_acl/site/s1"));
@@ -416,10 +409,10 @@ class SiteSecurityRpcTest {
         assertThat(fake.requestsTo(list + "/items(1)/roleassignments")).hasSize(1);
 
         // The next pass starts from the end of the log and finds nothing to read again.
-        String next = resumed.getLast().getResumeCursor();
+        String next = resumed.cursor();
         fake.stub(items + "1/driveItem", FakeGraphServer.error(500, "generalException", Map.of()));
-        assertThat(drain(stub.sync(request.toBuilder().setSinceCursor(next).build())))
-                .filteredOn(SyncResponse::hasChange).noneMatch(r -> r.getChange().getEntity().hasDriveItem());
+        assertThat(CrawlPasses.run(service, secured().since(next)).changes())
+                .noneMatch(c -> c.getEntity().hasDriveItem());
     }
 
     @Test
@@ -428,9 +421,7 @@ class SiteSecurityRpcTest {
         String page = MicrosoftFixtures.deltaJson(fake.baseUrl() + "/drives/drive-1/root/delta?token=d1",
                 MicrosoftFixtures.rootJson("drive-1"), driveItem("file-2", "3", false));
         fake.stub("/drives/drive-1/root/delta", page);
-        SyncRequest request = SyncRequest.newBuilder().addSiteIds("s1")
-                .setInclude(DriveItemInclude.getDefaultInstance()).setIncludeSecurity(true).build();
-        String cursor = drain(stub.sync(request)).getLast().getResumeCursor();
+        String cursor = CrawlPasses.run(service, secured()).cursor();
 
         String list = WEB + "/web/lists(guid'" + LIST_ID + "')";
         fake.stub(list, "{\"HasUniqueRoleAssignments\":true}");
@@ -438,10 +429,10 @@ class SiteSecurityRpcTest {
         fake.respond(WEB + "/web/getchanges", r -> FakeGraphServer.Stub.json(r.body().contains("\"t2\"")
                 ? "{\"value\":[]}" : "{\"value\":[" + scopeChange("SP.ChangeList", 17, "t2", "") + "]}"));
 
-        List<SyncResponse> resumed = drain(stub.sync(request.toBuilder().setSinceCursor(cursor).build()));
+        CrawlPasses.Pass resumed = CrawlPasses.run(service, secured().since(cursor));
 
         String listAcl = "site_acl/list/s1/" + LIST_ID;
-        assertThat(resumed).filteredOn(SyncResponse::hasChange).map(r -> r.getChange().getEntity())
+        assertThat(resumed.changes()).map(MicrosoftChange::getEntity)
                 .filteredOn(MicrosoftEntity::hasDriveItem)
                 .extracting(MicrosoftEntity::getEntityId, e -> e.getDriveItem().getAclOwnerId())
                 .containsExactly(tuple("root", listAcl), tuple("file-2", listAcl));
@@ -453,9 +444,7 @@ class SiteSecurityRpcTest {
         securedLibrary(false);
         fake.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(
                 fake.baseUrl() + "/drives/drive-1/root/delta?token=d1", driveItem("folder-1", "1", true)));
-        SyncRequest request = SyncRequest.newBuilder().addSiteIds("s1")
-                .setInclude(DriveItemInclude.getDefaultInstance()).setIncludeSecurity(true).build();
-        String cursor = drain(stub.sync(request)).getLast().getResumeCursor();
+        String cursor = CrawlPasses.run(service, secured()).cursor();
 
         StringBuilder items = new StringBuilder("""
                 {"Id":1,"HasUniqueRoleAssignments":true,"FileRef":"/sites/Team/Docs/Secret",
@@ -470,9 +459,9 @@ class SiteSecurityRpcTest {
                 ? "{\"value\":[]}"
                 : "{\"value\":[" + scopeChange("SP.ChangeItem", 17, "t2", ",\"ItemId\":1") + "]}"));
 
-        List<SyncResponse> resumed = drain(stub.sync(request.toBuilder().setSinceCursor(cursor).build()));
+        CrawlPasses.Pass resumed = CrawlPasses.run(service, secured().since(cursor));
 
-        assertThat(resumed).filteredOn(SyncResponse::hasChange).map(r -> r.getChange().getEntity())
+        assertThat(resumed.changes()).map(MicrosoftChange::getEntity)
                 .filteredOn(MicrosoftEntity::hasDriveItem)
                 .extracting(MicrosoftEntity::getEntityId, e -> e.getDriveItem().getAclOwnerId())
                 .containsExactly(tuple("folder-1", "site_acl/list_item/s1/" + LIST_ID + "/1"));
@@ -485,9 +474,7 @@ class SiteSecurityRpcTest {
         securedLibrary(false);
         fake.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(
                 fake.baseUrl() + "/drives/drive-1/root/delta?token=d1", driveItem("file-2", "3", false)));
-        SyncRequest request = SyncRequest.newBuilder().addSiteIds("s1")
-                .setInclude(DriveItemInclude.getDefaultInstance()).setIncludeSecurity(true).build();
-        String cursor = drain(stub.sync(request)).getLast().getResumeCursor();
+        String cursor = CrawlPasses.run(service, secured()).cursor();
 
         fake.stub(WEB + "/web", "{\"CurrentChangeToken\":{\"StringValue\":\"t9\"}}");
         fake.stub("POST", WEB + "/web/getchanges", FakeGraphServer.json(500, """
@@ -495,13 +482,13 @@ class SiteSecurityRpcTest {
                   "message":{"lang":"en-US","value":"Input string was not in a correct format."}}}""",
                 Map.of()));
 
-        List<SyncResponse> resumed = drain(stub.sync(request.toBuilder().setSinceCursor(cursor).build()));
+        CrawlPasses.Pass resumed = CrawlPasses.run(service, secured().since(cursor));
 
-        assertThat(resumed).filteredOn(SyncResponse::hasChange).map(r -> r.getChange().getEntity())
+        assertThat(resumed.changes()).map(MicrosoftChange::getEntity)
                 .filteredOn(MicrosoftEntity::hasDriveItem).extracting(MicrosoftEntity::getEntityId)
                 .containsExactly("file-2");
         assertThat(fake.requestsTo("/drives/drive-1/root/delta").getLast().query()).doesNotContain("token=d1");
-        assertThat(SyncCursors.decode(resumed.getLast().getResumeCursor(), fake.baseUrl())
+        assertThat(CrawlCursors.decode(resumed.cursor(), fake.baseUrl())
                 .getSecurityChangeTokensMap()).containsExactly(Map.entry("s1", "t9"));
     }
 
@@ -514,14 +501,18 @@ class SiteSecurityRpcTest {
         fake.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(
                 fake.baseUrl() + "/drives/drive-1/root/delta?token=d1", driveItem("file-2", "3", false)));
 
-        List<SyncResponse> pass = drain(stub.sync(SyncRequest.newBuilder().addSiteIds("s1")
-                .setInclude(DriveItemInclude.getDefaultInstance()).setIncludeSecurity(true).build()));
+        CrawlPasses.Pass pass = CrawlPasses.run(service, secured());
 
-        assertThat(pass).filteredOn(SyncResponse::hasChange).map(r -> r.getChange().getEntity())
+        assertThat(pass.changes()).map(MicrosoftChange::getEntity)
                 .filteredOn(MicrosoftEntity::hasDriveItem).extracting(MicrosoftEntity::getEntityId)
                 .containsExactly("file-2");
-        assertThat(SyncCursors.decode(pass.getLast().getResumeCursor(), fake.baseUrl())
+        assertThat(CrawlCursors.decode(pass.cursor(), fake.baseUrl())
                 .getSecurityChangeTokensMap()).isEmpty();
+    }
+
+    /** A pass over site s1 that reads its security. */
+    private static CrawlPasses.Request secured() {
+        return CrawlPasses.request().sites("s1").include(DriveItemInclude.getDefaultInstance()).security();
     }
 
     /** A site with one library of a folder (item 1), a file in it (2) and a file beside it (3). */

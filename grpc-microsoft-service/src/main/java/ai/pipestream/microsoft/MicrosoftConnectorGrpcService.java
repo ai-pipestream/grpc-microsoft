@@ -33,7 +33,7 @@ import ai.pipestream.microsoft.v1.Drive;
 import ai.pipestream.microsoft.v1.ExtractOptions;
 import ai.pipestream.microsoft.v1.SharePointList;
 import ai.pipestream.microsoft.v1.Site;
-import ai.pipestream.microsoft.v1.SyncCursor;
+import ai.pipestream.microsoft.v1.CrawlCursor;
 import ai.pipestream.server.FlowControlInterceptor;
 import ai.pipestream.server.WatchStream;
 import ai.pipestream.server.WriteDedupe;
@@ -138,13 +138,16 @@ public final class MicrosoftConnectorGrpcService
 
     /**
      * The service definition, with every server-streaming rpc behind
-     * {@link FlowControlInterceptor}.
+     * {@link FlowControlInterceptor}, and every rpc reporting the reads
+     * Graph answered from its default properties in its trailing metadata
+     * ({@link ProjectionReport}).
      *
      * @return the bound service
      */
     @Override
     public ServerServiceDefinition bindService() {
-        return ServerInterceptors.intercept(ConnectorServiceGrpc.bindService(this), new FlowControlInterceptor());
+        return ServerInterceptors.intercept(ConnectorServiceGrpc.bindService(this), new FlowControlInterceptor(),
+                ProjectionReport.interceptor());
     }
 
     /**
@@ -264,7 +267,7 @@ public final class MicrosoftConnectorGrpcService
         ExtractOptions options = options(request);
         Tenant tenant = tenant(request.getConnection());
         MicrosoftExtract extract = extraction(tenant);
-        SyncCursor since = extract.check(request, tenant.settings().getSiteIdsList(), certificate(tenant));
+        CrawlCursor since = extract.check(request, tenant.settings().getSiteIdsList(), certificate(tenant));
         extract.run(request, options, since, extractedSites(tenant, request), send, cancelled);
     }
 
@@ -595,7 +598,7 @@ public final class MicrosoftConnectorGrpcService
 
     /** A tenant with the {@code MicrosoftService} its custom actions run on, signed in as the connection. */
     private Tenant tenant(byte[] fingerprint, ConnectorSettings settings, MicrosoftSessions.Session session) {
-        MicrosoftGrpcService vendor = new MicrosoftGrpcService(session.config(), session.files(), 0L, null,
+        MicrosoftGrpcService vendor = new MicrosoftGrpcService(session.config(), session.files(),
                 MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES, MicrosoftGrpcService.DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES,
                 http);
         return new Tenant(fingerprint, settings, session, vendor.bindService());

@@ -2,6 +2,7 @@ package ai.pipestream.microsoft;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import ai.pipestream.integration.v1.Action;
@@ -22,25 +23,31 @@ import ai.pipestream.integration.v1.ScopeCompleted;
 import ai.pipestream.integration.v1.ScopeCursor;
 import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
+import ai.pipestream.microsoft.v1.DegradedProjection;
+import ai.pipestream.microsoft.v1.DegradedProjections;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.ExtractOptions;
-import ai.pipestream.microsoft.v1.SyncCursor;
+import ai.pipestream.microsoft.v1.CrawlCursor;
 import com.google.protobuf.Any;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.rpc.ErrorInfo;
 import io.grpc.ManagedChannel;
+import io.grpc.Metadata;
 import io.grpc.Server;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.protobuf.StatusProto;
+import io.grpc.stub.MetadataUtils;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -138,8 +145,8 @@ class MicrosoftExtractTest {
     }
 
     private ScopeCursor driveCursor(String drive, String token) {
-        return ScopeCursor.newBuilder().setScope(ref("drive", drive)).setCursor(SyncCursors.encode(
-                SyncCursor.newBuilder().putDriveDeltaLinks(drive, link(drive, token)).build())).build();
+        return ScopeCursor.newBuilder().setScope(ref("drive", drive)).setCursor(CrawlCursors.encode(
+                CrawlCursor.newBuilder().putDriveDeltaLinks(drive, link(drive, token)).build())).build();
     }
 
     private static ErrorInfo errorInfo(StatusRuntimeException e) throws InvalidProtocolBufferException {
@@ -207,6 +214,33 @@ class MicrosoftExtractTest {
         assertThat(pass.getEntityCountsMap()).containsEntry("site", 1L).containsEntry("drive", 1L)
                 .containsEntry("drive_item", 2L);
         assertThat(pass.getCursorsList()).containsExactly(driveCursor("drive-1", "d1"));
+    }
+
+    @Test
+    void aPassReportsEachReadGraphAnsweredWithoutItsQueryInTheTrailer() {
+        stubSiteA("drive-1", "drive-2");
+        String rejected = "Parsing OData Select and Expand failed: Could not find a property named "
+                + "'sharepointIds' on type 'microsoft.graph.driveItem'.";
+        for (String drive : List.of("drive-1", "drive-2")) {
+            graph.stub("/drives/" + drive + "/root/delta?$select=" + GraphPaths.driveItemSelect(false),
+                    new FakeGraphServer.Stub(400, ("{\"error\":{\"code\":\"BadRequest\",\"message\":\""
+                            + rejected + "\"}}").getBytes(StandardCharsets.UTF_8),
+                            Map.of("content-type", "application/json")));
+            graph.stub("/drives/" + drive + "/root/delta", MicrosoftFixtures.deltaJson(link(drive, "t1"),
+                    MicrosoftFixtures.fileJson("f-" + drive, "a.txt", drive)));
+        }
+        AtomicReference<Metadata> trailers = new AtomicReference<>();
+
+        List<ExtractEvent> events = new ArrayList<>();
+        stub.withInterceptors(MetadataUtils.newCaptureMetadataInterceptor(new AtomicReference<>(), trailers))
+                .extract(ExtractRequest.newBuilder().setConnection(siteA()).build())
+                .forEachRemaining(response -> events.add(response.getEvent()));
+
+        assertThat(changes(events)).extracting(c -> c.getEntity().getRef().getNativeId())
+                .contains("drive-1/f-drive-1", "drive-2/f-drive-2");
+        DegradedProjections degraded = trailers.get().get(ProjectionReport.TRAILER);
+        assertThat(degraded.getProjectionsList()).extracting(DegradedProjection::getRoute,
+                DegradedProjection::getReads).containsExactly(tuple("/drives/drive-1/root/delta", 2L));
     }
 
     @Test
@@ -311,6 +345,29 @@ class MicrosoftExtractTest {
     }
 
     @Test
+    void aPassWithListsListsTheSitesListsAndEachListsItemsInFull() {
+        stubSiteA("drive-1");
+        graph.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(link("drive-1", "d1"),
+                MicrosoftFixtures.rootJson("drive-1")));
+        graph.stub("/sites/site-a/lists", """
+                {"value":[{"id":"L1","name":"Tasks","list":{"template":"genericList"}},
+                          {"id":"L0","name":"Docs","list":{"template":"documentLibrary"}}]}
+                """);
+        graph.stub("/sites/site-a/lists/L1/items/delta", MicrosoftFixtures.deltaJson(
+                graph.baseUrl() + "/sites/site-a/lists/L1/items/delta?token=l1",
+                "{\"id\":\"1\",\"fields\":{\"Title\":\"T\"}}"));
+
+        List<ExtractEvent> events = extract(ExtractRequest.newBuilder().setConnection(siteA())
+                .setOptions(Any.pack(ExtractOptions.newBuilder().setIncludeLists(true).build())).build());
+
+        assertThat(graph.requestsTo("/sites/site-a/lists/L0/items/delta")).isEmpty();
+        assertThat(marker(events, "site", "site-a").getEnumeratedKindsList()).containsExactly("drive", "list");
+        assertThat(marker(events, "list", "site-a/L1").getEnumeratedKindsList()).containsExactly("list_item");
+        assertThat(changes(events)).extracting(c -> c.getEntity().getRef().getKind())
+                .contains("list", "list_item");
+    }
+
+    @Test
     void aFolderPathListsNoDriveInFull() {
         stubSiteA("drive-1");
         graph.stub("/drives/drive-1/root:/Shared:", "{\"id\":\"folder-1\"}");
@@ -342,6 +399,11 @@ class MicrosoftExtractTest {
                 Status.Code.INVALID_ARGUMENT,
                 ExtractRequest.newBuilder().setConnection(connection).addSince(ScopeCursor.newBuilder()
                         .setCursor("x")).build(),
+                Status.Code.INVALID_ARGUMENT,
+                ExtractRequest.newBuilder().setConnection(connection).addSince(ScopeCursor.newBuilder()
+                        .setScope(ref("drive", "drive-1")).setCursor(CrawlCursors.encode(CrawlCursor.newBuilder()
+                                .putDriveDeltaLinks("drive-1", "https://attacker.example/drives/drive-1/root/delta"
+                                        + "?token=x").build()))).build(),
                 Status.Code.INVALID_ARGUMENT,
                 ExtractRequest.newBuilder().setConnection(connection).setIncludeSecurity(true).build(),
                 Status.Code.FAILED_PRECONDITION,

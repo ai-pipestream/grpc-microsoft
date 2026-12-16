@@ -1,0 +1,18 @@
+path: drives/_.md
+target_uri: urn:okf:0.2:microsoft:drive:_
+media_type: text/plain
+kind: drive
+capture: CAPTURED
+resource_body: 
+---
+---
+type: Drive
+resource: "urn:okf:0.2:microsoft:drive:_"
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "urn:okf:0.2:microsoft:drive:_"
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+---
+
+Drive type ``.

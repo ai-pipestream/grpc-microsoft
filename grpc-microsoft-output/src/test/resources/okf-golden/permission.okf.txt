@@ -1,0 +1,29 @@
+path: permissions/site-1_perm-1.md
+target_uri: urn:okf:0.2:microsoft:permission:site-1/perm-1
+media_type: text/plain
+kind: permission
+capture: CAPTURED
+resource_body: perm-1
+---
+---
+type: Permission
+title: "read, write"
+description: "read, write"
+resource: "urn:okf:0.2:microsoft:permission:site-1/perm-1"
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "urn:okf:0.2:microsoft:permission:site-1/perm-1"
+    title: "read, write"
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+graph_id: perm-1
+---
+
+* Roles: read, write
+* Link: view / organization
+* Grantee: Ann (`u1`)
+* Grantee:  (`g1`)
+* Grantee: SharePoint group Members (`5`)
+* Grantee: site group Owners (`6`)
+* Grantee: App (``)
+* Inherited: true

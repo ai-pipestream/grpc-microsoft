@@ -3,30 +3,18 @@ syntax = "proto3";
 package ai.pipestream.microsoft.v1;
 
 import "ai/pipestream/microsoft/v1/common.proto";
-import "ai/pipestream/microsoft/v1/directory.proto";
-import "ai/pipestream/microsoft/v1/events.proto";
-import "ai/pipestream/microsoft/v1/microsoft_service.proto";
-import "ai/pipestream/microsoft/v1/site_change.proto";
-import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 
 option java_multiple_files = true;
 option java_package = "ai.pipestream.microsoft.v1";
 
 // ============================================================================
-// MICROSOFT CHANGE SERVICE - a continuous change feed and the Graph
-// change-notification subscriptions that speed it up.
+// MICROSOFT CHANGE SERVICE - Graph change notifications and the
+// subscriptions that send them.
 //
-// WatchChanges runs Sync passes back to back, each followed by a read of the
-// Entra users and groups when the request asks for them: one at start, then one each
-// poll interval, and one early whenever a Graph change notification for a
-// watched drive or list arrives, or a "missed" or "subscriptionRemoved"
-// lifecycle notification. Polling is the baseline; notifications only
-// shorten the wait. A pass that fails with UNAVAILABLE or RESOURCE_EXHAUSTED
-// runs again from the same cursor after Graph's Retry-After or a backoff of
-// at most 5 minutes. The subscription rpcs map 1:1 to Graph /subscriptions.
-// The notification receiver is off unless the server is started with a
-// notification port.
+// WatchNotifications streams what the notification receiver accepts; the
+// subscription rpcs map 1:1 to Graph /subscriptions. The notification
+// receiver is off unless the server is started with a notification port.
 //
 // The server keeps the subscriptions it owns alive: the ones created
 // through CreateSubscription and, after a restart, the ones Graph lists
@@ -40,14 +28,9 @@ option java_package = "ai.pipestream.microsoft.v1";
 // with).
 // ============================================================================
 
-// Streams Microsoft Graph changes continuously and manages Graph change
-// notification subscriptions.
+// Streams the change notifications the receiver accepts and manages Graph
+// change notification subscriptions.
 service MicrosoftChangeService {
-  // Runs Sync passes until the client cancels, streaming every change. Each
-  // message carries the resume cursor of the last completed pass; hand it
-  // back as WatchChangesRequest.resume_cursor to continue after a restart.
-  rpc WatchChanges(WatchChangesRequest) returns (stream WatchChangesResponse);
-
   // Streams the change notifications the receiver accepts, as they arrive.
   // Answers FAILED_PRECONDITION when the receiver is off.
   rpc WatchNotifications(WatchNotificationsRequest) returns (stream WatchNotificationsResponse);
@@ -76,154 +59,6 @@ service MicrosoftChangeService {
   // The subscriptions the server keeps alive and what it last did for each.
   // Answers FAILED_PRECONDITION when renewal is off.
   rpc ListSubscriptionRenewals(ListSubscriptionRenewalsRequest) returns (ListSubscriptionRenewalsResponse);
-}
-
-// ============================================================================
-// CHANGE FEED
-// ============================================================================
-
-// Request to watch changes continuously.
-message WatchChangesRequest {
-  // The scope and options of every pass. Its since_cursor is the starting
-  // point when resume_cursor is empty.
-  SyncRequest sync = 1;
-  // Resume cursor from an earlier WatchChangesResponse; empty = start from
-  // sync.since_cursor.
-  string resume_cursor = 2;
-  // Wait between passes when no notification arrives; unset = the server
-  // default (5 minutes).
-  google.protobuf.Duration poll_interval = 3;
-  // Shortest wait between two passes, so a burst of notifications runs one
-  // pass, not many; unset = 5 seconds.
-  google.protobuf.Duration min_interval = 4;
-  // The Entra directory to watch next to the Sync scope; unset = none.
-  DirectoryWatch directory = 5;
-  // The SharePoint change logs to read next to the Sync scope; unset = none.
-  SiteChangeWatch site_changes = 6;
-}
-
-// What of the Entra directory a WatchChanges stream watches. Every pass
-// reads the changes since the pass before (`/users/delta`, `/groups/delta`);
-// the first pass of a stream without a resume cursor lists everything.
-message DirectoryWatch {
-  // Watch users. Application permission User.Read.All.
-  bool users = 1;
-  // Watch groups. Application permission GroupMember.Read.All.
-  bool groups = 2;
-  // With groups: also report the direct members added to and removed from
-  // each group. The first pass then lists every direct member of every
-  // group. Keep the value for the life of a resume cursor.
-  bool group_members = 3;
-}
-
-// Which SharePoint change logs a WatchChanges stream reads. The first pass
-// of a site takes only the end of its log; every later pass streams the
-// entries since the pass before. Needs a certificate credential.
-message SiteChangeWatch {
-  // The sites whose log is read.
-  repeated string site_ids = 1;
-  // Which log of each site: its own or its site collection's. Only the
-  // site collection's log reports SharePoint groups and their members. The
-  // list scope is not allowed. Keep the value for the life of a resume cursor.
-  SiteChangeScope scope = 2;
-  // Only entries about these objects. Empty = every object.
-  repeated SiteChangeObject objects = 3;
-  // Only entries of these types. Empty = every type.
-  repeated SiteChangeType types = 4;
-}
-
-// Marker sent after a pass read the change log of a site.
-message SiteChangeSnapshot {
-  // The site, as the request named it.
-  string site_id = 1;
-  // CHANGE_SOURCE_CRAWL when the pass only took the end of the log (the
-  // first pass of the site): what changed before is not reported.
-  // CHANGE_SOURCE_DELTA when the entries since the pass before were read.
-  ChangeSource source = 2;
-  // Entries the read emitted.
-  int64 change_count = 3;
-}
-
-// Which part of the directory a snapshot is about.
-enum DirectoryKind {
-  // Zero value; not set.
-  DIRECTORY_KIND_UNSPECIFIED = 0;
-  // Users.
-  DIRECTORY_KIND_USERS = 1;
-  // Groups.
-  DIRECTORY_KIND_GROUPS = 2;
-}
-
-// Marker sent after a pass read the users or the groups.
-message DirectorySnapshot {
-  // What was read.
-  DirectoryKind kind = 1;
-  // CHANGE_SOURCE_CRAWL when everything was listed (the first pass, or
-  // after Graph rejected the delta link): a user or group the consumer
-  // holds that was not listed is gone. CHANGE_SOURCE_DELTA when only the
-  // changes since the pass before were read.
-  ChangeSource source = 2;
-  // Changes the read emitted.
-  int64 change_count = 3;
-}
-
-// What started a pass.
-enum PassTrigger {
-  // Zero value; not set.
-  PASS_TRIGGER_UNSPECIFIED = 0;
-  // The first pass of the stream.
-  PASS_TRIGGER_START = 1;
-  // The poll interval elapsed.
-  PASS_TRIGGER_TIMER = 2;
-  // A change notification for a watched resource arrived.
-  PASS_TRIGGER_NOTIFICATION = 3;
-}
-
-// Marker sent after each completed pass.
-message PassCompleted {
-  // Pass number within this stream, from 1.
-  int64 pass = 1;
-  // What started the pass.
-  PassTrigger trigger = 2;
-  // Notifications that arrived since the previous pass started.
-  int32 notification_count = 3;
-  // Changes the pass emitted; user, group and site log changes included.
-  int64 change_count = 4;
-  // When the pass started.
-  google.protobuf.Timestamp started_at = 5;
-  // When the pass completed.
-  google.protobuf.Timestamp completed_at = 6;
-}
-
-// One message of the change feed.
-message WatchChangesResponse {
-  // Position within this stream, from 1, increasing by one per message.
-  int64 sequence = 1;
-  // Resume cursor of the last completed pass (an encoded SyncCursor).
-  // Resuming from it replays the changes of any pass that had not
-  // completed, so delivery is at least once.
-  string resume_cursor = 2;
-  // The streamed event.
-  oneof event {
-    // One entity upsert or delete. Its source is
-    // CHANGE_SOURCE_NOTIFICATION when a notification started the pass.
-    MicrosoftChange change = 3;
-    // A completed drive or list sweep.
-    MicrosoftSnapshot snapshot = 4;
-    // The end of a pass.
-    PassCompleted pass_completed = 5;
-    // One created, changed or deleted user; only with directory.users.
-    UserChange user_change = 6;
-    // One created, changed or deleted group, with its member changes when
-    // asked for; only with directory.groups.
-    GroupChange group_change = 7;
-    // The end of the users or of the groups of a pass.
-    DirectorySnapshot directory_snapshot = 8;
-    // One entry of a site's change log; only with site_changes.
-    SiteChange site_change = 9;
-    // The end of one site's change log in a pass.
-    SiteChangeSnapshot site_change_snapshot = 10;
-  }
 }
 
 // Request to stream accepted change notifications.

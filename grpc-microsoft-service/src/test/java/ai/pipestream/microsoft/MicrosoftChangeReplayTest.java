@@ -34,8 +34,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * Runs {@link ChangeScenarios} against what {@link MicrosoftLiveChangeIT}
  * recorded. Graph exchanges replay through {@link ReplayTransport}; the
  * recorded notification bodies are posted to a local receiver over HTTP, so
- * the receiver, the WatchNotifications stream and the notification-started
- * WatchChanges pass all run for real. Steps must run in order.
+ * the receiver and the WatchNotifications stream run for real. Steps must
+ * run in order.
  */
 class MicrosoftChangeReplayTest {
 
@@ -43,14 +43,10 @@ class MicrosoftChangeReplayTest {
     private Server server;
     private ManagedChannel channel;
     private NotificationReceiver receiver;
-    private ChangeScenarios scenarios;
     private SubscriptionRenewer renewer;
 
     @AfterEach
     void stop() {
-        if (scenarios != null) {
-            scenarios.close();
-        }
         if (renewer != null) {
             renewer.close();
         }
@@ -99,8 +95,7 @@ class MicrosoftChangeReplayTest {
         NotificationBus serviceBus = new NotificationBus();
         receiver = NotificationReceiver.start(0, backend.clientState(), receiverBus,
                 Clock.systemUTC());
-        MicrosoftGrpcService microsoft = new MicrosoftGrpcService(config, new GraphFiles(client),
-                MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES);
+        MicrosoftGrpcService microsoft = new MicrosoftGrpcService(config, new GraphFiles(client));
         microsoft.sharePointTokens((session, resource) -> () -> "replay-token");
         MicrosoftChangeGrpcService service = new MicrosoftChangeGrpcService(microsoft,
                 serviceBus, true, backend.clientState(), Clock.systemUTC());
@@ -145,7 +140,7 @@ class MicrosoftChangeReplayTest {
                 // The recorded answers are there at once.
             }
         };
-        scenarios = new ChangeScenarios(MicrosoftChangeServiceGrpc.newBlockingStub(channel),
+        ChangeScenarios scenarios = new ChangeScenarios(MicrosoftChangeServiceGrpc.newBlockingStub(channel),
                 MicrosoftChangeServiceGrpc.newStub(channel),
                     ai.pipestream.microsoft.v1.MicrosoftServiceGrpc.newBlockingStub(channel), client, backend, receiverBus,
                 serviceBus, replay, renewer, () -> ChangeScenarios.renewer(service::subscriptions,

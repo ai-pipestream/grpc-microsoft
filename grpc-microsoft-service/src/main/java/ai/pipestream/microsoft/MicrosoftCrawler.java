@@ -21,16 +21,13 @@ import ai.pipestream.microsoft.v1.SiteChangeScope;
 import ai.pipestream.microsoft.v1.SiteChangeType;
 import ai.pipestream.microsoft.v1.SiteGroupMembers;
 import ai.pipestream.microsoft.v1.SiteSecurable;
-import ai.pipestream.microsoft.v1.SyncCursor;
-import ai.pipestream.microsoft.v1.SyncResponse;
+import ai.pipestream.microsoft.v1.CrawlCursor;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.protobuf.Timestamp;
 
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -44,9 +41,9 @@ import java.util.TreeMap;
 import java.util.UUID;
 
 /**
- * One bounded, delta-driven sync pass over OneDrive / SharePoint. Every drive in
+ * One bounded, delta-driven pass over OneDrive / SharePoint. Every drive in
  * scope is swept with {@code /drives/{id}/root/delta}: a full enumeration when
- * the incoming {@link SyncCursor} has no link for it, otherwise only the changes
+ * the incoming {@link CrawlCursor} has no link for it, otherwise only the changes
  * since that link, deletes included (the {@code deleted} facet becomes a
  * {@code CHANGE_OPERATION_DELETE}). With {@link Options#includeLists()} the
  * non-library lists of the sites in scope are swept the same way through
@@ -57,9 +54,6 @@ import java.util.UUID;
  * {@link Result#cursor()} gathers every link for the next pass.
  */
 public final class MicrosoftCrawler {
-
-    /** Default cap for inlined file bytes: 0, meaning none but what one message can hold. */
-    public static final long DEFAULT_ATTACHMENT_MAX_BYTES = 0L;
 
     /** Count key for the drive root item a delta enumeration returns. */
     static final String COUNT_ROOT = "root";
@@ -72,8 +66,6 @@ public final class MicrosoftCrawler {
      * @param driveIds drives to sweep in addition to the drives of {@code siteIds}
      * @param siteIds sites whose drives (and, with {@code includeLists}, lists) are swept
      * @param folderPath non-root path: only items under it are emitted
-     * @param includeContent inline file bytes up to {@code maxInlineBytes}
-     * @param maxInlineBytes largest binary to inline; 0 = what one message can hold
      * @param listColumns fetch each drive item's list-item columns
      * @param permissions fetch each item's permissions
      * @param retentionLabel fetch each drive item's retention label
@@ -87,10 +79,10 @@ public final class MicrosoftCrawler {
      * @param since the previous pass's cursor; empty = full enumeration
      */
     public record Options(List<String> driveIds, List<String> siteIds, String folderPath,
-            boolean includeContent, long maxInlineBytes, boolean listColumns, boolean permissions,
+            boolean listColumns, boolean permissions,
             boolean retentionLabel, boolean publication, boolean includeLists,
             boolean listItemDriveItem, boolean listItemPermissions, DeltaPreferences preferences,
-            boolean includeSystem, boolean security, SyncCursor since) {
+            boolean includeSystem, boolean security, CrawlCursor since) {
 
         /** Copies the lists and defaults nulls. */
         public Options {
@@ -98,7 +90,7 @@ public final class MicrosoftCrawler {
             siteIds = siteIds == null ? List.of() : List.copyOf(siteIds);
             folderPath = folderPath == null ? "" : folderPath;
             preferences = preferences == null ? DeltaPreferences.getDefaultInstance() : preferences;
-            since = since == null ? SyncCursor.getDefaultInstance() : since;
+            since = since == null ? CrawlCursor.getDefaultInstance() : since;
         }
 
         /**
@@ -107,78 +99,33 @@ public final class MicrosoftCrawler {
          * @param since the previous pass's cursor; empty = full enumeration
          * @return a copy with {@code since} replaced
          */
-        public Options withSince(SyncCursor since) {
-            return new Options(driveIds, siteIds, folderPath, includeContent, maxInlineBytes,
-                    listColumns, permissions, retentionLabel, publication, includeLists,
+        public Options withSince(CrawlCursor since) {
+            return new Options(driveIds, siteIds, folderPath, listColumns, permissions,
+                    retentionLabel, publication, includeLists,
                     listItemDriveItem, listItemPermissions, preferences, includeSystem, security, since);
         }
 
         /**
-         * The first-revision defaults: list columns on, nothing else, no content.
+         * The first-revision defaults: list columns on, nothing else.
          *
          * @param config the connection's scope (drive allowlist, folder path)
-         * @param includeContent whether to inline bytes
-         * @param maxInlineBytes inline byte limit; 0 = none
          * @return the options
          */
-        public static Options defaults(MicrosoftConnectorConfig config, boolean includeContent,
-                long maxInlineBytes) {
-            return new Options(List.of(), List.of(), config.folderPath(), includeContent,
-                    maxInlineBytes, true, false, false, false, false, false, false,
+        public static Options defaults(MicrosoftConnectorConfig config) {
+            return new Options(List.of(), List.of(), config.folderPath(), true, false, false, false, false, false, false,
                     DeltaPreferences.getDefaultInstance(), false, false,
-                    SyncCursor.getDefaultInstance());
+                    CrawlCursor.getDefaultInstance());
         }
     }
 
     /**
      * What a pass produced.
      *
-     * @param runId the pass's run id (the cursor of its full-sweep changes)
      * @param fullSweep true when every sweep in the pass was a full enumeration
-     * @param complete true when the pass enumerated everything the connection
-     *        covers: every sweep was a full enumeration, at least one drive or
-     *        list was swept, and the options named no narrower scope (drives,
-     *        sites or folder) than the connection's own. Only then may a sink
-     *        treat what the pass did not emit as gone
-     * @param enumerated the kinds of entity a complete pass enumerated in
-     *        full, and so the only kinds for which a sink may treat what the
-     *        pass did not emit as gone; empty when the pass was not complete.
-     *        Sites, drives and drive items are always among them. Lists and
-     *        list items are only when the pass swept the lists of a site;
-     *        site groups and admins only when it read the security of a
-     *        site; ACLs only when it read security and left out no list that
-     *        could hold one
-     * @param scopes when the pass was not complete, the drives and lists it
-     *        nevertheless enumerated in full on their own: a drive or list
-     *        with no delta link yet, or one whose link Graph rejected with
-     *        {@code 410 Gone} and that was read again from scratch. Inside
-     *        each a sink may treat what the pass did not emit as gone. A
-     *        drive swept under a folder other than the connection's own is
-     *        not among them. Empty when the pass was complete, because
-     *        {@code enumerated} then covers every one of them
      * @param cursor every delta link for the next pass (links of drives and lists
      *        outside this pass's scope are carried over unchanged)
      */
-    public record Result(String runId, boolean fullSweep, boolean complete,
-            Set<MicrosoftEntity.EntityCase> enumerated, Set<SweepScope> scopes,
-            SyncCursor cursor) {
-
-        /**
-         * Copies the sets.
-         *
-         * @param runId the pass's run id
-         * @param fullSweep whether every sweep was a full enumeration
-         * @param complete whether the pass covered the whole connection in full
-         * @param enumerated the kinds enumerated in full
-         * @param scopes the drives and lists enumerated in full on their own
-         * @param cursor the delta links for the next pass
-         */
-        public Result {
-            enumerated = Collections.unmodifiableSet(enumerated.isEmpty()
-                    ? EnumSet.noneOf(MicrosoftEntity.EntityCase.class)
-                    : EnumSet.copyOf(enumerated));
-            scopes = Collections.unmodifiableSet(new java.util.LinkedHashSet<>(scopes));
-        }
+    public record Result(boolean fullSweep, CrawlCursor cursor) {
     }
 
     /**
@@ -262,13 +209,8 @@ public final class MicrosoftCrawler {
     /** Drives and lists of the current pass whose delta link Graph no longer accepted. */
     private final Set<SweepScope> resynced = new HashSet<>();
 
-    /** Drive and list sweeps of the current pass; the pass runs them one after another. */
-    private int sweeps;
-    /** Drives and lists the current pass enumerated in full, in sweep order. */
-    private final Set<SweepScope> crawled = new java.util.LinkedHashSet<>();
-
     /**
-     * Creates a crawler with the first-revision defaults, without inlining bytes.
+     * Creates a crawler with the first-revision defaults.
      *
      * @param config crawl scope and credentials
      * @param files the authorized files API
@@ -276,26 +218,7 @@ public final class MicrosoftCrawler {
      */
     public MicrosoftCrawler(MicrosoftConnectorConfig config, GraphFiles files,
             MicrosoftChangeSink sink) {
-        this(config, files, sink, Options.defaults(config, false, 0));
-    }
-
-    /**
-     * Creates a crawler with the first-revision defaults. When
-     * {@code includeContent} is set, file bytes up to {@code attachmentMaxBytes}
-     * (0 = no limit) are inlined on each drive item.
-     *
-     * @param config crawl scope and credentials
-     * @param files the authorized files API
-     * @param sink where changes and snapshots go
-     * @param attachmentMaxBytes inline file byte limit; 0 = none, never negative
-     * @param includeContent whether to fetch file content
-     */
-    public MicrosoftCrawler(MicrosoftConnectorConfig config, GraphFiles files,
-            MicrosoftChangeSink sink, long attachmentMaxBytes, boolean includeContent) {
-        this(config, files, sink, Options.defaults(config, includeContent, attachmentMaxBytes));
-        if (attachmentMaxBytes < 0) {
-            throw new IllegalArgumentException("attachmentMaxBytes must not be negative");
-        }
+        this(config, files, sink, Options.defaults(config));
     }
 
     /**
@@ -386,7 +309,7 @@ public final class MicrosoftCrawler {
             return pass(runId);
         } finally {
             usage.close();
-            LOG.log(System.Logger.Level.INFO, "sync pass {0}: {1} requests, at most {2} in "
+            LOG.log(System.Logger.Level.INFO, "crawl pass {0}: {1} requests, at most {2} in "
                     + "flight, {3} answered 429 or 503, {4} ms waited for the request budget",
                     runId, String.valueOf(usage.requests()),
                     String.valueOf(usage.peakInFlight()), String.valueOf(usage.throttled()),
@@ -396,14 +319,12 @@ public final class MicrosoftCrawler {
 
     /** The pass {@link #crawl} measures. */
     private Result pass(String runId) throws IOException, InterruptedException {
-        SyncCursor.Builder cursor = options.since().toBuilder();
+        CrawlCursor.Builder cursor = options.since().toBuilder();
         boolean incrementalPass = options.since().getDriveDeltaLinksCount() > 0
                 || options.since().getListDeltaLinksCount() > 0;
         ChangeSource passSource = incrementalPass ? ChangeSource.CHANGE_SOURCE_DELTA
                 : ChangeSource.CHANGE_SOURCE_CRAWL;
         boolean fullSweep = true;
-        sweeps = 0;
-        crawled.clear();
         rescoped.clear();
         resynced.clear();
 
@@ -435,75 +356,7 @@ public final class MicrosoftCrawler {
                 fullSweep &= sweepLists(site, runId, passSource, cursor);
             }
         }
-        boolean complete = fullSweep && sweeps > 0 && coversConnectionScope();
-        return new Result(runId, fullSweep, complete,
-                complete ? enumeratedKinds(!sites.isEmpty(), options.includeLists(),
-                        options.security()) : Set.of(),
-                complete ? Set.of() : crawled,
-                cursor.build());
-    }
-
-    /**
-     * The kinds of entity a complete pass reads in full. Lists and security
-     * are read per site and only on request, so a pass without a site in
-     * scope, or without the flag, says nothing about them. ACLs hang off
-     * sites, libraries and lists alike: with a site in scope they were all
-     * read only when its lists were swept too.
-     *
-     * @param sitesInScope whether the pass read at least one site
-     * @param includeLists whether the pass swept the lists of its sites
-     * @param security whether the pass read SharePoint security
-     * @return the kinds; sites, drives and drive items always
-     */
-    static Set<MicrosoftEntity.EntityCase> enumeratedKinds(boolean sitesInScope,
-            boolean includeLists, boolean security) {
-        Set<MicrosoftEntity.EntityCase> kinds = EnumSet.of(MicrosoftEntity.EntityCase.SITE,
-                MicrosoftEntity.EntityCase.DRIVE, MicrosoftEntity.EntityCase.DRIVE_ITEM);
-        boolean lists = includeLists && sitesInScope;
-        if (lists) {
-            kinds.add(MicrosoftEntity.EntityCase.LIST);
-            kinds.add(MicrosoftEntity.EntityCase.LIST_ITEM);
-        }
-        if (security) {
-            if (sitesInScope) {
-                kinds.add(MicrosoftEntity.EntityCase.SITE_GROUP);
-                kinds.add(MicrosoftEntity.EntityCase.SITE_ADMINS);
-            }
-            if (lists || !sitesInScope) {
-                kinds.add(MicrosoftEntity.EntityCase.SITE_ACL);
-            }
-        }
-        return kinds;
-    }
-
-    /**
-     * Whether this pass sweeps everything the connection's configuration
-     * covers. Options that name the same drives, or the same site, as the
-     * configuration do; any other explicit drive or site list, or another
-     * folder, is a narrower pass that says nothing about the rest.
-     */
-    private boolean coversConnectionScope() {
-        if (!coversConnectionFolder()) {
-            return false;
-        }
-        if (options.driveIds().isEmpty() && options.siteIds().isEmpty()) {
-            return true;
-        }
-        if (config.hasDriveAllowlist()) {
-            return options.siteIds().isEmpty()
-                    && Set.copyOf(options.driveIds()).equals(Set.copyOf(config.driveIds()));
-        }
-        return !config.siteId().isBlank() && options.driveIds().isEmpty()
-                && Set.copyOf(options.siteIds()).equals(Set.of(config.siteId()));
-    }
-
-    /**
-     * Whether a drive sweep of this pass reads everything the connection
-     * covers in that drive: the pass's folder is the connection's own.
-     */
-    private boolean coversConnectionFolder() {
-        return GraphPaths.encodePath(options.folderPath())
-                .equals(GraphPaths.encodePath(config.folderPath()));
+        return new Result(fullSweep, cursor.build());
     }
 
     private List<String> scopeSites() {
@@ -546,8 +399,7 @@ public final class MicrosoftCrawler {
 
     /** Returns whether the sweep was a full enumeration. */
     private boolean sweepDrive(Drive found, String runId, ChangeSource passSource,
-            SyncCursor.Builder cursor) throws IOException, InterruptedException {
-        sweeps++;
+            CrawlCursor.Builder cursor) throws IOException, InterruptedException {
         Instant started = Instant.now();
         Map<String, Long> counts = new TreeMap<>();
         boolean secured = options.security() && !found.getSiteId().isEmpty()
@@ -633,11 +485,7 @@ public final class MicrosoftCrawler {
                 .setCompletedAt(timestamp(Instant.now()))
                 .setSource(source[0])
                 .build());
-        boolean full = source[0] == ChangeSource.CHANGE_SOURCE_CRAWL;
-        if (full && coversConnectionFolder()) {
-            crawled.add(SweepScope.drive(drive.getId()));
-        }
-        return full;
+        return source[0] == ChangeSource.CHANGE_SOURCE_CRAWL;
     }
 
     /** Emits a drive item with everything the pass adds to it. */
@@ -650,28 +498,9 @@ public final class MicrosoftCrawler {
         }
         MicrosoftChange change = change(entity(item.getId()).setDriveItem(item).build(),
                 ChangeOperation.CHANGE_OPERATION_UPSERT, source, readUnder);
-        if (options.includeContent()) {
-            change = withContent(change);
-        }
         emit(change);
         counts.merge(item.getIsRoot() ? COUNT_ROOT : item.hasFolder() ? "folder" : "file",
                 1L, Long::sum);
-    }
-
-    /**
-     * A drive item's change with the item's content state, and its bytes when
-     * they are within the inline limit and fit in the {@code SyncResponse}
-     * that carries the change.
-     */
-    private MicrosoftChange withContent(MicrosoftChange change)
-            throws IOException, InterruptedException {
-        long room = DriveItemExpander.inlineRoom(
-                SyncResponse.newBuilder().setChange(change).build().getSerializedSize(), 3);
-        DriveItem item = DriveItemExpander.withContent(files, change.getEntity().getDriveItem(),
-                options.maxInlineBytes(), room);
-        return change.toBuilder()
-                .setEntity(change.getEntity().toBuilder().setDriveItem(item))
-                .build();
     }
 
     /** GET one object; null when it is gone. */
@@ -688,7 +517,7 @@ public final class MicrosoftCrawler {
 
     /** Returns whether every list sweep of the site was a full enumeration. */
     private boolean sweepLists(Site site, String runId, ChangeSource passSource,
-            SyncCursor.Builder cursor) throws IOException, InterruptedException {
+            CrawlCursor.Builder cursor) throws IOException, InterruptedException {
         List<SharePointList> lists = new ArrayList<>();
         String base = "/sites/" + GraphPaths.site(site.getId()) + "/lists";
         pager.forEach(List.of(base + "?$select=" + GraphPaths.LIST_SELECT, base), Map.of(), node -> {
@@ -708,8 +537,7 @@ public final class MicrosoftCrawler {
     }
 
     private boolean sweepList(String siteId, SharePointList found, String runId,
-            ChangeSource passSource, SyncCursor.Builder cursor) throws IOException, InterruptedException {
-        sweeps++;
+            ChangeSource passSource, CrawlCursor.Builder cursor) throws IOException, InterruptedException {
         Instant started = Instant.now();
         Map<String, Long> counts = new TreeMap<>();
         Rescoped moves = options.security() ? rescopedOf(siteId, cursor) : Rescoped.NONE;
@@ -727,7 +555,7 @@ public final class MicrosoftCrawler {
         emit(entity(list.getId()).setList(list).build(), ChangeOperation.CHANGE_OPERATION_UPSERT,
                 passSource, runId);
         counts.merge("list", 1L, Long::sum);
-        String key = SyncCursors.listKey(siteId, list.getId());
+        String key = CrawlCursors.listKey(siteId, list.getId());
         String link = acls != null && sweepAgain(acls, moves, list.getId()) ? ""
                 : cursor.getListDeltaLinksOrDefault(key, "");
         Set<String> moved = new LinkedHashSet<>(acls == null ? Set.of() : acls.moved());
@@ -780,11 +608,7 @@ public final class MicrosoftCrawler {
                 .setCompletedAt(timestamp(Instant.now()))
                 .setSource(source[0])
                 .build());
-        boolean full = source[0] == ChangeSource.CHANGE_SOURCE_CRAWL;
-        if (full) {
-            crawled.add(SweepScope.list(siteId, list.getId()));
-        }
-        return full;
+        return source[0] == ChangeSource.CHANGE_SOURCE_CRAWL;
     }
 
     /** Emits a list item, or its deletion, with the role assignments that apply to it. */
@@ -804,7 +628,7 @@ public final class MicrosoftCrawler {
      * last pass. Read once per pass, before the security of the site's lists,
      * and leaves the token for the next pass in {@code cursor}.
      */
-    private Rescoped rescopedOf(String siteId, SyncCursor.Builder cursor)
+    private Rescoped rescopedOf(String siteId, CrawlCursor.Builder cursor)
             throws IOException, InterruptedException {
         Rescoped known = rescoped.get(siteId);
         if (known != null) {
