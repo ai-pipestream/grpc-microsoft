@@ -384,7 +384,7 @@ public final class MicrosoftConnectorGrpcService
         MicrosoftWrite write = new MicrosoftWrite(connectionId, tenant.session(), fetch, plans,
                 new ContentUpload(tenant.session().files(), spool, uploadMaxSpoolBytes), clock);
         List<InvokeActionResponse> frames = new ArrayList<>();
-        frames.add(outcome.result());
+        frames.addAll(outcome.results());
         String rpc = method.getBareMethodName();
         for (MicrosoftActions.Written written : outcome.written()) {
             frames.add(InvokeActionResponse.newBuilder().setReceipt(write.receiptOf(
