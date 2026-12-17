@@ -1,0 +1,160 @@
+# OKF rules of the Microsoft connector: one concept per entity, the live
+# web URL as the target URI (never a drive item's download URL, which is a
+# short-lived credential). SharePoint columns are a table in the concept body.
+# Loaded by the OKF sink from SINK_PLUGIN_DIR; see grpc-integration README,
+# "OKF rule files".
+connector_id: "microsoft"
+actor: "process:grpc-microsoft/okf-producer"
+bundle {
+  title: "Microsoft 365"
+  description: "OKF v0.2 capture of the Microsoft 365 entities delivered to the OKF sink."
+  software: "grpc-microsoft/okf-producer"
+}
+
+kinds {
+  kind: "site"
+  payload_type: "ai.pipestream.microsoft.v1.Site"
+  rules { target: "path" selector: "'sites/' + okf.segment(payload.id) + '.md'" }
+  rules { target: "kind" selector: "'site'" }
+  rules { target: "target_uri" selector: "payload.web_url.trim() != '' ? payload.web_url : 'urn:okf:0.2:microsoft:site:' + ((payload.id).trim() == '' ? '_' : payload.id)" }
+  rules { target: "media_type" selector: "'text/plain'" }
+  rules { target: "concept.type" selector: "'Site'" }
+  rules { target: "concept.title" selector: "payload.display_name.trim() == '' ? payload.name : payload.display_name" }
+  rules { target: "concept.description" selector: "payload.name" }
+  rules { target: "concept.attributes" selector: "[OkfAttribute{key: 'graph_id', value: payload.id}]" }
+  rules { target: "concept.body.text" selector: "'SharePoint site `' + payload.name + '`.'" }
+  rules { target: "resource_body" selector: "bytes(entry.concept.title)" }
+}
+
+kinds {
+  kind: "drive"
+  payload_type: "ai.pipestream.microsoft.v1.Drive"
+  rules { target: "path" selector: "'drives/' + okf.segment(payload.id) + '.md'" }
+  rules { target: "kind" selector: "'drive'" }
+  rules { target: "target_uri" selector: "payload.web_url.trim() != '' ? payload.web_url : 'urn:okf:0.2:microsoft:drive:' + ((payload.id).trim() == '' ? '_' : payload.id)" }
+  rules { target: "media_type" selector: "'text/plain'" }
+  rules { target: "concept.type" selector: "'Drive'" }
+  rules { target: "concept.title" selector: "payload.name" }
+  rules { target: "concept.description" selector: "payload.drive_type" }
+  rules { target: "concept.attributes" selector: "[OkfAttribute{key: 'graph_id', value: payload.id}, OkfAttribute{key: 'drive_type', value: payload.drive_type}, OkfAttribute{key: 'site_id', value: payload.site_id}]" }
+  rules { target: "concept.body.text" selector: "'Drive type `' + payload.drive_type + '`.'" }
+  rules { target: "resource_body" selector: "bytes(payload.name)" }
+}
+
+kinds {
+  kind: "drive_item"
+  payload_type: "ai.pipestream.microsoft.v1.DriveItem"
+  rules { target: "path" selector: "'items/' + okf.segment(payload.drive_id) + '/' + okf.segment(payload.id) + '.md'" }
+  rules { target: "kind" selector: "(has(payload.folder) ? 'folder' : 'file')" }
+  rules { target: "target_uri" selector: "payload.web_url.trim() != '' ? payload.web_url : 'urn:okf:0.2:microsoft:item:' + ((payload.drive_id + '/' + payload.id).trim() == '' ? '_' : payload.drive_id + '/' + payload.id)" }
+  rules { target: "concept.type" selector: "has(payload.folder) ? 'Folder' : 'File'" }
+  rules { target: "concept.title" selector: "payload.name" }
+  rules { target: "concept.description" selector: "payload.description.trim() == '' ? payload.file.mime_type : payload.description" }
+  rules { target: "concept.tags" selector: "[(has(payload.folder) ? 'folder' : 'file')]" }
+  rules { target: "concept.attributes" selector: "[OkfAttribute{key: 'graph_id', value: payload.id}, OkfAttribute{key: 'drive_id', value: payload.drive_id}, OkfAttribute{key: 'parent_id', value: payload.parent_id}, OkfAttribute{key: 'etag', value: payload.etag}, OkfAttribute{key: 'mime_type', value: payload.file.mime_type}, OkfAttribute{key: 'size', value: string(payload.size)}]" }
+  rules { filter: "payload.description.trim() != ''" target: "concept.body.text" selector: "payload.description" }
+  rules { target: "concept.body.facts" selector: "[OkfFact{label: 'Kind', value: (has(payload.folder) ? 'folder' : 'file')}, OkfFact{label: 'Size', value: string(payload.size)}] + (payload.file.mime_type.trim() != '' ? [OkfFact{label: 'MIME', value: payload.file.mime_type}] : []) + (payload.etag.trim() != '' ? [OkfFact{label: 'eTag', value: '`' + payload.etag + '`'}] : []) + (has(payload.folder) ? [OkfFact{label: 'Child count', value: string(payload.folder.child_count)}] : []) + cel.bind(u, payload.created_by.user, u.id != '' || u.display_name != '' ? [OkfFact{label: 'Created by', value: (u.display_name.trim() != '' ? u.display_name : '') + (u.id.trim() != '' ? ' (`' + u.id + '`)' : '')}] : []) + cel.bind(u, payload.last_modified_by.user, u.id != '' || u.display_name != '' ? [OkfFact{label: 'Last modified by', value: (u.display_name.trim() != '' ? u.display_name : '') + (u.id.trim() != '' ? ' (`' + u.id + '`)' : '')}] : []) + (has(payload.file.hashes) ? (payload.file.hashes.sha1.trim() != '' ? [OkfFact{label: 'SHA-1', value: '`' + payload.file.hashes.sha1 + '`'}] : []) + (payload.file.hashes.sha256.trim() != '' ? [OkfFact{label: 'SHA-256', value: '`' + payload.file.hashes.sha256 + '`'}] : []) + (payload.file.hashes.quick_xor.trim() != '' ? [OkfFact{label: 'QuickXOR', value: '`' + payload.file.hashes.quick_xor + '`'}] : []) + (payload.file.hashes.crc32.trim() != '' ? [OkfFact{label: 'CRC32', value: '`' + payload.file.hashes.crc32 + '`'}] : []) : [])" }
+  rules {
+    filter: "size(payload.list_columns) > 0"
+    target: "concept.body.tables"
+    selector: "[OkfTable{heading: 'SharePoint columns', columns: ['Column', 'Value'], rows: payload.list_columns.map(c, OkfRow{cells: [c.name, has(c.string_value) ? c.string_value : has(c.int_value) ? string(c.int_value) : has(c.double_value) ? okf.double(c.double_value) : has(c.bool_value) ? string(c.bool_value) : has(c.timestamp_value) ? okf.iso(c.timestamp_value) : c.string_values.join(', ')]})}]"
+  }
+  rules { filter: "!(has(payload.content) && size(payload.content) > 0)" target: "media_type" selector: "payload.file.mime_type" }
+  rules { filter: "has(payload.content) && size(payload.content) > 0" target: "media_type" selector: "payload.file.mime_type.trim() == '' ? 'application/octet-stream' : payload.file.mime_type" }
+  rules { filter: "has(payload.content) && size(payload.content) > 0" target: "resource_body" selector: "payload.content" }
+  rules { filter: "has(payload.content) && size(payload.content) > 0" target: "concept.attributes" selector: "entry.concept.attributes + [OkfAttribute{key: 'sha256', value: 'sha256:' + okf.sha256Hex(payload.content)}]" }
+}
+
+kinds {
+  kind: "user"
+  payload_type: "ai.pipestream.microsoft.v1.GraphUser"
+  rules { target: "path" selector: "'users/' + okf.segment(payload.id) + '.md'" }
+  rules { target: "kind" selector: "'user'" }
+  rules { target: "target_uri" selector: "'urn:okf:0.2:microsoft:user:' + (payload.id.trim() == '' ? '_' : payload.id)" }
+  rules { target: "media_type" selector: "'text/plain'" }
+  rules { target: "concept.type" selector: "'User'" }
+  rules { target: "concept.title" selector: "payload.display_name.trim() == '' ? payload.id : payload.display_name" }
+  rules { target: "concept.description" selector: "payload.mail" }
+  rules { target: "concept.attributes" selector: "[OkfAttribute{key: 'graph_id', value: payload.id}, OkfAttribute{key: 'user_principal_name', value: payload.user_principal_name}, OkfAttribute{key: 'mail', value: payload.mail}]" }
+  rules { target: "concept.body.text" selector: "entry.concept.title" }
+  rules { target: "resource_body" selector: "bytes(entry.concept.title)" }
+}
+
+kinds {
+  kind: "list"
+  payload_type: "ai.pipestream.microsoft.v1.SharePointList"
+  rules { target: "path" selector: "'lists/' + okf.segment(payload.id) + '.md'" }
+  rules { target: "kind" selector: "'list'" }
+  rules { target: "target_uri" selector: "payload.web_url.trim() != '' ? payload.web_url : 'urn:okf:0.2:microsoft:list:' + ((payload.id).trim() == '' ? '_' : payload.id)" }
+  rules { target: "media_type" selector: "'text/plain'" }
+  rules { target: "concept.type" selector: "'List'" }
+  rules { target: "concept.title" selector: "payload.display_name.trim() == '' ? payload.name : payload.display_name" }
+  rules { target: "concept.description" selector: "payload.description" }
+  rules { target: "concept.attributes" selector: "[OkfAttribute{key: 'graph_id', value: payload.id}, OkfAttribute{key: 'site_id', value: payload.site_id}, OkfAttribute{key: 'template', value: payload.list.template}, OkfAttribute{key: 'drive_id', value: payload.drive_id}]" }
+  rules { filter: "payload.description.trim() != ''" target: "concept.body.text" selector: "payload.description" }
+  rules { target: "concept.body.facts" selector: "[OkfFact{label: 'Template', value: payload.list.template}, OkfFact{label: 'Hidden', value: string(payload.list.hidden)}] + cel.bind(u, payload.created_by.user, u.id != '' || u.display_name != '' ? [OkfFact{label: 'Created by', value: (u.display_name.trim() != '' ? u.display_name : '') + (u.id.trim() != '' ? ' (`' + u.id + '`)' : '')}] : [])" }
+  rules { target: "resource_body" selector: "bytes(entry.concept.title)" }
+}
+
+kinds {
+  kind: "list_item"
+  payload_type: "ai.pipestream.microsoft.v1.ListItem"
+  rules { target: "path" selector: "'lists/' + okf.segment(payload.list_id) + '/items/' + okf.segment(payload.id) + '.md'" }
+  rules { target: "kind" selector: "'list_item'" }
+  rules { target: "target_uri" selector: "payload.web_url.trim() != '' ? payload.web_url : 'urn:okf:0.2:microsoft:list_item:' + ((payload.list_id + '/' + payload.id).trim() == '' ? '_' : payload.list_id + '/' + payload.id)" }
+  rules { target: "media_type" selector: "'text/plain'" }
+  rules { target: "concept.type" selector: "'ListItem'" }
+  rules { target: "concept.title" selector: "payload.name.trim() != '' ? payload.name : cel.bind(title, cel.bind(t, payload.fields.filter(c, c.name == 'Title'), size(t) == 0 ? '' : cel.bind(c, t[0], has(c.string_value) ? c.string_value : has(c.int_value) ? string(c.int_value) : has(c.double_value) ? okf.double(c.double_value) : has(c.bool_value) ? string(c.bool_value) : has(c.timestamp_value) ? okf.iso(c.timestamp_value) : c.string_values.join(', '))), title.trim() == '' ? payload.id : title)" }
+  rules { target: "concept.description" selector: "payload.content_type.name" }
+  rules { target: "concept.attributes" selector: "[OkfAttribute{key: 'graph_id', value: payload.id}, OkfAttribute{key: 'site_id', value: payload.site_id}, OkfAttribute{key: 'list_id', value: payload.list_id}, OkfAttribute{key: 'etag', value: payload.etag}]" }
+  rules { target: "concept.body.facts" selector: "(payload.content_type.name.trim() != '' ? [OkfFact{label: 'Content type', value: payload.content_type.name}] : []) + cel.bind(u, payload.created_by.user, u.id != '' || u.display_name != '' ? [OkfFact{label: 'Created by', value: (u.display_name.trim() != '' ? u.display_name : '') + (u.id.trim() != '' ? ' (`' + u.id + '`)' : '')}] : []) + cel.bind(u, payload.last_modified_by.user, u.id != '' || u.display_name != '' ? [OkfFact{label: 'Last modified by', value: (u.display_name.trim() != '' ? u.display_name : '') + (u.id.trim() != '' ? ' (`' + u.id + '`)' : '')}] : [])" }
+  rules {
+    filter: "size(payload.fields) > 0"
+    target: "concept.body.tables"
+    selector: "[OkfTable{heading: 'SharePoint columns', columns: ['Column', 'Value'], rows: payload.fields.map(c, OkfRow{cells: [c.name, has(c.string_value) ? c.string_value : has(c.int_value) ? string(c.int_value) : has(c.double_value) ? okf.double(c.double_value) : has(c.bool_value) ? string(c.bool_value) : has(c.timestamp_value) ? okf.iso(c.timestamp_value) : c.string_values.join(', ')]})}]"
+  }
+  rules { target: "resource_body" selector: "bytes(entry.concept.title)" }
+}
+
+kinds {
+  kind: "permission"
+  payload_type: "ai.pipestream.microsoft.v1.Permission"
+  rules { target: "path" selector: "'permissions/' + okf.segment(entity.ref.native_id) + '.md'" }
+  rules { target: "kind" selector: "'permission'" }
+  rules { target: "target_uri" selector: "'urn:okf:0.2:microsoft:permission:' + (entity.ref.native_id.trim() == '' ? '_' : entity.ref.native_id)" }
+  rules { target: "media_type" selector: "'text/plain'" }
+  rules { target: "concept.type" selector: "'Permission'" }
+  rules { target: "concept.title" selector: "cel.bind(roles, payload.roles.join(', '), roles.trim() == '' ? payload.id : roles)" }
+  rules { target: "concept.description" selector: "payload.roles.join(', ')" }
+  rules { target: "concept.attributes" selector: "[OkfAttribute{key: 'graph_id', value: payload.id}]" }
+  rules { target: "concept.body.facts" selector: "[OkfFact{label: 'Roles', value: payload.roles.join(', ')}] + (has(payload.link) ? [OkfFact{label: 'Link', value: payload.link.type + ' / ' + payload.link.scope}] : []) + ((has(payload.granted_to) ? [payload.granted_to] : []) + payload.granted_to_identities).map(g, [g.user, g.group, g.application, g.device].filter(i, i.id.trim() != '' || i.display_name.trim() != '').map(i, OkfFact{label: 'Grantee', value: i.display_name + ' (`' + i.id + '`)'}) + (has(g.share_point_group) ? [OkfFact{label: 'Grantee', value: 'SharePoint group ' + g.share_point_group.display_name + ' (`' + g.share_point_group.id + '`)'}] : []) + (has(g.site_group) ? [OkfFact{label: 'Grantee', value: 'site group ' + g.site_group.display_name + ' (`' + g.site_group.id + '`)'}] : [])).flatten() + [OkfFact{label: 'Inherited', value: string(has(payload.inherited_from))}]" }
+  rules { target: "resource_body" selector: "bytes(payload.id)" }
+}
+
+# Site groups, site ACLs, site admins and Entra groups: a generic entry.
+fallback_kinds: "site_group"
+fallback_kinds: "site_acl"
+fallback_kinds: "site_admins"
+fallback_kinds: "group"
+fallback { target: "path" selector: "'entities/' + okf.segment(entity.ref.native_id) + '.md'" }
+fallback { target: "kind" selector: "'entity'" }
+fallback {
+  target: "target_uri"
+  selector: "'urn:okf:0.2:microsoft:entity:' + (entity.ref.native_id.trim() == '' ? '_' : entity.ref.native_id)"
+}
+fallback { target: "media_type" selector: "'text/plain'" }
+fallback { target: "concept.type" selector: "'Entity'" }
+fallback { target: "concept.title" selector: "entity.ref.native_id" }
+fallback { target: "concept.attributes" selector: "[OkfAttribute{key: 'graph_id', value: entity.ref.native_id}]" }
+fallback { target: "concept.body.text" selector: "'Captured Graph entity `' + entity.ref.native_id + '`.'" }
+fallback { target: "resource_body" selector: "bytes(entity.ref.native_id)" }
+
+common { target: "concept.resource" selector: "entry.target_uri" }
+common {
+  target: "concept.generated"
+  selector: "OkfGenerated{by: actor, at: has(entity.observed_at) ? entity.observed_at : now}"
+}
+common {
+  target: "concept.sources"
+  selector: "[OkfSource{resource: entry.target_uri, title: entry.concept.title, author: actor, last_modified: entry.concept.generated.at}]"
+}

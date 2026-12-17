@@ -29,7 +29,7 @@ Group `ai.pipestream.microsoft`, version `0.1.0-SNAPSHOT`.
 |---|---|---|
 | `grpc-microsoft-api` | | The API proto contract (`ai.pipestream.microsoft.v1`). 1:1 Microsoft Graph surface we crawl, validated for gRPC. |
 | `grpc-microsoft-service` | 9096 | Live Graph proxy for sites, drives, and files. |
-| `grpc-microsoft-output` | | Graph store keys, OKF catalog mapping, the `microsoft-connector` output format, its `OkfCatalogSource` registration (sync.v1 records) and its `OkfEntityMapper` registration (`MicrosoftOkfMapper`: the OKF sink maps `integration.v1` entities through it). |
+| `grpc-microsoft-output` | | Graph store keys, OKF catalog mapping, the `microsoft-connector` output format, its `OkfCatalogSource` registration (sync.v1 records), and the OKF sink's rule file `src/main/okf/microsoft.okf.txtpb` (CEL rules over `integration.v1` entities, kept equal to `MicrosoftCatalog` by `MicrosoftOkfRulesTest`). `./gradlew :grpc-microsoft-output:okfPlugin` writes it with its descriptor set to `build/okf/` for the sink's `SINK_PLUGIN_DIR` and compiles the rules; `check` runs it. |
 | `grpc-microsoft-connector` | 30303 | Microsoft Copilot / GCA adapter that forwards crawls to MicrosoftService. |
 | `grpc-microsoft-mcp` | | `microsoft_*` tools for the combined `grpc-mcp` server (`McpToolProvider`). `run` starts that server with these tools. |
 | `grpc-microsoft-connect` | | Kafka Connect source (`MicrosoftSourceConnector`) and its plugin zip. |

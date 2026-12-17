@@ -2,6 +2,7 @@ package ai.pipestream.microsoft.output;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.Site;
 import ai.pipestream.integration.sinks.SinkServer;
 import ai.pipestream.integration.sinks.v1.FilesystemSinkSettings;
@@ -13,6 +14,7 @@ import ai.pipestream.integration.v1.DeliverResponse;
 import ai.pipestream.integration.v1.Entity;
 import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.integration.v1.SinkServiceGrpc;
+import ai.pipestream.okf.OkfPluginWriter;
 import com.google.protobuf.Any;
 import com.google.protobuf.Duration;
 import io.grpc.ManagedChannel;
@@ -30,7 +32,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** The OKF sink process finds this connector's mapper and writes its bundle. */
+/** The OKF sink process loads this connector's rule files and writes its bundle. */
 class MicrosoftOkfSinkTest {
 
     @TempDir
@@ -42,7 +44,7 @@ class MicrosoftOkfSinkTest {
                 .setWebUrl("https://example.invalid/sites/WelcomeToPipestream").build();
         DeliverRequest delivery = DeliverRequest.newBuilder().setDeliveryId("d1").setBindingId("okf")
                 .setRunId("run-1").setSettings(Any.pack(OkfSinkSettings.newBuilder()
-                        .setFilesystem(FilesystemSinkSettings.newBuilder().setDirectory(root.toString()))
+                        .setFilesystem(FilesystemSinkSettings.newBuilder().setDirectory(root.resolve("bundles").toString()))
                         .setQuiet(Duration.getDefaultInstance()).build()))
                 .setChange(Change.newBuilder().setChangeId("c1").setOperation(ChangeOperation.CHANGE_OPERATION_UPSERT)
                         .setRowVersion(1).setEntity(Entity.newBuilder().setRef(EntityRef.newBuilder()
@@ -50,8 +52,11 @@ class MicrosoftOkfSinkTest {
                                 .setNativeId("site-1")).setPayload(Any.pack(site))))
                 .build();
 
+        Path plugins = Files.createDirectories(root.resolve("plugins"));
+        OkfPluginWriter.write(Path.of("src/main/okf/microsoft.okf.txtpb"), MicrosoftEntity.getDescriptor().getFile(),
+                plugins);
         try (SinkServer server = SinkServer.start(Map.of(SinkServer.ENV_SINK_ID, "okf",
-                SinkServer.ENV_GRPC_PORT, "0"))) {
+                SinkServer.ENV_GRPC_PORT, "0", SinkServer.ENV_PLUGIN_DIR, plugins.toString()))) {
             ManagedChannel channel = NettyChannelBuilder.forAddress("localhost", server.port()).usePlaintext().build();
             try {
                 CompletableFuture<DeliverResponse> answer = new CompletableFuture<>();
@@ -75,7 +80,7 @@ class MicrosoftOkfSinkTest {
                 stream.onCompleted();
                 assertThat(answer.get(10, TimeUnit.SECONDS).getAck().getReceipt()).isEqualTo("microsoft/conn-1");
 
-                Path bundle = root.resolve("microsoft/conn-1");
+                Path bundle = root.resolve("bundles/microsoft/conn-1");
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
                 while (!Files.exists(bundle.resolve("bundle.warc.gz")) && System.nanoTime() < deadline) {
                     Thread.sleep(50);
