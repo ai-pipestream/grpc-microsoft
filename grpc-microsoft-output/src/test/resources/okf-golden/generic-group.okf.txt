@@ -1,0 +1,21 @@
+path: entities/x-group.md
+target_uri: urn:okf:0.2:microsoft:entity:x-group
+media_type: text/plain
+kind: entity
+capture: CAPTURED
+resource_body: x-group
+---
+---
+type: Entity
+title: x-group
+resource: "urn:okf:0.2:microsoft:entity:x-group"
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "urn:okf:0.2:microsoft:entity:x-group"
+    title: x-group
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+graph_id: x-group
+---
+
+Captured Graph entity `x-group`.

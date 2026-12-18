@@ -22,12 +22,9 @@ GCA `Contracts/` tree is a frozen copy and is not in the Buf workspace.
 
 - **No JSON bridge** on the typed gRPC path. Domain messages stay protobuf.
 - **Shared code goes to grpc-integration.** Anything source-neutral (the
-  ledger, connection catalog, output stores, OKF writer, MCP server,
-  Kafka Connect base classes) belongs there, not here. This repo plugs in
-  through `OkfCatalogSource`, `OutputFormat`, `McpToolProvider`, and Kafka
-  Connect's `SourceConnector` ServiceLoader entries. A sink that talks to
-  `SyncTableService` lives in the caller and depends on `grpc-sync-api`
-  only.
+  catalog, ledger, entity runs, sinks, OKF sink, MCP server) belongs
+  there, not here. This repo plugs in through `ConnectorService`, the OKF
+  rule file the OKF sink loads, and `McpToolProvider`.
 - **No backward compatibility.** Nothing has been released. Change or
   remove fields, rpcs and settings outright: no deprecated fields,
   reserved numbers, aliases, fallbacks or legacy modes.
@@ -41,7 +38,7 @@ GCA `Contracts/` tree is a frozen copy and is not in the Buf workspace.
 - **Virtual threads.** gRPC handlers and MCP tool calls are blocking by
   design; the servers run them on virtual threads. Do not introduce a
   platform-thread pool for I/O.
-- **Live tests are read-only.** No full `Sync` crawl in CI. The smoke is
+- **Live tests are read-only.** No full crawl in CI. The smoke is
   client-credentials `ListSites` / `ListDrives` — not `/me`. The one
   exception is `liveWriteTest`, which runs only with
   `MICROSOFT_LIVE_WRITE=1` and stays inside its own test folder and list.
@@ -49,5 +46,5 @@ GCA `Contracts/` tree is a frozen copy and is not in the Buf workspace.
 ## Layout
 
 See the grpc-integration `docs/architecture.md` for the process topology.
-`*-api` is proto, `*-service` is the process, `*-mcp` and `*-connect` are
-the MCP and Kafka Connect plug-ins.
+`*-api` is proto, `*-service` is the process, `*-mcp` is the MCP plug-in,
+`*-output` the OKF rule file.

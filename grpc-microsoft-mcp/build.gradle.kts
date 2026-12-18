@@ -18,7 +18,7 @@ dependencies {
 }
 
 // `run` / `installDist` start the combined grpc-mcp server with this
-// module's tools on the classpath (plus the core sync-table, connection,
+// module's tools on the classpath (plus the core catalog, entity, ledger
 // and app tools). Add other connectors' *-mcp jars for a wider endpoint.
 application {
     mainClass = "ai.pipestream.mcp.McpServerMain"

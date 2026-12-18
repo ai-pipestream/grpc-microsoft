@@ -1,0 +1,26 @@
+path: lists/list-1/items/8.md
+target_uri: urn:okf:0.2:microsoft:list_item:list-1/8
+media_type: text/plain
+kind: list_item
+capture: CAPTURED
+resource_body: 8
+---
+---
+type: ListItem
+title: "8"
+resource: "urn:okf:0.2:microsoft:list_item:list-1/8"
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "urn:okf:0.2:microsoft:list_item:list-1/8"
+    title: "8"
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+graph_id: "8"
+list_id: list-1
+---
+
+## SharePoint columns
+
+| Column | Value |
+| --- | --- |
+| Title |   |

@@ -47,7 +47,7 @@ final class MicrosoftKinds {
     /** The kinds a pass with {@code include_security} sets {@code Entity.access} on. */
     private static final Set<String> REPORTS_ACCESS = Set.of(SITE, DRIVE, "drive_item", LIST, "list_item");
     /** The kinds whose incremental sweeps report deletes (Graph delta). */
-    private static final Set<String> DELTA_DELETES = Set.of("drive_item", "list_item");
+    private static final Set<String> DELTA_DELETES = Set.of("drive_item", "list_item", "user", "group");
 
     /** The kinds {@code Entity.parents} of a kind may name. */
     private static final Map<String, List<String>> PARENT_KINDS = Map.ofEntries(

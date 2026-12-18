@@ -5,6 +5,12 @@ Scope: `grpc-microsoft-api/src/main/proto/ai/pipestream/microsoft/v1/` (the
 OneDrive), compared with what Graph v1.0 offers today for document-repository
 crawling and indexing. Status: draft for review (Opus reviewer, then Kristian).
 
+Since then the `Sync` rpc, its sinks, the change feed's `WatchChanges` and
+inline `DriveItem.content` were removed with sync.v1: a crawl is a
+delta-driven `ConnectorService.Extract` pass of the connector platform, and
+file bytes reach sinks through the core's `ReadContent`. Where the sections
+below name `Sync`, they record the analysis as it was written.
+
 Sources: the Graph v1.0 OpenAPI document (`components/schemas/microsoft.graph.*`
 and the `/sites`, `/drives`, `/shares`, `/users`, `/groups`, `/subscriptions`
 paths), learn.microsoft.com for behaviour the OpenAPI does not carry (delta

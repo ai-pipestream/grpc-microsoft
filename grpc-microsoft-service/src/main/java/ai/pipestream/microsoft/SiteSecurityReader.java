@@ -8,7 +8,6 @@ import ai.pipestream.microsoft.v1.SiteAdmins;
 import ai.pipestream.microsoft.v1.SiteGroup;
 import ai.pipestream.microsoft.v1.SiteGroupMembers;
 import ai.pipestream.microsoft.v1.SiteSecurable;
-import com.fasterxml.jackson.databind.JsonNode;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -20,7 +19,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Reads the SharePoint security of one site for a sync pass: its groups with
+ * Reads the SharePoint security of one site for a crawl pass: its groups with
  * their members, the role assignments of the site and of every list and list
  * item that has its own, and which of those applies to each list item.
  */

@@ -1,11 +1,14 @@
 package ai.pipestream.microsoft.connector;
 
-import ai.pipestream.microsoft.v1.ChangeOperation;
+import ai.pipestream.integration.v1.Change;
+import ai.pipestream.integration.v1.ChangeOperation;
+import ai.pipestream.integration.v1.Entity;
+import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.Identity;
 import ai.pipestream.microsoft.v1.IdentitySet;
-import ai.pipestream.microsoft.v1.MicrosoftChange;
-import ai.pipestream.microsoft.v1.MicrosoftEntity;
+import com.google.protobuf.ByteString;
+import com.google.protobuf.InvalidProtocolBufferException;
 import microsoft.graph.connectors.contracts.grpc.ContentItem;
 import microsoft.graph.connectors.contracts.grpc.CrawlItem;
 import microsoft.graph.connectors.contracts.grpc.DeletedItem;
@@ -17,9 +20,9 @@ import microsoft.graph.connectors.contracts.grpc.SourcePropertyValueMap;
 import java.util.Optional;
 
 /**
- * {@link MicrosoftChange} / {@link DriveItem} onto GCA crawl items.
- * Folders and files are both {@code ContentItem}s so one Sync stream
- * finishes the crawl without relying on GCA to re-enter for LinkItems.
+ * The connector platform's drive item changes onto GCA crawl items.
+ * Folders and files are both {@code ContentItem}s so one run finishes the
+ * crawl without relying on GCA to re-enter for LinkItems.
  *
  * <p>A file's bytes become the item's content only when they are text the
  * connector can decode and send (see {@link FileContent}). When a crawl
@@ -28,10 +31,12 @@ import java.util.Optional;
  */
 public final class CrawlItemMapper {
 
+    /** The platform kind of a drive item. */
+    static final String DRIVE_ITEM = "drive_item";
+
     /**
      * Largest file content sent on an item, in bytes of UTF-8. Stays under
-     * GCA's 4 MiB crawl-item ceiling, and under the 4 MiB a Sync response
-     * may be, so the crawl also asks Sync not to inline anything larger.
+     * GCA's 4 MiB crawl-item ceiling; a larger file's bytes are not read.
      */
     static final int CONTENT_CAP_BYTES = 3 * 1024 * 1024;
 
@@ -50,62 +55,82 @@ public final class CrawlItemMapper {
     }
 
     /**
-     * Maps a non-delete {@link MicrosoftChange} to a full-crawl {@link CrawlItem}.
-     * Deletes are skipped; GCA full crawls do not carry deleted items.
+     * The drive item a change carries.
      *
-     * @param change a Sync change event
-     * @param contentRequested whether the Sync was asked to inline file bytes
-     * @return the crawl item, or empty when the change is a delete or not a
-     *         drive item
+     * @param change a change of a run's frames
+     * @return the drive item, or empty when the change is of another kind, a
+     *         delete, or carries no payload
+     * @throws IllegalArgumentException when a drive item change's payload is
+     *         not a {@link DriveItem}
      */
-    public static Optional<Mapped<CrawlItem>> toCrawlItem(MicrosoftChange change,
-            boolean contentRequested) {
-        if (change.getOperation() == ChangeOperation.CHANGE_OPERATION_DELETE) {
+    public static Optional<DriveItem> driveItem(Change change) {
+        Entity entity = change.getEntity();
+        if (change.getOperation() == ChangeOperation.CHANGE_OPERATION_DELETE
+                || !entity.getRef().getKind().equals(DRIVE_ITEM) || !entity.hasPayload()) {
             return Optional.empty();
         }
-        return driveItem(change).map(item -> toCrawlItem(item, contentRequested));
+        try {
+            return Optional.of(entity.getPayload().unpack(DriveItem.class));
+        } catch (InvalidProtocolBufferException e) {
+            throw new IllegalArgumentException("change " + change.getChangeId() + " of "
+                    + entity.getRef().getNativeId() + " carries a payload that is not a drive item", e);
+        }
     }
 
     /**
-     * Maps a {@link MicrosoftChange} to an incremental crawl item, including
-     * deletes.
+     * Maps a drive item delete to an incremental deleted item.
      *
-     * @param change a Sync change event
-     * @param contentRequested whether the Sync was asked to inline file bytes
-     * @return the incremental item, or empty when the entity is not a drive
-     *         item (for an upsert, also when it is missing)
-     * @throws IllegalArgumentException when a delete does not carry the drive
-     *         item it removes
+     * @param change a change of a run's frames
+     * @return the deleted item, or empty when the change is not a delete of
+     *         a drive item
+     * @throws IllegalArgumentException when the delete names no drive item:
+     *         sending any other id would be acknowledged and remove nothing
      */
-    public static Optional<Mapped<IncrementalCrawlItem>> toIncrementalCrawlItem(
-            MicrosoftChange change, boolean contentRequested) {
-        if (change.getOperation() == ChangeOperation.CHANGE_OPERATION_DELETE) {
-            return deletedItemId(change).map(itemId -> new Mapped<>(
-                    IncrementalCrawlItem.newBuilder()
-                            .setItemType(IncrementalCrawlItem.ItemType.DeletedItem)
-                            .setItemId(itemId)
-                            .setDeletedItem(DeletedItem.getDefaultInstance())
-                            .build(), Optional.empty()));
+    public static Optional<IncrementalCrawlItem> deletedItem(Change change) {
+        EntityRef ref = change.getEntity().getRef();
+        if (change.getOperation() != ChangeOperation.CHANGE_OPERATION_DELETE || !ref.getKind().equals(DRIVE_ITEM)) {
+            return Optional.empty();
         }
-        return driveItem(change).map(item -> {
-            FileContent.Outcome content = FileContent.of(item, contentRequested);
-            return new Mapped<>(IncrementalCrawlItem.newBuilder()
-                    .setItemType(IncrementalCrawlItem.ItemType.ContentItem)
-                    .setItemId(itemId(item))
-                    .setContentItem(contentItem(item, content))
-                    .build(), content.omitted());
-        });
+        if (ref.getNativeId().isEmpty()) {
+            throw new IllegalArgumentException("delete " + change.getChangeId() + " names no drive item; "
+                    + "the item it removes cannot be named");
+        }
+        return Optional.of(IncrementalCrawlItem.newBuilder()
+                .setItemType(IncrementalCrawlItem.ItemType.DeletedItem)
+                .setItemId(ref.getNativeId())
+                .setDeletedItem(DeletedItem.getDefaultInstance())
+                .build());
+    }
+
+    /**
+     * Maps a drive item to an incremental content item.
+     *
+     * @param item the drive item
+     * @param read the file's bytes, when they were read
+     * @param contentRequested whether the crawl asked for file bytes
+     * @return the incremental item and what became of its content
+     */
+    public static Mapped<IncrementalCrawlItem> toIncrementalCrawlItem(DriveItem item, Optional<ByteString> read,
+            boolean contentRequested) {
+        FileContent.Outcome content = FileContent.of(item, read, contentRequested);
+        return new Mapped<>(IncrementalCrawlItem.newBuilder()
+                .setItemType(IncrementalCrawlItem.ItemType.ContentItem)
+                .setItemId(itemId(item))
+                .setContentItem(contentItem(item, content))
+                .build(), content.omitted());
     }
 
     /**
      * Maps a {@link DriveItem} to a GCA {@link CrawlItem} content item.
      *
      * @param item the drive item
-     * @param contentRequested whether the Sync was asked to inline file bytes
+     * @param read the file's bytes, when they were read
+     * @param contentRequested whether the crawl asked for file bytes
      * @return the crawl item and what became of its content
      */
-    public static Mapped<CrawlItem> toCrawlItem(DriveItem item, boolean contentRequested) {
-        FileContent.Outcome content = FileContent.of(item, contentRequested);
+    public static Mapped<CrawlItem> toCrawlItem(DriveItem item, Optional<ByteString> read,
+            boolean contentRequested) {
+        FileContent.Outcome content = FileContent.of(item, read, contentRequested);
         return new Mapped<>(CrawlItem.newBuilder()
                 .setItemType(CrawlItem.ItemType.ContentItem)
                 .setItemId(itemId(item))
@@ -114,49 +139,12 @@ public final class CrawlItemMapper {
     }
 
     /**
-     * The id a delete is sent under: the one {@link #itemId(DriveItem)} gave
-     * the item when it was indexed, read from the drive item the delete
-     * carries. The change's own entity id is the bare item id, which names
-     * nothing in the index.
+     * The id an item is indexed under, as the connector platform names a drive
+     * item: {@code <drive id>/<item id>}.
      *
-     * @return the id, or empty when the deleted entity is of a kind that is
-     *         never indexed (anything but a drive item)
-     * @throws IllegalArgumentException when the delete carries no entity, or
-     *         a drive item without an id: the item it removes cannot be named,
-     *         and sending any other id would be acknowledged and remove nothing
+     * @param item the drive item
+     * @return the id
      */
-    private static Optional<String> deletedItemId(MicrosoftChange change) {
-        MicrosoftEntity entity = change.getEntity();
-        switch (entity.getEntityCase()) {
-            case DRIVE_ITEM -> {
-                DriveItem item = entity.getDriveItem();
-                if (item.getId().isEmpty()) {
-                    throw new IllegalArgumentException("delete " + change.getChangeId() + " of "
-                            + entity.getEntityId() + " carries a drive item without an id; the "
-                            + "item it removes cannot be named");
-                }
-                return Optional.of(itemId(item));
-            }
-            case ENTITY_NOT_SET -> throw new IllegalArgumentException("delete "
-                    + change.getChangeId() + " of " + entity.getEntityId() + " carries no "
-                    + "entity; the item it removes cannot be named");
-            default -> {
-                return Optional.empty();
-            }
-        }
-    }
-
-    private static Optional<DriveItem> driveItem(MicrosoftChange change) {
-        if (!change.hasEntity()) {
-            return Optional.empty();
-        }
-        MicrosoftEntity entity = change.getEntity();
-        if (entity.getEntityCase() != MicrosoftEntity.EntityCase.DRIVE_ITEM) {
-            return Optional.empty();
-        }
-        return Optional.of(entity.getDriveItem());
-    }
-
     static String itemId(DriveItem item) {
         if (item.getDriveId().isEmpty()) {
             return item.getId();

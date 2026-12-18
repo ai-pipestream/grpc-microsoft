@@ -151,8 +151,7 @@ class MicrosoftLiveChangeIT {
         AtomicLong lastArrival = new AtomicLong(System.nanoTime());
         int port = Integer.parseInt(java.util.Objects.toString(
                 System.getenv(NotificationReceiver.ENV_PORT), String.valueOf(DEFAULT_PORT)).trim());
-        MicrosoftGrpcService microsoft = new MicrosoftGrpcService(config, new GraphFiles(client),
-                MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES);
+        MicrosoftGrpcService microsoft = new MicrosoftGrpcService(config, new GraphFiles(client));
         MicrosoftChangeGrpcService changes = new MicrosoftChangeGrpcService(microsoft, serviceBus,
                 true, backend.clientState(), Clock.systemUTC());
         ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
@@ -257,7 +256,7 @@ class MicrosoftLiveChangeIT {
         for (MethodDescriptor<?, ?> method
                 : MicrosoftChangeServiceGrpc.getServiceDescriptor().getMethods()) {
             String rpc = method.getBareMethodName();
-            if (rpc.equals("WatchChanges") || rows.stream().anyMatch(row -> row.rpc().equals(rpc))) {
+            if (rows.stream().anyMatch(row -> row.rpc().equals(rpc))) {
                 continue;
             }
             rows.add(new Row(rpc, rpc, "FAIL", "not exercised by this test"));

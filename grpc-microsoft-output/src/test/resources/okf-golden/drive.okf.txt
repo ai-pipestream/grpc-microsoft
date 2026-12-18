@@ -1,0 +1,24 @@
+path: drives/drive-1.md
+target_uri: https://example.invalid/Shared
+media_type: text/plain
+kind: drive
+capture: CAPTURED
+resource_body: Documents
+---
+---
+type: Drive
+title: Documents
+description: documentLibrary
+resource: "https://example.invalid/Shared"
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "https://example.invalid/Shared"
+    title: Documents
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+graph_id: drive-1
+drive_type: documentLibrary
+site_id: site-1
+---
+
+Drive type `documentLibrary`.

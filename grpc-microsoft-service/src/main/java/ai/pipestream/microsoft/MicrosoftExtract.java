@@ -16,7 +16,7 @@ import ai.pipestream.microsoft.v1.ExtractOptions;
 import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.MicrosoftSnapshot;
-import ai.pipestream.microsoft.v1.SyncCursor;
+import ai.pipestream.microsoft.v1.CrawlCursor;
 import com.google.protobuf.Timestamp;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
@@ -27,7 +27,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,16 +41,20 @@ import static ai.pipestream.microsoft.ConnectorErrors.invalid;
  * One Extract pass of the connector platform: runs the crawler over the sites
  * a request covers, each drive and list from its cursor when the request
  * holds one and in full otherwise, and turns what the crawler emits into the
- * platform's changes, scope markers and the pass marker.
+ * platform's changes, scope markers and the pass marker. Entra users and
+ * groups are read ({@link DirectoryPass}) only when the request's kinds name
+ * them, from the connection-wide cursor.
  */
 final class MicrosoftExtract {
 
     /** The kinds a pass emits. */
     static final Set<String> EXTRACTED = Set.of(MicrosoftKinds.SITE, MicrosoftKinds.DRIVE, "drive_item",
-            MicrosoftKinds.LIST, "list_item", "site_group", "site_acl", "site_admins");
+            MicrosoftKinds.LIST, "list_item", "site_group", "site_acl", "site_admins", DirectoryPass.USER,
+            DirectoryPass.GROUP);
 
     private final MicrosoftSessions.Session session;
     private final MicrosoftCrawler.SiteWebs webs;
+    private final MicrosoftFetch fetch;
     private final InstantSource clock;
 
     /**
@@ -59,12 +62,25 @@ final class MicrosoftExtract {
      *
      * @param session the connection's Graph session
      * @param webs the SharePoint REST API of a site, for passes that read security
+     * @param fetch reads a changed Entra user or group again
      * @param clock the time source of observed times and markers
      */
-    MicrosoftExtract(MicrosoftSessions.Session session, MicrosoftCrawler.SiteWebs webs, InstantSource clock) {
+    MicrosoftExtract(MicrosoftSessions.Session session, MicrosoftCrawler.SiteWebs webs, MicrosoftFetch fetch,
+            InstantSource clock) {
         this.session = session;
         this.webs = webs;
+        this.fetch = fetch;
         this.clock = clock;
+    }
+
+    /**
+     * Whether a pass reads sites: unless its kinds name Entra users or groups alone.
+     *
+     * @param request the pass
+     * @return false when every kind it names is a directory kind
+     */
+    static boolean readsSites(ExtractRequest request) {
+        return request.getKindsCount() == 0 || !DirectoryPass.KINDS.containsAll(request.getKindsList());
     }
 
     /**
@@ -78,7 +94,7 @@ final class MicrosoftExtract {
      * @throws StatusRuntimeException INVALID_ARGUMENT for a request the connector
      *         cannot run; FAILED_PRECONDITION for security without a certificate
      */
-    SyncCursor check(ExtractRequest request, List<String> namedSites, boolean certificate) {
+    CrawlCursor check(ExtractRequest request, List<String> namedSites, boolean certificate) {
         String connectionId = request.getConnection().getConnectionId();
         for (String kind : request.getKindsList()) {
             if (!EXTRACTED.contains(kind)) {
@@ -99,11 +115,11 @@ final class MicrosoftExtract {
                     + "app-only tokens issued for a client secret: the connection needs client_certificate_pem")
                     .asRuntimeException();
         }
-        SyncCursor.Builder since = SyncCursor.newBuilder();
+        CrawlCursor.Builder since = CrawlCursor.newBuilder();
         for (ScopeCursor cursor : request.getSinceList()) {
             if (!cursor.hasScope()) {
-                throw invalid("since holds a connection-wide cursor; this connector returns one per drive, "
-                        + "list and site");
+                mergeDirectory(since, cursor.getCursor());
+                continue;
             }
             String id = nativeId(cursor.getScope(), connectionId,
                     Set.of(MicrosoftKinds.SITE, MicrosoftKinds.DRIVE, MicrosoftKinds.LIST), "since.scope");
@@ -126,7 +142,7 @@ final class MicrosoftExtract {
      * @throws IOException when Graph or SharePoint cannot be read
      * @throws InterruptedException when the calling thread is interrupted
      */
-    void run(ExtractRequest request, ExtractOptions options, SyncCursor since, List<String> sites,
+    void run(ExtractRequest request, ExtractOptions options, CrawlCursor since, List<String> sites,
             Consumer<ExtractEvent> out, BooleanSupplier cancelled) throws IOException, InterruptedException {
         Instant started = clock.instant();
         String connectionId = request.getConnection().getConnectionId();
@@ -151,8 +167,17 @@ final class MicrosoftExtract {
         for (String siteId : sites) {
             sink.completeSite(siteId, options.getIncludeLists(), started);
         }
-        sink.completeConnection(request.getScopeCount() == 0, started);
+        Set<String> directory = new HashSet<>(request.getKindsList());
+        directory.retainAll(DirectoryPass.KINDS);
+        DirectoryPass.Result read = directory.isEmpty() ? null
+                : new DirectoryPass(session, fetch, clock, connectionId,
+                        request.getOnExpiredCursor() == ExpiredCursorPolicy.EXPIRED_CURSOR_POLICY_RESWEEP)
+                        .run(directory, since, sink::emit);
+        sink.completeConnection(request.getScopeCount() == 0, read == null ? List.of() : read.listed(), started);
         pass.addAllCursors(sink.cursors());
+        if (read != null) {
+            pass.addCursors(ScopeCursor.newBuilder().setCursor(CrawlCursors.encode(read.cursor())));
+        }
         if (request.getIncludeSecurity() && result != null) {
             for (String siteId : sites) {
                 pass.addCursors(ScopeCursor.newBuilder()
@@ -167,34 +192,34 @@ final class MicrosoftExtract {
     }
 
     /** What the crawler covers and reads for a pass. */
-    private MicrosoftCrawler.Options crawlerOptions(ExtractRequest request, ExtractOptions options, SyncCursor since,
+    private MicrosoftCrawler.Options crawlerOptions(ExtractRequest request, ExtractOptions options, CrawlCursor since,
             List<String> sites) {
         DriveItemExpander.Flags flags = DriveItemExpander.Flags.of(options.hasItemInclude(),
                 options.getItemInclude(), true);
         String folder = options.getFolderPath().isBlank() ? session.config().folderPath() : options.getFolderPath();
-        return new MicrosoftCrawler.Options(List.of(), sites, folder, false, 0, flags.listColumns(),
+        return new MicrosoftCrawler.Options(List.of(), sites, folder, flags.listColumns(),
                 flags.permissions(), flags.retentionLabel(), flags.publication(), options.getIncludeLists(),
                 options.getListItemInclude().getDriveItem(), options.getListItemInclude().getPermissions(),
                 options.getDeltaPreferences(), options.getIncludeSystem(), request.getIncludeSecurity(), since);
     }
 
     /** Adds the cursor of one scope to the merged cursor; it must hold that scope's entry alone. */
-    private void merge(SyncCursor.Builder since, String kind, String nativeId, String encoded) {
-        SyncCursor cursor;
+    private void merge(CrawlCursor.Builder since, String kind, String nativeId, String encoded) {
+        CrawlCursor cursor;
         try {
-            cursor = SyncCursors.decode(encoded, session.config().graphBaseUrl());
+            cursor = CrawlCursors.decode(encoded, session.config().graphBaseUrl());
         } catch (IllegalArgumentException e) {
             throw invalid("since holds a cursor this connector did not return: " + e.getMessage());
         }
         int entries = cursor.getDriveDeltaLinksCount() + cursor.getListDeltaLinksCount()
                 + cursor.getSecurityChangeTokensCount();
-        boolean own = entries == 1 && switch (kind) {
+        boolean own = entries == 1 && cursor.getUsersDeltaLink().isEmpty() && cursor.getGroupsDeltaLink().isEmpty()
+                && switch (kind) {
             case MicrosoftKinds.DRIVE -> cursor.containsDriveDeltaLinks(nativeId);
             case MicrosoftKinds.LIST -> cursor.containsListDeltaLinks(nativeId);
             default -> cursor.containsSecurityChangeTokens(nativeId);
         };
-        if (!own || !cursor.getSitesDeltaLink().isEmpty() || !cursor.getUsersDeltaLink().isEmpty()
-                || !cursor.getGroupsDeltaLink().isEmpty()) {
+        if (!own || !cursor.getSitesDeltaLink().isEmpty()) {
             throw invalid("since holds a cursor of " + kind + " " + nativeId + " that names another scope");
         }
         since.putAllDriveDeltaLinks(cursor.getDriveDeltaLinksMap())
@@ -202,9 +227,27 @@ final class MicrosoftExtract {
                 .putAllSecurityChangeTokens(cursor.getSecurityChangeTokensMap());
     }
 
+    /** Adds the connection-wide cursor to the merged cursor; it must hold directory links alone. */
+    private void mergeDirectory(CrawlCursor.Builder since, String encoded) {
+        if (encoded.isEmpty()) {
+            return;
+        }
+        CrawlCursor cursor;
+        try {
+            cursor = CrawlCursors.decode(encoded, session.config().graphBaseUrl());
+        } catch (IllegalArgumentException e) {
+            throw invalid("since holds a cursor this connector did not return: " + e.getMessage());
+        }
+        if (cursor.getDriveDeltaLinksCount() + cursor.getListDeltaLinksCount()
+                + cursor.getSecurityChangeTokensCount() > 0 || !cursor.getSitesDeltaLink().isEmpty()) {
+            throw invalid("since holds a connection-wide cursor that names a drive, list or site");
+        }
+        since.setUsersDeltaLink(cursor.getUsersDeltaLink()).setGroupsDeltaLink(cursor.getGroupsDeltaLink());
+    }
+
     /** The cursor of a site: its change log token; empty when the log could not be read. */
     private static String siteCursor(String token, String siteId) {
-        return token.isEmpty() ? "" : SyncCursors.encode(SyncCursor.newBuilder()
+        return token.isEmpty() ? "" : CrawlCursors.encode(CrawlCursor.newBuilder()
                 .putSecurityChangeTokens(siteId, token).build());
     }
 
@@ -313,7 +356,8 @@ final class MicrosoftExtract {
                 }
             }
             if (entity.hasAccess() && entity.getAccess().getCompleteness()
-                    == AclCompleteness.ACL_COMPLETENESS_UNAVAILABLE) {
+                    == AclCompleteness.ACL_COMPLETENESS_UNAVAILABLE
+                    && !DirectoryPass.KINDS.contains(entity.getRef().getKind())) {
                 securityGaps.add(site(entity));
             }
         }
@@ -345,7 +389,7 @@ final class MicrosoftExtract {
             if (!kinds.isEmpty()) {
                 listed.retainAll(kinds);
             }
-            SyncCursor.Builder cursor = SyncCursor.newBuilder();
+            CrawlCursor.Builder cursor = CrawlCursor.newBuilder();
             if (drive) {
                 cursor.putDriveDeltaLinks(nativeId, snapshot.getCursor());
             } else {
@@ -356,7 +400,7 @@ final class MicrosoftExtract {
                     partialSites.add(snapshot.getSiteId());
                 }
                 cursors.put(kind + "/" + nativeId, ScopeCursor.newBuilder().setScope(scope)
-                        .setCursor(SyncCursors.encode(cursor.build())).build());
+                        .setCursor(CrawlCursors.encode(cursor.build())).build());
                 out.accept(ExtractEvent.newBuilder().setScopeCompleted(ScopeCompleted.newBuilder()
                         .setScope(scope)
                         .setSnapshotId(snapshot.getSnapshotId())
@@ -400,8 +444,11 @@ final class MicrosoftExtract {
             }
         }
 
-        /** The marker of what belongs to no site: the sites, listed in full when the pass named none. */
-        void completeConnection(boolean everySite, Instant started) {
+        /**
+         * The marker of what belongs to no site: the sites, listed in full when
+         * the pass named none, and the directory kinds read in full.
+         */
+        void completeConnection(boolean everySite, List<String> directoryListed, Instant started) {
             synchronized (lock) {
                 ScopeCompleted.Builder marker = ScopeCompleted.newBuilder()
                         .setSnapshotId(UUID.randomUUID().toString())
@@ -411,11 +458,12 @@ final class MicrosoftExtract {
                 if (everySite && (kinds.isEmpty() || kinds.contains(MicrosoftKinds.SITE))) {
                     marker.addEnumeratedKinds(MicrosoftKinds.SITE);
                 }
+                marker.addAllEnumeratedKinds(directoryListed);
                 out.accept(ExtractEvent.newBuilder().setScopeCompleted(marker).build());
             }
         }
 
-        /** The cursor of every drive and list the pass swept. */
+        /** The cursor of every drive and list the pass swept; the directory's is added by the pass. */
         List<ScopeCursor> cursors() {
             synchronized (lock) {
                 return List.copyOf(cursors.values());

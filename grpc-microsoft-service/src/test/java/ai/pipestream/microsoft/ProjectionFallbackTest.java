@@ -1,15 +1,12 @@
 package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.AuthMode;
-import ai.pipestream.microsoft.v1.DegradedProjection;
 import ai.pipestream.microsoft.v1.DegradedProjections;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.DriveItemInclude;
 import ai.pipestream.microsoft.v1.GetItemRequest;
 import ai.pipestream.microsoft.v1.ListChildrenRequest;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
-import ai.pipestream.microsoft.v1.SyncRequest;
-import ai.pipestream.microsoft.v1.SyncResponse;
 import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
 import io.grpc.Server;
@@ -23,8 +20,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -70,7 +65,7 @@ class ProjectionFallbackTest {
                 AuthMode.AUTH_MODE_UNSPECIFIED));
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(executor)
-                .addService(new MicrosoftGrpcService(config, files, 0, null, 4))
+                .addService(new MicrosoftGrpcService(config, files, 4))
                 .build().start();
         channel = InProcessChannelBuilder.forName(name).build();
         stub = MicrosoftServiceGrpc.newBlockingStub(channel).withInterceptors(
@@ -159,32 +154,6 @@ class ProjectionFallbackTest {
         assertThat(failure.getStatus().getCode()).isEqualTo(Status.Code.PERMISSION_DENIED);
         // The children read never got an answer, so nothing was answered degraded.
         assertThat(trailers.get().get(ProjectionReport.TRAILER)).isNull();
-    }
-
-    @Test
-    void aSyncCountsEveryReadOfAKindOnceInTheTrailer() {
-        for (String drive : List.of("d1", "d2")) {
-            fake.stub("/drives/" + drive + "?$select=" + GraphPaths.DRIVE_SELECT,
-                    error(400, "invalidRequest", "Invalid $select: the system facet is not supported"));
-            fake.stub("/drives/" + drive, MicrosoftFixtures.driveJson(drive, "Docs " + drive));
-            fake.stub("/drives/" + drive + "/root/delta?$select=" + GraphPaths.driveItemSelect(false),
-                    error(400, "BadRequest", SELECT_REJECTED));
-            fake.stub("/drives/" + drive + "/root/delta", MicrosoftFixtures.deltaJson(
-                    fake.baseUrl() + "/drives/" + drive + "/root/delta?token=t1",
-                    MicrosoftFixtures.fileJson("f-" + drive, "a.txt", drive)));
-        }
-
-        List<SyncResponse> responses = new ArrayList<>();
-        stub.sync(SyncRequest.newBuilder().addDriveIds("d1").addDriveIds("d2").build())
-                .forEachRemaining(responses::add);
-
-        assertThat(responses.get(responses.size() - 1).getEventCase())
-                .isEqualTo(SyncResponse.EventCase.RESUME_CURSOR);
-        DegradedProjections degraded = trailers.get().get(ProjectionReport.TRAILER);
-        assertThat(degraded.getProjectionsList()).extracting(DegradedProjection::getRoute,
-                DegradedProjection::getReads).containsExactly(
-                org.assertj.core.groups.Tuple.tuple("/drives/d1", 2L),
-                org.assertj.core.groups.Tuple.tuple("/drives/d1/root/delta", 2L));
     }
 
     @Test

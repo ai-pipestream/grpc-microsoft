@@ -30,12 +30,11 @@ build. Do not change how tests are run.
 | Module | What |
 |---|---|
 | `grpc-microsoft-api` | `ai.pipestream.microsoft.v1`. `microsoft_service.proto` is the service; `drive.proto`, `list.proto`, `site.proto`, `permission.proto`, `write.proto`, `directory.proto` (Entra), `site_security.proto` (SharePoint groups, role assignments, `SiteAcl`, `SiteAdmins`), `site_change.proto` (the SharePoint change log), `term_store.proto`, `microsoft_admin_service.proto`, `change_feed.proto` (`MicrosoftChangeService`), `rpc_role.proto` (the `rpc_role` option every rpc of `MicrosoftService` carries: read, generic or write) and `connector.proto` (the settings, secrets and options of the connector platform's `ConnectorService`). |
-| `grpc-microsoft-service` | The process (port 9096). `MicrosoftGrpcService` (rpc handlers), `GraphClient`, `GraphAuth` and `ClientCertificate` (secret or certificate sign-in), `MicrosoftSessions` (the process connection), `MicrosoftMapper`, `MicrosoftCrawler` (`Sync`, delta), `WritePlans`, `UploadHandler`, `MutateHandler` (`$batch`), `ListFieldWriter` and `ColumnSpecs` (typed column values), `SharePointRest`, `SiteSecurityReader`, `SiteSecurityWriter`, `SiteSecurityMapper` and `SiteChanges` (`getchanges`), `DirectoryWriter` (Entra group writes), `PermissionWriter` (sharing links, invitations, permission changes). Change stream: `MicrosoftChangeGrpcService`, `GraphSubscriptions`, `SubscriptionRenewer`, `NotificationReceiver`, `NotificationBus`. Connector platform: `MicrosoftConnectorGrpcService` (`ai.pipestream.integration.v1.ConnectorService`: Describe, Probe, Discover, Extract, Fetch, Write, WatchChanges and InvokeAction), `MicrosoftExtract` (one Extract pass over the crawler), `MicrosoftWatch` (the passes of one `WatchChanges` call; the stream is grpc-integration's `WatchStream`), `MicrosoftFetch` (one entity by its native id) and `MicrosoftAccessFetch` (a permission, `site_acl`, `site_group`, `site_admins` or an Entra `group` with its direct members, and with `include_security` which `site_acl` applies to a drive, list or item; the SharePoint kinds and `include_security` need the certificate), `MicrosoftWrite` (one write of drive items and list items; its frames run in grpc-integration's `WriteStream`) and `ContentUpload` (the bytes of a write), `MicrosoftActions` (the custom actions: every rpc of `MicrosoftService` whose `rpc_role` is `RPC_KIND_READ` or `RPC_KIND_WRITE`; a write rpc names the entities it wrote in the write table, for its receipts; the action runs the rpc's own handler, whose failure reaches it through `MicrosoftGrpcService.FAILURE_TAP`; `MicrosoftAccessActions` holds the rows of the permission, role, site group and Entra group rpcs), `MicrosoftKinds` (one kind per `MicrosoftEntity` variant), `MicrosoftEntities` (envelopes), `ConnectorErrors`. |
+| `grpc-microsoft-service` | The process (port 9096). `MicrosoftGrpcService` (rpc handlers), `GraphClient`, `GraphAuth` and `ClientCertificate` (secret or certificate sign-in), `MicrosoftSessions` (the process connection), `MicrosoftMapper`, `MicrosoftCrawler` (one delta-driven pass), `WritePlans`, `UploadHandler`, `MutateHandler` (`$batch`), `ListFieldWriter` and `ColumnSpecs` (typed column values), `SharePointRest`, `SiteSecurityReader`, `SiteSecurityWriter`, `SiteSecurityMapper` and `SiteChanges` (`getchanges`), `DirectoryWriter` (Entra group writes), `PermissionWriter` (sharing links, invitations, permission changes). Change stream: `MicrosoftChangeGrpcService`, `GraphSubscriptions`, `SubscriptionRenewer`, `NotificationReceiver`, `NotificationBus`. Connector platform: `MicrosoftConnectorGrpcService` (`ai.pipestream.integration.v1.ConnectorService`: Describe, Probe, Discover, Extract, Fetch, Write, WatchChanges and InvokeAction), `MicrosoftExtract` (one Extract pass over the crawler), `DirectoryPass` (Entra users and groups of a pass whose kinds name them, by Graph delta from the connection-wide cursor), `MicrosoftWatch` (the passes of one `WatchChanges` call, the next one started early by a change notification for its tenant; the stream is grpc-integration's `WatchStream`), `MicrosoftFetch` (one entity by its native id) and `MicrosoftAccessFetch` (a permission, `site_acl`, `site_group`, `site_admins` or an Entra `group` with its direct members, and with `include_security` which `site_acl` applies to a drive, list or item; the SharePoint kinds and `include_security` need the certificate), `MicrosoftWrite` (one write of drive items and list items; its frames run in grpc-integration's `WriteStream`) and `ContentUpload` (the bytes of a write), `MicrosoftActions` (the custom actions: every rpc of `MicrosoftService` whose `rpc_role` is `RPC_KIND_READ` or `RPC_KIND_WRITE`; a write rpc names the entities it wrote in the write table, for its receipts; the action runs the rpc's own handler, whose failure reaches it through `MicrosoftGrpcService.FAILURE_TAP`; `MicrosoftAccessActions` holds the rows of the permission, role, site group and Entra group rpcs), `MicrosoftKinds` (one kind per `MicrosoftEntity` variant), `MicrosoftEntities` (envelopes), `ConnectorErrors`. |
 | `grpc-microsoft-admin` | `MicrosoftAdminService`: list, ensure (with `dry_run`) and revoke per-site application grants. The only process that signs in with `Sites.FullControl.All`; deployed on its own. Default port 9097, the same as the sync ledger's default. |
 | `grpc-microsoft-connector` | Microsoft Copilot / Graph Connector Agent adapter (port 30303). Its `Contracts/` protos are a frozen MIT copy of Microsoft's wire and are outside the Buf workspace. |
 | `grpc-microsoft-output` | Store keys, OKF catalog mapping, the `microsoft-connector` output format; `src/main/okf/microsoft.okf.txtpb`, the OKF sink's CEL rules. |
 | `grpc-microsoft-mcp` | `microsoft_*` tools for the combined MCP server. |
-| `grpc-microsoft-connect` | Kafka Connect source. |
 
 ## Contract references
 
@@ -72,7 +71,7 @@ checks every committed file in every build, including percent-encoded
 email addresses.
 
 The write replay can save the records its security and directory reads
-answered (`Sync` with `include_security`, `ListUsers`, a full `DeltaGroups`,
+answered (a security crawl pass, `ListUsers`, a full `DeltaGroups`,
 one group with its owners) as length-delimited protobuf, one file per kind.
 protomolt's ACL mapping tests use those files:
 
@@ -122,21 +121,19 @@ Reviewers do not dispatch them.
 - Updates and deletes send `expected_etag` as If-Match; 412 maps to
   `ABORTED`. 429 and 503 map to `RESOURCE_EXHAUSTED` / `UNAVAILABLE` with
   `RetryInfo`.
-- `Sync` with `include_security` re-reads security in full each pass. A
+- An Extract pass with `include_security` re-reads security in full each pass. A
   resumed pass reads the site's change log from
-  `SyncCursor.security_change_tokens` and emits again the items below a
+  `CrawlCursor.security_change_tokens` and emits again the items below a
   `SCOPE_ADD` or `SCOPE_DELETE` (`MicrosoftCrawler.rescopedOf`); a cursor
   older than the log's retention can miss one, and a full pass heals it.
 
 ## Review hot spots
 
-- `MicrosoftCrawler`: scoped syncs treated as full sweeps, 410 on one
-  drive's delta link, a full Sync without lists or security reconciling
-  those rows as deleted (issues #10, #14, #23). Ledger write failures now
-  fail the `Sync` (PR #20); check new sinks follow the same rule.
+- `MicrosoftCrawler` / `MicrosoftExtract`: scoped passes marked as full
+  sweeps, 410 on one drive's delta link, a pass without lists or security
+  marking those scopes complete (issues #10, #14, #23): a scope marked
+  complete lets the core reconcile everything under it as deleted.
 - `GraphPager`: silent fallback to Graph's default projection on 400 (#16).
-- Output and OKF sinks shared across connections (#17), file names stored
-  as payloads (#18).
 - `grpc-microsoft-connector`: dropped content and mismatched delete ids
   (#12, #13).
 - `SiteSecurityReader` / `SiteSecurityMapper`: Limited Access, sharing

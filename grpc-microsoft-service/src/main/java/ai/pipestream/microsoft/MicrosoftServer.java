@@ -21,8 +21,6 @@ public final class MicrosoftServer {
 
     /** Environment variable for the gRPC listen port. */
     public static final String ENV_GRPC_PORT = "MICROSOFT_GRPC_PORT";
-    /** Environment variable for the inline file byte cap. */
-    public static final String ENV_ATTACHMENT_MAX_BYTES = "MICROSOFT_ATTACHMENT_MAX_BYTES";
     /**
      * Environment variable for the {@code DownloadContent} chunk size used when a
      * request leaves {@code chunk_bytes} at 0; default
@@ -85,42 +83,9 @@ public final class MicrosoftServer {
             }
             return current.accessToken();
         }, ai.pipestream.microsoft.v1.AuthMode.AUTH_MODE_APPLICATION, http::send, limits);
-        MicrosoftChangeSink downstream = null;
         java.util.List<AutoCloseable> closables = new java.util.ArrayList<>();
-        java.util.List<MicrosoftChangeSink> sinks = new java.util.ArrayList<>();
         GraphFiles files = new GraphFiles(client);
-        if (SyncTableMicrosoftChangeSink.enabled()) {
-            SyncTableMicrosoftChangeSink syncTable = SyncTableMicrosoftChangeSink.fromEnvironment();
-            sinks.add(syncTable);
-            closables.add(syncTable);
-            LOG.log(System.Logger.Level.INFO, "microsoft-proxy sync-table sink active on {0}",
-                    System.getenv(SyncTableMicrosoftChangeSink.ENV_TARGET));
-        }
-        if (OutputMicrosoftChangeSink.enabled()) {
-            OutputMicrosoftChangeSink output = OutputMicrosoftChangeSink.fromEnvironment();
-            sinks.add(output);
-            closables.add(output);
-        }
-        if (OkfMicrosoftChangeSink.enabled() && SharePointOkfPublisher.enabled()) {
-            sinks.add(OkfMicrosoftChangeSink.fromEnvironment(files));
-            LOG.log(System.Logger.Level.INFO,
-                    "microsoft-proxy SharePoint OKF upload active spoDrive={0}",
-                    System.getenv(SharePointOkfPublisher.ENV_DRIVE_ID));
-        } else if (!OutputMicrosoftChangeSink.enabled() && OkfMicrosoftChangeSink.enabled()) {
-            sinks.add(OkfMicrosoftChangeSink.fromEnvironment(files));
-            LOG.log(System.Logger.Level.INFO,
-                    "microsoft-proxy OKF sink active dir={0} spoDrive={1}",
-                    System.getenv(ai.pipestream.okf.OkfOutput.ENV_DIR),
-                    System.getenv(SharePointOkfPublisher.ENV_DRIVE_ID));
-        }
-        if (!sinks.isEmpty()) {
-            downstream = sinks.size() == 1 ? sinks.get(0)
-                    : new CompositeMicrosoftChangeSink(sinks);
-        }
         MicrosoftGrpcService service = new MicrosoftGrpcService(config, files,
-                longSetting(ENV_ATTACHMENT_MAX_BYTES, System.getenv(ENV_ATTACHMENT_MAX_BYTES),
-                        MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES),
-                downstream,
                 intSetting(ENV_DOWNLOAD_CHUNK_BYTES, System.getenv(ENV_DOWNLOAD_CHUNK_BYTES),
                         MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES),
                 intSetting(ENV_DOWNLOAD_MAX_CHUNK_BYTES, System.getenv(ENV_DOWNLOAD_MAX_CHUNK_BYTES),
@@ -162,6 +127,7 @@ public final class MicrosoftServer {
         closables.add(service);
         MicrosoftConnectorGrpcService connector = new MicrosoftConnectorGrpcService(limits);
         connector.uploadMaxSpoolBytes(uploadMaxSpoolBytes);
+        connector.notifications(bus, config.tenantId());
         closables.add(connector);
         Server server = startNetty(
                 intSetting(ENV_GRPC_PORT, System.getenv(ENV_GRPC_PORT), DEFAULT_GRPC_PORT),
@@ -179,7 +145,7 @@ public final class MicrosoftServer {
                 Thread.currentThread().interrupt();
                 server.shutdownNow();
             } catch (Exception e) {
-                LOG.log(System.Logger.Level.WARNING, "sink close failed: {0}", e.toString());
+                LOG.log(System.Logger.Level.WARNING, "close failed: {0}", e.toString());
             }
         }, "microsoft-proxy-shutdown"));
         LOG.log(System.Logger.Level.INFO,
@@ -285,28 +251,6 @@ public final class MicrosoftServer {
         }
         try {
             return Integer.parseInt(value.trim());
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException(name + " must be a whole number (got \"" + value
-                    + "\")", e);
-        }
-    }
-
-    /**
-     * A whole-number setting.
-     *
-     * @param name the variable's name
-     * @param value the variable's value; {@code null} or blank when unset
-     * @param fallback the value when the variable is unset
-     * @return the setting
-     * @throws IllegalArgumentException naming the variable when the value is
-     *         not a whole number
-     */
-    static long longSetting(String name, String value, long fallback) {
-        if (value == null || value.isBlank()) {
-            return fallback;
-        }
-        try {
-            return Long.parseLong(value.trim());
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException(name + " must be a whole number (got \"" + value
                     + "\")", e);

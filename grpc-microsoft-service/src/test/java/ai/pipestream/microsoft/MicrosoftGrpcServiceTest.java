@@ -8,8 +8,6 @@ import ai.pipestream.microsoft.v1.ListChildrenResponse;
 import ai.pipestream.microsoft.v1.ListDrivesRequest;
 import ai.pipestream.microsoft.v1.ListSitesRequest;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
-import ai.pipestream.microsoft.v1.SyncRequest;
-import ai.pipestream.microsoft.v1.SyncResponse;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
@@ -45,8 +43,7 @@ class MicrosoftGrpcServiceTest {
                 // The service blocks on outbound flow control, as in production:
                 // a direct executor would run it on the client thread and stall.
                 .executor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor())
-                .addService(new MicrosoftGrpcService(config, files,
-                        MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES))
+                .addService(new MicrosoftGrpcService(config, files))
                 .build()
                 .start();
         channel = InProcessChannelBuilder.forName(name).directExecutor().build();
@@ -67,13 +64,10 @@ class MicrosoftGrpcServiceTest {
     }
 
     @Test
-    void getMeAndListChildrenAndSync() {
+    void getMeAndListChildren() {
         fake.stub("/me", MicrosoftFixtures.meJson());
         fake.stub("/me/drive", MicrosoftFixtures.driveJson("drive-1", "Docs"));
         fake.stub("/drives/drive-1/root/children", MicrosoftFixtures.childrenJson(
-                MicrosoftFixtures.fileJson("file-1", "notes.txt", "drive-1")));
-        fake.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(
-                fake.baseUrl() + "/drives/drive-1/root/delta?token=t1",
                 MicrosoftFixtures.fileJson("file-1", "notes.txt", "drive-1")));
 
         assertThat(stub.getMe(GetMeRequest.getDefaultInstance()).getUser().getId())
@@ -85,11 +79,6 @@ class MicrosoftGrpcServiceTest {
         assertThat(children).extracting(r -> r.getItem().getId()).containsExactly("file-1");
         assertThat(children.get(0).getItem().getListColumnsList()).isEmpty();
 
-        List<SyncResponse> events = new ArrayList<>();
-        stub.sync(SyncRequest.getDefaultInstance()).forEachRemaining(events::add);
-        assertThat(events).anyMatch(SyncResponse::hasChange);
-        assertThat(events).anyMatch(SyncResponse::hasSnapshot);
-        assertThat(events.get(events.size() - 1).getResumeCursor()).isNotBlank();
         assertThat(fake.requests()).allMatch(r -> r.authorization().equals("Bearer token"));
     }
 
@@ -133,7 +122,6 @@ class MicrosoftGrpcServiceTest {
                 .containsExactly("Title", "Count", "Flag", "When");
         assertThat(item.getListColumns(0).getStringValue()).isEqualTo("Notes");
         assertThat(item.getListColumns(1).getIntValue()).isEqualTo(3);
-        assertThat(item.hasContent()).isFalse();
     }
 
     @Test

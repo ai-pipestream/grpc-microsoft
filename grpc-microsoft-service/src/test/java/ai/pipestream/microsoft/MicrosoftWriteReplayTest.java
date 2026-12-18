@@ -69,7 +69,7 @@ class MicrosoftWriteReplayTest {
                 run.path("driveId").asText(), run.path("suffix").asText(), Duration.ofMillis(1),
                 blobs, run.path("termSetId").asText(), termIds);
         WriteScenarios scenarios = recorded ? start(run, transport, backend)
-                : new WriteScenarios(null, null, null, backend);
+                : new WriteScenarios(null, null, null, null, backend);
 
         List<DynamicTest> tests = new ArrayList<>();
         for (WriteScenarios.Scenario scenario : scenarios.all()) {
@@ -117,8 +117,7 @@ class MicrosoftWriteReplayTest {
                 .build();
         GraphClient client = new GraphClient(graphBaseUrl, () -> "replay-token",
                 AuthMode.AUTH_MODE_APPLICATION, transport);
-        MicrosoftGrpcService service = new MicrosoftGrpcService(config, new GraphFiles(client),
-                MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES);
+        MicrosoftGrpcService service = new MicrosoftGrpcService(config, new GraphFiles(client));
         service.mutateLingerMillis(WriteScenarios.MUTATE_LINGER_MILLIS);
         service.sharePointTokens((session, resource) -> () -> "replay-token");
         executor = Executors.newVirtualThreadPerTaskExecutor();
@@ -127,6 +126,6 @@ class MicrosoftWriteReplayTest {
                 .start();
         channel = InProcessChannelBuilder.forName(name).build();
         return new WriteScenarios(MicrosoftServiceGrpc.newBlockingStub(channel),
-                MicrosoftServiceGrpc.newStub(channel), client, backend);
+                MicrosoftServiceGrpc.newStub(channel), client, service, backend);
     }
 }

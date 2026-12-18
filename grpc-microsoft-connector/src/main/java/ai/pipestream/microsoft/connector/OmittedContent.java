@@ -17,11 +17,11 @@ public record OmittedContent(Reason reason, String detail) {
         NOT_TEXT,
         /** The file, or its text once decoded, is over the content limit. */
         TOO_LARGE,
-        /** Content was asked for and MicrosoftService did not inline it. */
-        NOT_INLINED,
+        /** Content was asked for and the connector platform returned no bytes. */
+        NOT_READ,
         /** The bytes are not valid text in the file's charset. */
         NOT_DECODABLE,
-        /** Graph flagged the file as malware, so MicrosoftService did not download it. */
+        /** Graph flagged the file as malware, so the connector did not download it. */
         MALWARE
     }
 }

@@ -163,8 +163,7 @@ class MicrosoftLiveWriteIT {
                 recorder);
         String suffix = SUFFIX_TIME.format(Instant.now()) + "-"
                 + HexFormat.of().toHexDigits(new SecureRandom().nextInt());
-        MicrosoftGrpcService service = new MicrosoftGrpcService(config, new GraphFiles(client),
-                MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES);
+        MicrosoftGrpcService service = new MicrosoftGrpcService(config, new GraphFiles(client));
         service.mutateLingerMillis(WriteScenarios.MUTATE_LINGER_MILLIS);
 
         ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
@@ -175,7 +174,7 @@ class MicrosoftLiveWriteIT {
         Instant started = Instant.now();
         try {
             WriteScenarios scenarios = new WriteScenarios(MicrosoftServiceGrpc.newBlockingStub(channel),
-                    MicrosoftServiceGrpc.newStub(channel), client,
+                    MicrosoftServiceGrpc.newStub(channel), client, service,
                     new WriteScenarios.Backend(siteId, driveId, suffix, null, blobs, TERM_SET,
                             TERMS));
             folderName = scenarios.folderName();

@@ -113,7 +113,7 @@ class MicrosoftWriteRpcTest {
                 ai.pipestream.microsoft.v1.AuthMode.AUTH_MODE_UNSPECIFIED,
                 MicrosoftLimits.DEFAULTS.withMaxThrottleWait(java.time.Duration.ofSeconds(1))));
         String name = InProcessServerBuilder.generateName();
-        service = new MicrosoftGrpcService(config, files, 0);
+        service = new MicrosoftGrpcService(config, files);
         service.sharePointTokens((session, resource) -> () -> "sharepoint-token");
         server = InProcessServerBuilder.forName(name).executor(executor)
                 .addService(service).build().start();

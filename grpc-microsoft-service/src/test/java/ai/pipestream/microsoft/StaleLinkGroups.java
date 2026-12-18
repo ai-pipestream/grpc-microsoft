@@ -3,12 +3,12 @@ package ai.pipestream.microsoft;
 import ai.pipestream.microsoft.v1.DriveItemInclude;
 import ai.pipestream.microsoft.v1.ListSiteGroupMembersRequest;
 import ai.pipestream.microsoft.v1.ListSiteGroupsRequest;
+import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
 import ai.pipestream.microsoft.v1.SiteGroup;
 import ai.pipestream.microsoft.v1.SitePrincipalType;
 import ai.pipestream.microsoft.v1.SiteRoleAssignment;
-import ai.pipestream.microsoft.v1.SyncRequest;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.concurrent.TimeUnit;
 
 /** Finds the groups of sharing links that nothing on a site uses any more. */
 final class StaleLinkGroups {
@@ -43,11 +42,13 @@ final class StaleLinkGroups {
      * Reads the site's link groups, their members and every role assignment set a
      * full pass with security emits.
      *
-     * @param stub the service
+     * @param service the service, for the pass
+     * @param stub the service's stub
      * @param siteId the site
      * @return one finding for each link group, by group id
      */
-    static List<Finding> find(MicrosoftServiceGrpc.MicrosoftServiceBlockingStub stub, String siteId) {
+    static List<Finding> find(MicrosoftGrpcService service, MicrosoftServiceGrpc.MicrosoftServiceBlockingStub stub,
+            String siteId) {
         List<SiteGroup> groups = new ArrayList<>();
         stub.listSiteGroups(ListSiteGroupsRequest.newBuilder().setSiteId(siteId).build())
                 .forEachRemaining(response -> groups.add(response.getGroup()));
@@ -60,14 +61,9 @@ final class StaleLinkGroups {
                 members.put(group.getId(), count[0]);
             }
         }
-        List<MicrosoftEntity> entities = new ArrayList<>();
-        stub.withDeadlineAfter(10, TimeUnit.MINUTES).sync(SyncRequest.newBuilder().addSiteIds(siteId)
-                .setIncludeLists(true).setInclude(DriveItemInclude.getDefaultInstance())
-                .setIncludeSecurity(true).build()).forEachRemaining(response -> {
-                    if (response.hasChange()) {
-                        entities.add(response.getChange().getEntity());
-                    }
-                });
+        List<MicrosoftEntity> entities = CrawlPasses.run(service, CrawlPasses.request().sites(siteId).lists()
+                .include(DriveItemInclude.getDefaultInstance()).security()).changes().stream()
+                .map(MicrosoftChange::getEntity).toList();
         return classify(groups, members, granted(entities));
     }
 

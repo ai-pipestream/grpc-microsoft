@@ -65,7 +65,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * so this class never calls {@code GetMe}; it reads the site named by
  * {@code MICROSOFT_SITE_ID} (or lists sites when none is set) and its drives. Excluded from the default {@code test}
  * task; run with {@code ./gradlew :grpc-microsoft-service:liveSmokeTest}.
- * Never prints the secret. Never runs a full {@code Sync} crawl.
+ * Never prints the secret. Never runs a full crawl.
  */
 class MicrosoftLiveSmokeIT {
 
@@ -88,8 +88,7 @@ class MicrosoftLiveSmokeIT {
         String name = InProcessServerBuilder.generateName();
         Server server = InProcessServerBuilder.forName(name)
                 .executor(Executors.newVirtualThreadPerTaskExecutor())
-                .addService(new MicrosoftGrpcService(config, files,
-                        MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES))
+                .addService(new MicrosoftGrpcService(config, files))
                 .build()
                 .start();
         ManagedChannel channel = InProcessChannelBuilder.forName(name).build();

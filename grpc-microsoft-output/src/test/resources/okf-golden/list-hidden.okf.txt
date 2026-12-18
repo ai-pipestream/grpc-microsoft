@@ -1,0 +1,22 @@
+path: lists/list-2.md
+target_uri: urn:okf:0.2:microsoft:list:list-2
+media_type: text/plain
+kind: list
+capture: CAPTURED
+resource_body: hidden
+---
+---
+type: List
+title: hidden
+resource: "urn:okf:0.2:microsoft:list:list-2"
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "urn:okf:0.2:microsoft:list:list-2"
+    title: hidden
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+graph_id: list-2
+---
+
+* Template: 
+* Hidden: true

@@ -1,0 +1,40 @@
+path: lists/list-1/items/7.md
+target_uri: https://example.invalid/lists/tasks/7
+media_type: text/plain
+kind: list_item
+capture: CAPTURED
+resource_body: Named item
+---
+---
+type: ListItem
+title: Named item
+description: Item
+resource: "https://example.invalid/lists/tasks/7"
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "https://example.invalid/lists/tasks/7"
+    title: Named item
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+graph_id: "7"
+site_id: site-1
+list_id: list-1
+etag: "\"3\""
+---
+
+* Content type: Item
+* Created by: Ann (`u1`)
+* Last modified by: Bob
+
+## SharePoint columns
+
+| Column | Value |
+| --- | --- |
+| Title | Budget \| 2026 |
+| Count | 42 |
+| Ratio | 0.25 |
+| Big | 1.0E10 |
+| Done | true |
+| Due | 2025-12-06T05:46:40.005Z |
+| Tags | a, b |
+| Notes | line one line two |

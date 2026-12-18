@@ -70,7 +70,7 @@ message SharingRecipient {
 
 // The item, list or site a permission belongs to. Graph permissions carry no
 // back-reference; the server fills this in so a permission can travel on its
-// own (for example as a Sync change).
+// own (for example as a change of an Extract pass).
 message PermissionTarget {
   // Exactly one arm identifies the resource the permission is on.
   oneof target {

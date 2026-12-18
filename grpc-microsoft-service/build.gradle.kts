@@ -5,24 +5,14 @@ plugins {
 
 dependencies {
     implementation(project(":grpc-microsoft-api"))
-    implementation(libs.integration.sync.api)
     implementation(libs.integration.server.support)
-    implementation(libs.integration.okf)
-    implementation(project(":grpc-microsoft-output"))
-    implementation(libs.integration.output.spi)
-    runtimeOnly(libs.integration.output.filesystem)
-    runtimeOnly(libs.integration.output.s3)
     implementation(libs.grpc.netty.shaded)
     implementation(libs.grpc.services)
     implementation(libs.jackson.databind)
-    implementation(libs.kafka.clients)
     runtimeOnly(libs.log4j.core)
 
     testFixturesImplementation(libs.jackson.databind)
 
-    testImplementation(libs.integration.sync.service)
-    testImplementation(libs.integration.output.filesystem)
-    testImplementation(libs.integration.output.s3)
     testImplementation(libs.grpc.inprocess)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj)

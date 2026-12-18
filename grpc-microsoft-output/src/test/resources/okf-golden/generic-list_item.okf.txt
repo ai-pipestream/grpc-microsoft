@@ -1,0 +1,16 @@
+path: lists/_/items/_.md
+target_uri: urn:okf:0.2:microsoft:list_item:/
+media_type: text/plain
+kind: list_item
+capture: CAPTURED
+resource_body: 
+---
+---
+type: ListItem
+resource: "urn:okf:0.2:microsoft:list_item:/"
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "urn:okf:0.2:microsoft:list_item:/"
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+---

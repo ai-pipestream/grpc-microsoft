@@ -1,14 +1,15 @@
 # grpc-microsoft
 
 Microsoft Graph as typed gRPC. The proxy speaks Graph REST upstream and
-gRPC downstream for SharePoint sites, drives, and files, with a
-cursor-based `Sync` stream, an asset ledger, OKF / WARC output (optionally
-uploaded back to a SharePoint library), a Kafka Connect source, MCP tools,
-and a Microsoft Copilot (Graph Connector Agent) connector process.
+gRPC downstream for SharePoint sites, drives, files, lists, security and
+Entra groups. It serves the connector platform's `ConnectorService`
+(delta-driven Extract passes, Fetch, Write, WatchChanges and actions),
+streams Graph change notifications, ships the OKF sink's rule file, MCP
+tools, and a Microsoft Copilot (Graph Connector Agent) connector process.
 
-The shared, source-neutral pieces (sync ledger and connection catalog,
-output SPI and stores, OKF writer, the combined MCP server, Kafka Connect
-base classes) live in
+The shared, source-neutral pieces (the connector platform core: catalog,
+ledger, entity runs, sinks including the OKF sink, the combined MCP
+server) live in
 [grpc-integration](https://github.com/ai-pipestream/grpc-integration).
 This repo was split out of
 [grpc-confluence](https://github.com/ai-pipestream/grpc-confluence) with
@@ -29,16 +30,15 @@ Group `ai.pipestream.microsoft`, version `0.1.0-SNAPSHOT`.
 |---|---|---|
 | `grpc-microsoft-api` | | The API proto contract (`ai.pipestream.microsoft.v1`). 1:1 Microsoft Graph surface we crawl, validated for gRPC. |
 | `grpc-microsoft-service` | 9096 | Live Graph proxy for sites, drives, and files. |
-| `grpc-microsoft-output` | | Graph store keys, OKF catalog mapping, the `microsoft-connector` output format, its `OkfCatalogSource` registration (sync.v1 records), and the OKF sink's rule file `src/main/okf/microsoft.okf.txtpb` (CEL rules over `integration.v1` entities, kept equal to `MicrosoftCatalog` by `MicrosoftOkfRulesTest`). `./gradlew :grpc-microsoft-output:okfPlugin` writes it with its descriptor set to `build/okf/` for the sink's `SINK_PLUGIN_DIR` and compiles the rules; `check` runs it. |
-| `grpc-microsoft-connector` | 30303 | Microsoft Copilot / GCA adapter that forwards crawls to MicrosoftService. |
+| `grpc-microsoft-output` | | The OKF sink's rule file `src/main/okf/microsoft.okf.txtpb` (CEL rules over `integration.v1` entities; a file's rules read its bytes as `content`), checked against the goldens under `src/test/resources/okf-golden` by `MicrosoftOkfRulesTest`. `./gradlew :grpc-microsoft-output:okfPlugin` writes it with its descriptor set to `build/okf/` for the sink's `SINK_PLUGIN_DIR` and compiles the rules; `check` runs it. |
+| `grpc-microsoft-connector` | 30303 | Microsoft Copilot / GCA adapter: each crawl is an Extract run of a catalog connection through the connector platform core. |
 | `grpc-microsoft-mcp` | | `microsoft_*` tools for the combined `grpc-mcp` server (`McpToolProvider`). `run` starts that server with these tools. |
-| `grpc-microsoft-connect` | | Kafka Connect source (`MicrosoftSourceConnector`) and its plugin zip. |
 | `grpc-microsoft-admin` | 9097 | `MicrosoftAdminService`: lists, ensures and revokes the per-site grants of applications that hold `Sites.Selected`. The only part that runs with `Sites.FullControl.All`; deployed on its own. |
 
 ## Building
 
 The core modules are Maven dependencies
-(`ai.pipestream.integration:grpc-sync-api:0.1.0-SNAPSHOT` and friends).
+(`ai.pipestream.integration:grpc-integration-api:0.1.0-SNAPSHOT` and friends).
 There are two ways to get them:
 
 1. **Sibling checkout (recommended).** Clone grpc-integration next to
@@ -81,8 +81,10 @@ MICROSOFT_MAX_THROTTLE_WAIT_SECONDS=300  # optional; longest wait of one request
 ./gradlew :grpc-microsoft-service:run
 ```
 
-RPCs: `GetMe`, `ListSites`, `ListDrives`, `ListChildren` (stream), `GetItem`,
-`Sync` (stream). Handlers run on virtual threads.
+RPCs: `GetMe`, `ListSites`, `ListDrives`, `ListChildren` (stream), `GetItem`
+and the rest of `microsoft_service.proto`. A crawl is a
+`ConnectorService.Extract` pass (see [Connector platform](#connector-platform)).
+Handlers run on virtual threads.
 
 Each connection (the environment's, and every saved connection the
 `ConnectorService` is given) has at most `MICROSOFT_MAX_IN_FLIGHT`
@@ -90,7 +92,7 @@ requests in flight at a time (default 8). Graph requests, SharePoint REST
 requests, upload chunks and download redirects of the connection count
 together, and callers take their turn in arrival order. A request holds its slot until the response headers have
 arrived, not while a download is read. The server does not start when the
-variable is set to anything but a whole number of at least 1. Every `Sync`
+variable is set to anything but a whole number of at least 1. Every crawl
 pass logs one line at INFO with the requests the connection sent while it
 ran, the most that were in flight at once, the 429 and 503 answers and the
 time callers waited.
@@ -100,7 +102,7 @@ SharePoint REST alike, until the time its `Retry-After` names has passed
 (a number of seconds or an HTTP date). An answer that names no time ahead
 pauses them for 2 seconds, and for twice as long each time the same request
 is answered that way again. The throttled request is then sent again, so a
-`Sync` pass waits through a throttled period instead of failing.
+crawl pass waits through a throttled period instead of failing.
 `MICROSOFT_MAX_THROTTLE_WAIT_SECONDS` (default 300) is the longest one
 request waits this way in total, and the longest pause one answer sets:
 when a request has waited that long it is sent once more, and if that
@@ -135,7 +137,7 @@ fragment (a large file) in memory. `MICROSOFT_MAX_CONCURRENT_UPLOADS`
 over it is refused with `RESOURCE_EXHAUSTED` at its header, before any
 content is held. A slot is given back however the call ends.
 
-`Sync` with `include_security` also reads SharePoint's own security: each
+An Extract pass with `include_security` also reads SharePoint's own security: each
 site's groups with their members (`site_group`), the role assignments of the
 site and of every list and item that has its own (`site_acl`), and on every
 drive, list and item the id of the `site_acl` that applies to it
@@ -168,88 +170,10 @@ not allow links for anyone answers `PERMISSION_DENIED` to a request for one.
 `DeleteGroup` make, change and delete a group in the directory;
 `AddGroupMember` and `RemoveGroupMember` change its direct members.
 
-Point the proxy at a running sync-table (from grpc-integration) to record
-crawl / update / delete rows:
-
-```
-SYNC_TABLE_TARGET=localhost:9097
-SYNC_TABLE_PLAINTEXT=true
-```
-
-A sync-table write that fails ends the `Sync` with an error whose text names
-the ledger RPC and the row: `UNAVAILABLE` when the ledger could not be
-reached in time (run the `Sync` again from the cursor you hold), `INTERNAL`
-for any other refusal. No resume cursor is sent, so the delta link never
-moves past a change the ledger did not record, and the ledger is not
-reconciled against a run whose rows did not all land.
-
-The ledger is reconciled (rows the run did not write are marked deleted)
-only after a complete run: no `since_cursor`, at least one drive or list
-swept, and no narrower scope in the request than the connection's own. A
-`Sync` that names some of the connection's drives or sites, or a folder,
-never looked at the rest, so it leaves their rows and the output mirror as
-they were. Naming exactly the configured drives, or the configured site,
-still counts as complete.
-
-A complete run reconciles one kind of entity at a time, and only the kinds
-it read in full: sites, drives and drive items always; lists and list items
-only with `include_lists`; site groups and site admins only with
-`include_security`; ACLs only with `include_security` and `include_lists`
-together, because a site's lists hold ACLs too (a connection with a drive
-allowlist and no site has no lists, so there `include_security` is enough).
-A full `Sync` that leaves a flag out never read those rows and leaves them,
-and their records in the output mirror, as an earlier `Sync` wrote them.
-
-A run that is not complete still reconciles each drive and list it read
-from scratch on its own. That is the drive whose delta link Graph rejected
-with `410 Gone`: it is enumerated again without delete records, so the
-items gone from it are marked deleted in the ledger and leave the output
-mirror, while the drives still on their delta links are not touched. The
-same holds for a list, and for a `Sync` of some of the connection's drives
-without a `since_cursor`. A drive read under a `folder_path` other than the
-connection's own is not reconciled. Ledger rows carry the drive id, or
-`site_id/list_id`, as `Asset.scope`, and the run calls the sync table's
-`ReconcileScope` rpc: a sync table too old to have it answers
-`UNIMPLEMENTED`, which fails the `Sync` and reconciles nothing. Rows
-written before rows carried a scope get one the next time they are
-written; until then only a complete run reconciles them.
-
-The output and OKF bundle is one for the process, shared by every
-connection. Each record in it belongs to the connection whose `Sync` wrote
-it: a complete `Sync` of one connection replaces that connection's records
-and leaves the others in the bundle, and two `Sync` calls running at once
-each write their own records when they finish. A connection with no
-complete `Sync` yet in this process writes an incremental pass beside the
-bundle, under `increments/<connection id>/<run id>`.
-
-Completed `Sync` runs write through the grpc-integration output SPI
-(`OUTPUT_DIR`, `OUTPUT_STORE`, `OUTPUT_FORMATS`, ...; see the
-grpc-integration README). This repo adds the `microsoft-connector` format
-and the Graph OKF catalog mapping.
-
-In the OKF / WARC output a `resource` record exists only for bytes read
-from Graph. `Sync` without `include_content`, a file over
-`max_inline_bytes`, and every folder arrive as metadata. Those items keep
-their OKF markdown, marked `capture: not_fetched` in its frontmatter, and
-their link on the collection page, and they get no `resource` record:
-nothing is written in place of content that was not fetched. A drive item
-is named by its `web_url` (a `urn:okf:0.2:microsoft:item:<drive>/<item>`
-when Graph sent none), never by `download_url`: that link is
-pre-authenticated and short-lived, so it is not written to the bundle.
-
-`GetItem`, `DownloadContent` and `Sync` flatten SharePoint list-item columns
-into typed `ListColumn`s (scalars and one-level nested objects; `@odata.*`
-skipped). `ListChildren` stays a listing RPC and does not fetch columns.
-
-A `Sync` with `include_content` sets `DriveItem.content_state` on every
-drive item: `INLINED` (the bytes are in `content`), `EMPTY`,
-`OMITTED_OVER_LIMIT` (larger than `max_inline_bytes`, the server's
-`MICROSOFT_ATTACHMENT_MAX_BYTES` or what one protobuf message can hold,
-by its listed size, by the length its download declares or by what the
-download turned out to be; read it with `DownloadContent`),
-`OMITTED_NOT_A_FILE` (a folder or a package) and `OMITTED_MALWARE`. An
-item without `content` is never ambiguous. A read that did not ask for
-content leaves the state `UNSPECIFIED`.
+`GetItem` and `DownloadContent`, and drive items of an Extract pass, flatten
+SharePoint list-item columns into typed `ListColumn`s (scalars and one-level
+nested objects; `@odata.*` skipped). `ListChildren` stays a listing RPC and
+does not fetch columns.
 
 Reads ask Graph for an explicit property list, because `sharepointIds`,
 `publication`, the `system` facet and the download URL only come when
@@ -263,23 +187,38 @@ rejected query, Graph's message and how many reads were answered that way.
 A call whose reads were all answered in full carries no such trailer. Any
 other 400 fails the rpc; it is not retried without the query.
 
-To land the OKF payload **on** a SharePoint library (markdown tree + zip +
-`.warc.gz`), set a destination drive. Files larger than 4 MiB use a Graph
-upload session; the session URL is called **without** `Authorization`.
-Needs `Files.ReadWrite.All` (or equivalent) on the app. Live CI smokes stay
-read-only and do not set these.
+## Connector platform
 
-```
-OKF_SPO_DRIVE_ID=b!...
-OKF_SPO_FOLDER_PATH=/Knowledge/okf-run
-```
+`MicrosoftConnectorGrpcService` (same port) serves
+`ai.pipestream.integration.v1.ConnectorService` for the connector platform's
+core (grpc-integration). An Extract pass is delta-driven: a pass without
+cursors sweeps the connection's sites, drives and (with
+`ExtractOptions.include_lists`) lists in full and marks each swept scope
+complete, so the core reconciles what it no longer lists; a pass from the
+cursors of the one before reads only what changed, deletes included. A
+drive whose delta link Graph rejects with `410 Gone` is swept again in full.
+Entra users and groups (with their direct members) are read only when the
+pass's `kinds` name `user` or `group`: by Graph delta from the
+connection-wide cursor, in full without one (the connection-level marker
+then lists the kind, so the core reconciles it), else what changed since
+it, removals as deletes. A changed user and every group are read again in
+full. A pass whose kinds name only these reads no site. They need the
+Entra permissions of `DeltaUsers` and `DeltaGroups`.
+File bytes are not on the entity: the core reads them through `Fetch` when a
+sink or hook asks for them (`EntityService.ReadContent`), so there is no
+inline content limit in this process. Ledger, outputs and OKF bundles
+belong to the core and its sinks; this process keeps no state of a pass.
 
-## Change feed
+## Change notifications
 
-`MicrosoftChangeService` (same port) streams changes continuously.
-`WatchChanges` runs `Sync` passes back to back and polls by default. Graph
-change notifications only shorten the wait, and need a receiver Graph can
-reach over HTTPS:
+`MicrosoftChangeService` (same port) receives Graph change notifications
+and streams them with `WatchNotifications`. The connector platform's
+`WatchChanges` runs Extract passes on its own interval (default 15
+minutes), and starts the next pass at once when a change notification
+arrives for the tenant the watch reads (a change, a missed notification or
+a removed subscription; within a second). Subscriptions belong to the
+environment's connection, so a watch of another tenant runs on its
+interval alone. Notifications need a receiver Graph can reach over HTTPS:
 
 | Variable | What |
 |---|---|
@@ -299,23 +238,12 @@ for a reauthorization, and creates a subscription again when Graph no longer
 has it. `ListSubscriptionRenewals` shows what it keeps and the last error. A
 subscription that expires while the server is down is not created again.
 
-`WatchChangesRequest.directory` adds Entra users and groups to every pass:
-`user_change` and `group_change` messages (a group change carries its member
-changes when `group_members` is set), then one `directory_snapshot` per
-kind. The first pass lists every user and group; later passes read
-`/users/delta` and `/groups/delta` from the links the resume cursor carries.
-Subscriptions on `/users`, `/groups` and `/groups/{id}/members` shorten the
-wait the same way as the ones on drives and lists.
-
-`WatchChangesRequest.site_changes` adds the SharePoint change log of the named
-sites to every pass: one `site_change` per entry, then one
-`site_change_snapshot` per site. The log names what a drive notification with
-security webhooks only hints at: the list item, list or site whose role
-assignments or inheritance changed, and the group whose members changed. The
-first pass of a site takes only the end of its log; the resume cursor carries
-the change token of each site. Changes to SharePoint groups and their members
-are only in the site collection's log (`scope`), and name the group, not the
-member. `ListSiteChanges` reads the same log on its own. Both need the
+`ListSiteChanges` reads the SharePoint change log of a site, its site
+collection or one list from a change token. The log names what a drive
+notification with security webhooks only hints at: the list item, list or
+site whose role assignments or inheritance changed, and the group whose
+members changed. Changes to SharePoint groups and their members are only in
+the site collection's log, and name the group, not the member. It needs the
 certificate credential.
 
 ## Permissions
@@ -370,8 +298,10 @@ nothing; the create, change and revoke scenario runs only with
 
 A separate process that implements Microsoft's four connector services
 (`ConnectorInfoService`, `ConnectionManagementService`,
-`ConnectorCrawlerService`, `ConnectorOAuthService`) and forwards crawls to
-`MicrosoftService`. Graph tokens stay on the Microsoft proxy.
+`ConnectorCrawlerService`, `ConnectorOAuthService`). Each crawl is one
+Extract run of a catalog connection of the connector platform core
+(`EntityService.StartExtract`, then `WatchRun`). Microsoft credentials,
+sites and drives belong to that connection; this process holds none.
 
 Connector id (stable, put this in the GCA manifest):
 `43760992-c66e-46bd-b937-b63e021aa63b`
@@ -380,31 +310,33 @@ Custom configuration JSON (GCA does not interpret this string):
 
 ```json
 {
-  "target": "localhost:9096",
+  "target": "localhost:9098",
   "plaintext": true,
-  "driveIds": [],
+  "connectionId": "sharepoint-main",
   "folderPath": "/",
   "includeContent": false
 }
 ```
 
-`ValidateAuthentication` calls `GetMe`. When custom configuration is empty,
-a `host:port` or `grpc://host:port` datasource URL is treated as the
-MicrosoftService target.
+`target` is the core's gRPC address (default `INTEGRATION_GRPC_TARGET`, then
+`localhost:9098`). `ValidateAuthentication` checks that the core serves the
+Microsoft connector; `ValidateCustomConfiguration` probes the connection
+`connectionId` names. When custom configuration is empty, a `host:port` or
+`grpc://host:port` datasource URL is treated as the core's target.
 
-Crawl checkpoints: `customMarkerData` is only ever a `Sync` resume cursor,
-or empty. Every checkpoint written while a crawl runs repeats the cursor
-the request carried, and the last one carries the cursor the pass ended
-with. An incremental crawl hands the stored cursor back as
-`SyncRequest.since_cursor`, so it is a delta pass: only what changed since
-that cursor, with each delete as a `DeletedItem`. With no stored cursor it
-is a full enumeration, which reports no deletes. A full crawl never sends a
-cursor. A `Sync` stream that ends without its terminal resume cursor was
-cut short: the crawl ends with `DatasourceError` and no new checkpoint.
+Crawl checkpoints: `customMarkerData` is only ever the cursors an Extract
+run ended with (base64url), or empty. Every checkpoint written while a crawl
+runs repeats the marker the request carried, and the last one carries the
+cursors the run ended with. An incremental crawl hands the stored cursors
+back as `StartExtractRequest.since`, so it is a delta pass: only what
+changed since then, with each delete as a `DeletedItem`. With no stored
+marker it is a full enumeration, which reports no deletes. A full crawl
+never sends cursors. A run that does not end completed fails the crawl
+with `DatasourceError` and no new checkpoint.
 
 Item ids: an item is indexed as `<drive id>/<item id>`, and a `DeletedItem`
-is sent under that same id, read from the drive item the delete carries. A
-delete that does not carry its drive item cannot name what it removes: the
+is sent under that same id, the native id of the deleted entity. A
+delete that names no item cannot name what it removes: the
 crawl ends with `DatasourceError` and no new checkpoint, since a delete
 sent under any other id would be acknowledged and remove nothing.
 
@@ -415,15 +347,17 @@ HTML. Office documents, PDFs and images are not text: their items carry
 properties only until a parser service turns them into text. The bytes are
 decoded strictly, by the byte order mark, then the media type's `charset`,
 then the charset an HTML or XML document declares, then UTF-8. The crawl
-asks `Sync` to inline at most 3 MiB per file, and sends at most 3 MiB of
-UTF-8 text per item. An item whose content is not sent is still emitted,
+reads the bytes of a text file of at most 3 MiB through
+`EntityService.ReadContent`, at the revision its change carries, and sends
+at most 3 MiB of UTF-8 text per item; a file the core cannot read leaves
+only that item without content. An item whose content is not sent is still emitted,
 and its crawl bit reports `PartialSuccess` with a message that names the
-item, the reason (`NOT_TEXT`, `TOO_LARGE`, `NOT_INLINED`, `NOT_DECODABLE`)
+item, the reason (`NOT_TEXT`, `TOO_LARGE`, `NOT_READ`, `NOT_DECODABLE`, `MALWARE`)
 and what was found. The last bit of the crawl counts those items. With
 `includeContent` off, nothing is reported: no content was asked for.
 
 ```
-MICROSOFT_GRPC_TARGET=localhost:9096
+INTEGRATION_GRPC_TARGET=localhost:9098
 CONNECTOR_GRPC_PORT=30303
 ./gradlew :grpc-microsoft-connector:run
 ```
@@ -436,61 +370,20 @@ CONNECTOR_GRPC_PORT=30303
 from grpc-integration (for the Docker image: `/opt/mcp/ext`) and it adds:
 
 ```
-microsoft_get_me / microsoft_sync
+microsoft_get_me
 ```
 
 The server dials `MICROSOFT_GRPC_TARGET` (default `localhost:9096`). To
-run that server with the Microsoft tools from this repo (plus the core
-`app_*`, `connection_*`, and `sync_table_*` tools):
+run that server with the Microsoft tools from this repo (plus the core's
+`catalog_*`, `entity_*` and `ledger_*` tools, which dial
+`INTEGRATION_GRPC_TARGET`):
 
 ```
 MCP_PORT=8090
 MICROSOFT_GRPC_TARGET=localhost:9096
-SYNC_TABLE_TARGET=localhost:9097
+INTEGRATION_GRPC_TARGET=localhost:9098
 ./gradlew :grpc-microsoft-mcp:run
 ```
-
-## Kafka Connect
-
-`./gradlew :grpc-microsoft-connect:connectPluginZip` builds
-`grpc-microsoft-connect/build/distributions/grpc-microsoft-connect-0.1.0-SNAPSHOT-plugin.zip`.
-Drop it on a Connect worker `plugin.path`. Values are raw `MicrosoftChange`
-protobuf bytes. Prefer `grpc.target` so the worker talks to the
-already-running proxy (one credential surface).
-
-```json
-{
-  "name": "microsoft-source",
-  "config": {
-    "connector.class": "ai.pipestream.connect.MicrosoftSourceConnector",
-    "topic": "microsoft.changes",
-    "grpc.target": "localhost:9096",
-    "grpc.plaintext": "true"
-  }
-}
-```
-
-The Connect offset is the pass's resume cursor (an encoded `SyncCursor`),
-in both modes. Each poll resumes from it, so after the first full
-enumeration a poll publishes only what changed, deletes included
-(`CHANGE_OPERATION_DELETE`). A `Sync` stream that ends without its resume
-cursor fails the poll, and nothing of it is committed.
-
-Direct mode (no `grpc.target`) takes `microsoft.tenant.id`,
-`microsoft.client.id`, `microsoft.client.secret`, and optionally
-`microsoft.site.id`, `microsoft.drive.ids`, `microsoft.folder.path`,
-`microsoft.graph.base.url` and `microsoft.authority` (the Entra authority
-host, for a national cloud whose Graph root the base URL names).
-`microsoft.max.throttle.wait.seconds` (default 300) is the longest one Graph
-request of a direct poll waits on 429 and 503 answers before the poll fails;
-in gRPC mode the service's `MICROSOFT_MAX_THROTTLE_WAIT_SECONDS` applies.
-
-`include.content=true` inlines file bytes on each drive item, in both
-modes. `max.inline.bytes` caps the file size (0 = what one protobuf
-message can hold, just under 2 GiB, in direct mode, and the service's own
-limit in gRPC mode); keep it under the producer's
-`max.request.size`, or one large file fails the task. A record whose file
-was not inlined says why in `DriveItem.content_state`.
 
 ## Proto lint (Buf)
 

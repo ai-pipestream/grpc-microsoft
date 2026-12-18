@@ -13,9 +13,11 @@ import ai.pipestream.integration.v1.WatchAck;
 import ai.pipestream.integration.v1.WatchChangesRequest;
 import ai.pipestream.integration.v1.WatchChangesResponse;
 import ai.pipestream.integration.v1.WatchOpen;
+import ai.pipestream.microsoft.v1.ChangeNotification;
 import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.ExtractOptions;
+import ai.pipestream.microsoft.v1.LifecycleEvent;
 import com.google.protobuf.Any;
 import com.google.protobuf.Duration;
 import io.grpc.ManagedChannel;
@@ -42,6 +44,7 @@ class MicrosoftWatchTest {
 
     private FakeGraphServer graph;
     private MicrosoftConnectorGrpcService service;
+    private final NotificationBus bus = new NotificationBus();
     private Server server;
     private ManagedChannel channel;
 
@@ -79,6 +82,7 @@ class MicrosoftWatchTest {
         graph.stub(TOKEN, "{\"access_token\":\"tok-1\",\"expires_in\":3600}");
         service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS, MicrosoftSessions.newHttpClient(),
                 InstantSource.system());
+        service.notifications(bus, "process-tenant");
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(Executors.newVirtualThreadPerTaskExecutor())
                 .addService(service).build().start();
@@ -171,5 +175,63 @@ class MicrosoftWatchTest {
         assertThat(Status.fromThrowable(frames.error).getCode()).isEqualTo(Status.Code.FAILED_PRECONDITION);
         assertThat(frames.sent).isEmpty();
         requests.onCompleted();
+    }
+
+    @Test
+    void aNotificationForTheWatchedTenantStartsTheNextPassAtOnce() throws Exception {
+        graph.stub("/sites/site-a", MicrosoftFixtures.siteJson("site-a", "a"));
+        graph.stub("/sites/site-a/drives", MicrosoftFixtures.drivesJson(MicrosoftFixtures.driveJson("drive-1",
+                "Docs")));
+        graph.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(link("d1"),
+                MicrosoftFixtures.rootJson("drive-1"), MicrosoftFixtures.fileJson("file-1", "notes.txt", "drive-1")));
+        graph.stub("/drives/drive-1/root/delta?token=d1", MicrosoftFixtures.deltaJson(link("d2"),
+                MicrosoftFixtures.fileJson("file-1", "renamed.txt", "drive-1")));
+        Frames frames = new Frames();
+        StreamObserver<WatchChangesRequest> requests = ConnectorServiceGrpc.newStub(channel).watchChanges(frames);
+
+        requests.onNext(WatchChangesRequest.newBuilder().setOpen(WatchOpen.newBuilder().setConnection(siteA())
+                .setPollInterval(Duration.newBuilder().setSeconds(3_600))).build());
+        await(() -> frames.passes().size() == 1);
+        bus.publish(ChangeNotification.newBuilder().setTenantId("other-tenant").setResource("drives/x/root")
+                .build());
+        bus.publish(ChangeNotification.newBuilder().setTenantId("tenant-1")
+                .setLifecycleEvent(LifecycleEvent.LIFECYCLE_EVENT_REAUTHORIZATION_REQUIRED).build());
+        Thread.sleep(2_500);
+        int afterIgnored = frames.passes().size();
+        bus.publish(ChangeNotification.newBuilder().setTenantId("TENANT-1").setResource("drives/drive-1/root")
+                .build());
+        await(() -> frames.passes().size() == 2);
+        requests.onCompleted();
+
+        assertThat(frames.ended.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(frames.error).isNull();
+        assertThat(afterIgnored).isEqualTo(1);
+        assertThat(frames.passes().get(1).getFull()).isFalse();
+        assertThat(graph.requestsTo("/drives/drive-1/root/delta")).extracting(FakeGraphServer.RecordedRequest::query)
+                .contains("token=d1");
+    }
+
+    @Test
+    void aNotificationOfTheProcessConnectionStartsAPassOfAWatchOnItsTenant() throws Exception {
+        graph.stub("/sites/site-a", MicrosoftFixtures.siteJson("site-a", "a"));
+        graph.stub("/sites/site-a/drives", MicrosoftFixtures.drivesJson(MicrosoftFixtures.driveJson("drive-1",
+                "Docs")));
+        graph.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(link("d1"),
+                MicrosoftFixtures.rootJson("drive-1")));
+        graph.stub("/drives/drive-1/root/delta?token=d1", MicrosoftFixtures.deltaJson(link("d1")));
+        service.notifications(bus, "tenant-1");
+        Frames frames = new Frames();
+        StreamObserver<WatchChangesRequest> requests = ConnectorServiceGrpc.newStub(channel).watchChanges(frames);
+
+        requests.onNext(WatchChangesRequest.newBuilder().setOpen(WatchOpen.newBuilder().setConnection(siteA())
+                .setPollInterval(Duration.newBuilder().setSeconds(3_600))).build());
+        await(() -> frames.passes().size() == 1);
+        bus.publish(ChangeNotification.newBuilder().setTenantId("9b1c-guid").setResource("drives/drive-1/root")
+                .setLifecycleEvent(LifecycleEvent.LIFECYCLE_EVENT_MISSED).build());
+        await(() -> frames.passes().size() == 2);
+        requests.onCompleted();
+
+        assertThat(frames.ended.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(frames.error).isNull();
     }
 }

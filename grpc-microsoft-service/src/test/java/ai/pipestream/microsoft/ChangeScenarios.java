@@ -1,38 +1,21 @@
 package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.ChangeNotification;
-import ai.pipestream.microsoft.v1.ChangeSource;
 import ai.pipestream.microsoft.v1.CreateSubscriptionRequest;
 import ai.pipestream.microsoft.v1.DeleteSubscriptionRequest;
-import ai.pipestream.microsoft.v1.DirectoryKind;
-import ai.pipestream.microsoft.v1.DirectorySnapshot;
-import ai.pipestream.microsoft.v1.DirectoryWatch;
 import ai.pipestream.microsoft.v1.GetSubscriptionRequest;
-import ai.pipestream.microsoft.v1.GroupChange;
 import ai.pipestream.microsoft.v1.LifecycleEvent;
 import ai.pipestream.microsoft.v1.ListSubscriptionRenewalsRequest;
 import ai.pipestream.microsoft.v1.ListSubscriptionsRequest;
-import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.MicrosoftChangeServiceGrpc;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
-import ai.pipestream.microsoft.v1.PassTrigger;
 import ai.pipestream.microsoft.v1.ReauthorizeSubscriptionRequest;
 import ai.pipestream.microsoft.v1.RenewalAction;
-import ai.pipestream.microsoft.v1.SiteChange;
-import ai.pipestream.microsoft.v1.SiteChangeObject;
-import ai.pipestream.microsoft.v1.SiteChangeScope;
-import ai.pipestream.microsoft.v1.SiteChangeSnapshot;
-import ai.pipestream.microsoft.v1.SiteChangeType;
-import ai.pipestream.microsoft.v1.SiteChangeWatch;
 import ai.pipestream.microsoft.v1.Subscription;
 import ai.pipestream.microsoft.v1.SubscriptionChangeType;
 import ai.pipestream.microsoft.v1.SubscriptionRenewal;
 import ai.pipestream.microsoft.v1.SubscriptionResource;
-import ai.pipestream.microsoft.v1.SyncCursor;
-import ai.pipestream.microsoft.v1.SyncRequest;
 import ai.pipestream.microsoft.v1.UpdateSubscriptionRequest;
-import ai.pipestream.microsoft.v1.WatchChangesRequest;
-import ai.pipestream.microsoft.v1.WatchChangesResponse;
 import ai.pipestream.microsoft.v1.WatchNotificationsRequest;
 import ai.pipestream.microsoft.v1.WatchNotificationsResponse;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -45,13 +28,10 @@ import io.grpc.stub.StreamObserver;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -63,8 +43,6 @@ final class ChangeScenarios {
 
     /** How long a live step waits for Graph to post a notification. */
     static final Duration NOTIFICATION_WAIT = Duration.ofMinutes(6);
-    /** How long a step waits for a WatchChanges pass. */
-    static final Duration PASS_WAIT = Duration.ofMinutes(10);
     /** Lifetime of the subscription that should make Graph ask for a reauthorization. */
     static final Duration SHORT_LIFETIME = Duration.ofMinutes(50);
     /** How long after that subscription was created a live run waits for Graph to ask. */
@@ -175,14 +153,10 @@ final class ChangeScenarios {
     private long shortLivedCreated;
     private Duration lifecycleWait = LIFECYCLE_WAIT;
     private SiteGrant siteGrant = SiteGrant.FULL_CONTROL;
-    private String directoryCursor;
-    private String userPrincipalName;
     private String fileId;
     private String linkId;
     private String entraGroupId;
     private String directorySubscriptionId;
-    private Context.CancellableContext watch;
-    private final BlockingQueue<WatchChangesResponse> watched = new LinkedBlockingQueue<>();
 
     ChangeScenarios(MicrosoftChangeServiceGrpc.MicrosoftChangeServiceBlockingStub blocking,
             MicrosoftChangeServiceGrpc.MicrosoftChangeServiceStub async,
@@ -244,11 +218,9 @@ final class ChangeScenarios {
                         "UpdateSubscription (renew)", this::update),
                 new Scenario("06-reauthorize-subscription", "ReauthorizeSubscription",
                         "ReauthorizeSubscription", this::reauthorize),
-                new Scenario("07-watch-first-pass", "WatchChanges", "WatchChanges (first pass)",
-                        this::watchStart),
                 new Scenario("08-write-file", "", "write a file (Graph helper)", this::writeFile),
                 new Scenario("09-notified-pass", "WatchNotifications",
-                        "WatchNotifications + WatchChanges pass started by a notification",
+                        "WatchNotifications streams the notification of the written file",
                         this::notifiedPass),
                 new Scenario("10-permission-notification", "",
                         "notification after a sharing link is added (security webhooks)",
@@ -271,11 +243,6 @@ final class ChangeScenarios {
                         this::createAgain),
                 new Scenario("17-delete-subscription", "DeleteSubscription", "DeleteSubscription",
                         this::delete),
-                new Scenario("18-watch-directory", "WatchChanges",
-                        "WatchChanges (every Entra user and group, with members)",
-                        this::watchDirectory),
-                new Scenario("19-watch-directory-resumed", "WatchChanges",
-                        "WatchChanges (Entra changes since the cursor)", this::watchDirectoryResumed),
                 new Scenario("20-subscribe-user", "CreateSubscription",
                         "CreateSubscription (one Entra user)", this::subscribeToAUser),
                 new Scenario("21-subscribe-group", "CreateSubscription",
@@ -283,11 +250,8 @@ final class ChangeScenarios {
                 new Scenario("22-subscribe-group-members", "CreateSubscription",
                         "CreateSubscription (the members of one Entra group)",
                         this::subscribeToGroupMembers),
-                new Scenario("23-watch-site-log", "WatchChanges",
-                        "WatchChanges (the site collection's change log: a sharing link, a group member)",
-                        this::watchSiteLog),
                 new Scenario(DIRECTORY_STEP, "",
-                        "notification after an Entra group gets a member, and the pass that reads it",
+                        "notification after an Entra group gets a member",
                         this::directoryNotification));
     }
 
@@ -306,13 +270,6 @@ final class ChangeScenarios {
         } catch (Exception | AssertionError e) {
             return new WriteScenarios.Outcome(WriteScenarios.Status.FAIL,
                     e.getClass().getSimpleName() + ": " + e.getMessage());
-        }
-    }
-
-    /** Stops any open stream. */
-    void close() {
-        if (watch != null) {
-            watch.cancel(null);
         }
     }
 
@@ -384,46 +341,8 @@ final class ChangeScenarios {
         return "reauthorized";
     }
 
-    private String watchStart() throws Exception {
-        watch = Context.current().withCancellation();
-        WatchChangesRequest request = WatchChangesRequest.newBuilder()
-                .setSync(SyncRequest.newBuilder().addDriveIds(backend.driveId()))
-                .setPollInterval(com.google.protobuf.Duration.newBuilder().setSeconds(3600))
-                .setMinInterval(com.google.protobuf.Duration.getDefaultInstance())
-                .build();
-        watch.run(() -> async.watchChanges(request, new StreamObserver<>() {
-            @Override
-            public void onNext(WatchChangesResponse value) {
-                watched.add(value);
-            }
-
-            @Override
-            public void onError(Throwable t) {
-                // A cancelled watch ends with CANCELLED.
-            }
-
-            @Override
-            public void onCompleted() {
-                // Not expected while the watch is open.
-            }
-        }));
-        List<WatchChangesResponse> pass = awaitPass(PassTrigger.PASS_TRIGGER_START);
-        long sequence = 0;
-        for (WatchChangesResponse message : pass) {
-            check(message.getSequence() == sequence + 1, "sequence jumped from " + sequence
-                    + " to " + message.getSequence());
-            sequence = message.getSequence();
-        }
-        WatchChangesResponse last = pass.get(pass.size() - 1);
-        check(!last.getResumeCursor().isBlank(), "the first pass ended without a resume cursor");
-        return "first pass: " + last.getPassCompleted().getChangeCount() + " change(s), "
-                + pass.size() + " message(s)";
-    }
-
     private String writeFile() throws Exception {
-        need(watch, "an open watch");
         if (siteGrant == SiteGrant.READ) {
-            close();
             throw new Skip("the site grant is read, so the run writes no file");
         }
         byte[] content = ChangeRecordings.content(backend.suffix());
@@ -449,19 +368,11 @@ final class ChangeScenarios {
             check(echoed != null, "WatchNotifications did not stream the notification");
             check(echoed.getNotification().getSubscriptionId().equals(subscriptionId),
                     "WatchNotifications streamed another subscription's notification");
-            List<WatchChangesResponse> pass = awaitPass(PassTrigger.PASS_TRIGGER_NOTIFICATION);
-            MicrosoftChange change = pass.stream().filter(WatchChangesResponse::hasChange)
-                    .map(WatchChangesResponse::getChange)
-                    .filter(c -> c.getEntity().getDriveItem().getName().equals(backend.fileName()))
-                    .findFirst().orElse(null);
-            check(change != null, "the notified pass did not emit the written file");
-            check(change.getSource() == ChangeSource.CHANGE_SOURCE_NOTIFICATION,
-                    "the file's change source is " + change.getSource());
-            return "notification " + first.getChangeType() + " started a pass with "
-                    + pass.get(pass.size() - 1).getPassCompleted().getChangeCount() + " change(s)";
+            check(MicrosoftChangeGrpcService.startsPass(echoed.getNotification()),
+                    "the notification would start no pass");
+            return "notification " + first.getChangeType() + " streamed by WatchNotifications";
         } finally {
             stream.cancel(null);
-            close();
         }
     }
 
@@ -606,159 +517,6 @@ final class ChangeScenarios {
         return "deleted";
     }
 
-    private String watchDirectory() throws Exception {
-        List<WatchChangesResponse> pass = directoryPass("");
-        long users = pass.stream().filter(WatchChangesResponse::hasUserChange).count();
-        long groups = pass.stream().filter(WatchChangesResponse::hasGroupChange).count();
-        long members = pass.stream().filter(WatchChangesResponse::hasGroupChange)
-                .mapToLong(message -> message.getGroupChange().getMemberChangesCount()).sum();
-        check(users > 0, "the pass listed no user");
-        check(pass.stream().filter(WatchChangesResponse::hasUserChange)
-                        .noneMatch(message -> message.getUserChange().getUser().getId().isBlank()),
-                "a user change has no id");
-        check(pass.stream().filter(WatchChangesResponse::hasGroupChange)
-                        .noneMatch(message -> message.getGroupChange().getGroup().getId().isBlank()),
-                "a group change has no id");
-        checkSnapshot(pass, DirectoryKind.DIRECTORY_KIND_USERS, ChangeSource.CHANGE_SOURCE_CRAWL, users);
-        checkSnapshot(pass, DirectoryKind.DIRECTORY_KIND_GROUPS, ChangeSource.CHANGE_SOURCE_CRAWL,
-                groups);
-        WatchChangesResponse last = pass.get(pass.size() - 1);
-        SyncCursor cursor = SyncCursor.parseFrom(Base64.getUrlDecoder().decode(last.getResumeCursor()));
-        check(!cursor.getUsersDeltaLink().isBlank() && !cursor.getGroupsDeltaLink().isBlank(),
-                "the resume cursor holds no users or groups delta link");
-        check(last.getPassCompleted().getChangeCount() >= users + groups,
-                "the pass counted " + last.getPassCompleted().getChangeCount() + " change(s)");
-        directoryCursor = last.getResumeCursor();
-        userPrincipalName = pass.stream().filter(WatchChangesResponse::hasUserChange)
-                .map(message -> message.getUserChange().getUser().getUserPrincipalName())
-                .filter(name -> !name.isBlank()).findFirst().orElse(null);
-        return users + " user(s), " + groups + " group(s) with " + members + " member change(s)";
-    }
-
-    private String watchDirectoryResumed() throws Exception {
-        List<WatchChangesResponse> pass = directoryPass(need(directoryCursor,
-                "the cursor of the directory pass"));
-        long users = pass.stream().filter(WatchChangesResponse::hasUserChange).count();
-        long groups = pass.stream().filter(WatchChangesResponse::hasGroupChange).count();
-        checkSnapshot(pass, DirectoryKind.DIRECTORY_KIND_USERS, ChangeSource.CHANGE_SOURCE_DELTA, users);
-        checkSnapshot(pass, DirectoryKind.DIRECTORY_KIND_GROUPS, ChangeSource.CHANGE_SOURCE_DELTA,
-                groups);
-        return "since the cursor: " + users + " user change(s), " + groups + " group change(s)";
-    }
-
-    private String watchSiteLog() throws Exception {
-        if (backend.siteId().isBlank()) {
-            throw new Skip("the run does not know the site of the drive");
-        }
-        need(userPrincipalName, "a directory user with a sign-in name");
-        WatchChangesRequest.Builder request = WatchChangesRequest.newBuilder()
-                .setSiteChanges(SiteChangeWatch.newBuilder().addSiteIds(backend.siteId())
-                        .setScope(SiteChangeScope.SITE_CHANGE_SCOPE_SITE_COLLECTION));
-        List<WatchChangesResponse> first;
-        try {
-            first = firstPass(request.build());
-        } catch (StatusRuntimeException e) {
-            if (e.getStatus().getCode() == Status.Code.FAILED_PRECONDITION) {
-                throw new Skip("no certificate credential: " + e.getStatus().getDescription());
-            }
-            throw e;
-        }
-        SiteChangeSnapshot start = siteSnapshot(first);
-        check(start.getSource() == ChangeSource.CHANGE_SOURCE_CRAWL && start.getChangeCount() == 0
-                        && first.stream().noneMatch(WatchChangesResponse::hasSiteChange),
-                "the first pass of the site did not start at the end of its log");
-        String cursor = first.get(first.size() - 1).getResumeCursor();
-        check(!SyncCursor.parseFrom(Base64.getUrlDecoder().decode(cursor))
-                .getSiteChangeTokensOrDefault(backend.siteId(), "").isBlank(),
-                "the resume cursor holds no change token of the site");
-
-        if (siteGrant == SiteGrant.READ) {
-            List<WatchChangesResponse> next = firstPass(request.setResumeCursor(cursor).build());
-            SiteChangeSnapshot read = siteSnapshot(next);
-            long changes = next.stream().filter(WatchChangesResponse::hasSiteChange).count();
-            check(read.getSource() == ChangeSource.CHANGE_SOURCE_DELTA
-                    && read.getChangeCount() == changes, "the snapshot is " + read.getSource()
-                    + " with " + read.getChangeCount() + " for " + changes + " change(s)");
-            return "first pass took the end of the log; the pass since the cursor read " + changes
-                    + " change(s); the site grant is read, so the run wrote nothing";
-        }
-        JsonNode item = graph.putBytes("/drives/" + backend.driveId() + "/root:/site-log-"
-                + backend.fileName() + ":/content", ChangeRecordings.content(backend.suffix()),
-                "text/plain");
-        String id = item.path("id").asText("");
-        check(!id.isBlank(), "the upload answered no item id");
-        try {
-            String link = graph.post("/drives/" + backend.driveId() + "/items/" + id + "/createLink",
-                    Recordings.JSON.createObjectNode().put("type", "view").put("scope", "organization"))
-                    .path("id").asText("");
-            check(!link.isBlank(), "the sharing link has no permission id");
-            graph.delete("/drives/" + backend.driveId() + "/items/" + id + "/permissions/" + link);
-            linkGroupGone(link);
-        } finally {
-            graph.delete("/drives/" + backend.driveId() + "/items/" + id);
-        }
-
-        if (siteGrant == SiteGrant.WRITE) {
-            List<SiteChange> changes = sinceCursor(request, cursor);
-            java.util.Map<String, Integer> kinds = kinds(changes);
-            check(changes.stream().anyMatch(change -> change.getObject()
-                    == SiteChangeObject.SITE_CHANGE_OBJECT_ITEM && change.getSecurable().hasListItem()),
-                    "the log holds no list item change: " + kinds);
-            return "first pass took the end of the log; after a file was shared: " + kinds
-                    + "; the site grant is below full control, so the run made no site group";
-        }
-        int groupId = microsoft.createSiteGroup(ai.pipestream.microsoft.v1.CreateSiteGroupRequest.newBuilder()
-                .setSiteId(backend.siteId()).setTitle("pipestream-live-change-" + backend.suffix() + "-group")
-                .setDescription("Created by a live test run; safe to delete.").build()).getGroup().getId();
-        try {
-            int memberId = microsoft.addSiteGroupMember(ai.pipestream.microsoft.v1.AddSiteGroupMemberRequest.newBuilder()
-                    .setSiteId(backend.siteId()).setGroupId(groupId)
-                    .setUserPrincipalName(userPrincipalName).build()).getMember().getId();
-            microsoft.removeSiteGroupMember(ai.pipestream.microsoft.v1.RemoveSiteGroupMemberRequest.newBuilder()
-                    .setSiteId(backend.siteId()).setGroupId(groupId).setMemberId(memberId).build());
-        } finally {
-            microsoft.deleteSiteGroup(ai.pipestream.microsoft.v1.DeleteSiteGroupRequest.newBuilder()
-                    .setSiteId(backend.siteId()).setGroupId(groupId).build());
-        }
-
-        List<SiteChange> changes = sinceCursor(request, cursor);
-        java.util.Map<String, Integer> kinds = kinds(changes);
-        check(changes.stream().anyMatch(change -> change.getObject()
-                == SiteChangeObject.SITE_CHANGE_OBJECT_ITEM && change.getSecurable().hasListItem()),
-                "the log holds no list item change: " + kinds);
-        for (SiteChangeType membership : List.of(SiteChangeType.SITE_CHANGE_TYPE_GROUP_MEMBER_ADD,
-                SiteChangeType.SITE_CHANGE_TYPE_GROUP_MEMBER_DELETE)) {
-            check(changes.stream().anyMatch(change -> change.getType() == membership
-                    && change.getObject() == SiteChangeObject.SITE_CHANGE_OBJECT_GROUP
-                    && change.getGroupId() == groupId),
-                    "the log holds no " + membership + " of the run's group: " + kinds);
-        }
-        return "first pass took the end of the log; after a file was shared and a group got and lost "
-                + "a member: " + kinds;
-    }
-
-    /** Reads the site's change log since a cursor and checks the pass's snapshot against it. */
-    private List<SiteChange> sinceCursor(WatchChangesRequest.Builder request, String cursor)
-            throws Exception {
-        List<WatchChangesResponse> next = firstPass(request.setResumeCursor(cursor).build());
-        SiteChangeSnapshot read = siteSnapshot(next);
-        List<SiteChange> changes = next.stream().filter(WatchChangesResponse::hasSiteChange)
-                .map(WatchChangesResponse::getSiteChange).toList();
-        check(read.getSource() == ChangeSource.CHANGE_SOURCE_DELTA
-                && read.getChangeCount() == changes.size(), "the snapshot is " + read.getSource()
-                + " with " + read.getChangeCount() + " for " + changes.size() + " change(s)");
-        return changes;
-    }
-
-    /** Counts changes by object and type. */
-    private static java.util.Map<String, Integer> kinds(List<SiteChange> changes) {
-        java.util.Map<String, Integer> kinds = new java.util.TreeMap<>();
-        changes.forEach(change -> kinds.merge(change.getObject().name().substring(
-                "SITE_CHANGE_OBJECT_".length()) + " " + change.getType().name().substring(
-                "SITE_CHANGE_TYPE_".length()), 1, Integer::sum));
-        return kinds;
-    }
-
     /** Reads the site's groups until none stands for the removed link; answers the number of reads. */
     private int linkGroupGone(String shareId) throws Exception {
         for (int read = 1;; read++) {
@@ -775,84 +533,7 @@ final class ChangeScenarios {
         }
     }
 
-    private static SiteChangeSnapshot siteSnapshot(List<WatchChangesResponse> pass) {
-        SiteChangeSnapshot snapshot = pass.stream()
-                .filter(WatchChangesResponse::hasSiteChangeSnapshot)
-                .map(WatchChangesResponse::getSiteChangeSnapshot).findFirst().orElse(null);
-        check(snapshot != null, "the pass sent no snapshot of the site's change log");
-        return snapshot;
-    }
-
-    /** Opens a watch with the directory on, collects its first pass and closes it. */
-    private List<WatchChangesResponse> directoryPass(String resumeCursor) throws Exception {
-        return firstPass(WatchChangesRequest.newBuilder()
-                .setResumeCursor(resumeCursor)
-                .setDirectory(DirectoryWatch.newBuilder().setUsers(true).setGroups(true)
-                        .setGroupMembers(true))
-                .build());
-    }
-
-    /** Opens a watch of the run's drive, collects its first pass and closes it. */
-    private List<WatchChangesResponse> firstPass(WatchChangesRequest watched) throws Exception {
-        Context.CancellableContext stream = Context.current().withCancellation();
-        BlockingQueue<WatchChangesResponse> seen = new LinkedBlockingQueue<>();
-        AtomicReference<Throwable> failure = new AtomicReference<>();
-        WatchChangesRequest request = watched.toBuilder()
-                .setSync(SyncRequest.newBuilder().addDriveIds(backend.driveId()))
-                .setPollInterval(com.google.protobuf.Duration.newBuilder().setSeconds(3600))
-                .build();
-        try {
-            stream.run(() -> async.watchChanges(request, new StreamObserver<>() {
-                @Override
-                public void onNext(WatchChangesResponse value) {
-                    seen.add(value);
-                }
-
-                @Override
-                public void onError(Throwable t) {
-                    failure.set(t);
-                }
-
-                @Override
-                public void onCompleted() {
-                    // Not expected while the watch is open.
-                }
-            }));
-            List<WatchChangesResponse> pass = new ArrayList<>();
-            long deadline = System.nanoTime() + PASS_WAIT.toNanos();
-            while (System.nanoTime() < deadline) {
-                WatchChangesResponse next = seen.poll(200, TimeUnit.MILLISECONDS);
-                if (next == null) {
-                    if (failure.get() != null) {
-                        throw Status.fromThrowable(failure.get()).asRuntimeException();
-                    }
-                    continue;
-                }
-                pass.add(next);
-                if (next.hasPassCompleted()) {
-                    return pass;
-                }
-            }
-            throw new AssertionError("no pass within " + PASS_WAIT.toMinutes() + " min");
-        } finally {
-            stream.cancel(null);
-        }
-    }
-
-    private static void checkSnapshot(List<WatchChangesResponse> pass, DirectoryKind kind,
-            ChangeSource source, long changes) {
-        DirectorySnapshot snapshot = pass.stream()
-                .filter(WatchChangesResponse::hasDirectorySnapshot)
-                .map(WatchChangesResponse::getDirectorySnapshot)
-                .filter(one -> one.getKind() == kind).findFirst().orElse(null);
-        check(snapshot != null, "the pass sent no snapshot of " + kind);
-        check(snapshot.getSource() == source, "the snapshot of " + kind + " is " + snapshot.getSource());
-        check(snapshot.getChangeCount() == changes, "the snapshot of " + kind + " counts "
-                + snapshot.getChangeCount() + ", the pass held " + changes);
-    }
-
     private String directoryNotification() throws Exception {
-        String cursor = need(directoryCursor, "the cursor of the directory pass");
         String userId = graph.get("/users?$top=1&$select=id").path("value").path(0).path("id").asText("");
         check(!userId.isBlank(), "the tenant lists no user");
         String name = backend.groupName();
@@ -885,24 +566,8 @@ final class ChangeScenarios {
             check(notification.getResource().toLowerCase(java.util.Locale.ROOT)
                             .contains(entraGroupId.toLowerCase(java.util.Locale.ROOT)),
                     "the notification names another resource");
-            int passes = 0;
-            GroupChange seen = null;
-            while (seen == null && passes < DIRECTORY_TRIES) {
-                passes++;
-                seen = directoryPass(cursor).stream().filter(WatchChangesResponse::hasGroupChange)
-                        .map(WatchChangesResponse::getGroupChange)
-                        .filter(change -> change.getGroup().getId().equals(entraGroupId)
-                                && change.getMemberChangesList().stream().anyMatch(
-                                        member -> member.getId().equals(userId) && !member.getRemoved()))
-                        .findFirst().orElse(null);
-                if (seen == null) {
-                    notifications.pause(Duration.ofSeconds(10));
-                }
-            }
-            check(seen != null, "no directory pass showed the group with its new member");
             return "subscribed on try " + subscribed + "; notification " + notification.getChangeType()
-                    + " for the group arrived (live: after " + waited + " s); directory pass " + passes
-                    + " since the cursor shows the group with the new member";
+                    + " for the group arrived (live: after " + waited + " s)";
         } finally {
             dropDirectoryFixtures();
         }
@@ -1056,7 +721,6 @@ final class ChangeScenarios {
 
     /** Removes what a failed run left behind. */
     void cleanUp() {
-        close();
         dropDirectoryFixtures();
         try {
             if (fileId != null) {
@@ -1111,24 +775,6 @@ final class ChangeScenarios {
             }
         }
         throw new AssertionError("no change notification within " + wait.toSeconds() + " s");
-    }
-
-    private List<WatchChangesResponse> awaitPass(PassTrigger trigger) throws InterruptedException {
-        List<WatchChangesResponse> pass = new ArrayList<>();
-        long deadline = System.nanoTime() + PASS_WAIT.toNanos();
-        while (System.nanoTime() < deadline) {
-            WatchChangesResponse next = watched.poll(500, TimeUnit.MILLISECONDS);
-            if (next == null) {
-                continue;
-            }
-            pass.add(next);
-            if (next.hasPassCompleted()) {
-                check(next.getPassCompleted().getTrigger() == trigger, "pass started by "
-                        + next.getPassCompleted().getTrigger() + ", expected " + trigger);
-                return pass;
-            }
-        }
-        throw new AssertionError("no " + trigger + " pass within " + PASS_WAIT.toMinutes() + " min");
     }
 
     private static <T> StreamObserver<T> collector(BlockingQueue<T> into) {

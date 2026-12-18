@@ -1,0 +1,21 @@
+path: entities/x-site_acl.md
+target_uri: urn:okf:0.2:microsoft:entity:x-site_acl
+media_type: text/plain
+kind: entity
+capture: CAPTURED
+resource_body: x-site_acl
+---
+---
+type: Entity
+title: x-site_acl
+resource: "urn:okf:0.2:microsoft:entity:x-site_acl"
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "urn:okf:0.2:microsoft:entity:x-site_acl"
+    title: x-site_acl
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+graph_id: x-site_acl
+---
+
+Captured Graph entity `x-site_acl`.

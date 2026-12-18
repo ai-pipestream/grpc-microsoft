@@ -1,0 +1,27 @@
+path: items/drive-1/folder-1.md
+target_uri: urn:okf:0.2:microsoft:item:drive-1/folder-1
+media_type: 
+kind: folder
+capture: NOT_FETCHED
+resource_body: 
+---
+---
+type: Folder
+title: Specs
+resource: "urn:okf:0.2:microsoft:item:drive-1/folder-1"
+tags: [folder]
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "urn:okf:0.2:microsoft:item:drive-1/folder-1"
+    title: Specs
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+graph_id: folder-1
+drive_id: drive-1
+size: "0"
+capture: not_fetched
+---
+
+* Kind: folder
+* Size: 0
+* Child count: 3

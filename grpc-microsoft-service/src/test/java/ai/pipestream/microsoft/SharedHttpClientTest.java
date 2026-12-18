@@ -94,7 +94,7 @@ class SharedHttpClientTest {
         defaults = MicrosoftConnectorConfig.builder().tenantId("default-tenant")
                 .clientId("default-client").clientCertificatePem(pem()).graphBaseUrl(base)
                 .authority(base).build();
-        service = new MicrosoftGrpcService(defaults, defaultFiles(), 0, null,
+        service = new MicrosoftGrpcService(defaults, defaultFiles(),
                 MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES,
                 MicrosoftGrpcService.DEFAULT_DOWNLOAD_MAX_CHUNK_BYTES, shared);
         String name = InProcessServerBuilder.generateName();

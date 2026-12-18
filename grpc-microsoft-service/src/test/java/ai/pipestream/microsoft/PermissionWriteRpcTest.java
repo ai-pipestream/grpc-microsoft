@@ -61,7 +61,7 @@ class PermissionWriteRpcTest {
                 .tenantId("tenant-1").clientId("client-1").clientSecret("env-secret")
                 .graphBaseUrl(fake.baseUrl()).authority(fake.baseUrl()).build();
         MicrosoftGrpcService service = new MicrosoftGrpcService(config,
-                new GraphFiles(new GraphClient(fake.baseUrl(), () -> "graph-token")), 0);
+                new GraphFiles(new GraphClient(fake.baseUrl(), () -> "graph-token")));
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(executor).addService(service).build().start();
         channel = InProcessChannelBuilder.forName(name).build();

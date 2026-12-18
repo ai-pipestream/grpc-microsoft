@@ -5,7 +5,6 @@ package ai.pipestream.microsoft.v1;
 import "ai/pipestream/microsoft/v1/common.proto";
 import "ai/pipestream/microsoft/v1/directory.proto";
 import "ai/pipestream/microsoft/v1/drive.proto";
-import "ai/pipestream/microsoft/v1/events.proto";
 import "ai/pipestream/microsoft/v1/list.proto";
 import "ai/pipestream/microsoft/v1/permission.proto";
 import "ai/pipestream/microsoft/v1/rpc_role.proto";
@@ -434,18 +433,6 @@ service MicrosoftService {
     option (rpc_role) = {kind: RPC_KIND_READ};
   }
 
-  // --- Sync ----------------------------------------------------------------
-
-  // One bounded sync pass over the requested scope: a full enumeration via
-  // delta on the first pass, incremental changes (upserts and deletes) on
-  // later passes driven by the previous resume cursor. Emits changes, one
-  // snapshot per completed drive / list sweep, then the terminal resume
-  // cursor. Deliberately bounded; a continuously tailing rpc is a possible
-  // additive later.
-  rpc Sync(SyncRequest) returns (stream SyncResponse) {
-    option (rpc_role) = {kind: RPC_KIND_GENERIC, generic_action: "Extract"};
-  }
-
   // --- Writes ------------------------------------------------------------
   //
   // Every update and delete sends `expected_etag` as If-Match; a mismatch
@@ -533,10 +520,9 @@ service MicrosoftService {
 
 // Which per-item expansions a drive-item rpc should fetch. Each costs a
 // Graph call (or an $expand) per item. When a request leaves its `include`
-// field unset the rpc keeps its first-revision behaviour (GetItem,
-// DownloadContent and Sync fetch list columns; ListChildren
-// and DeltaDriveItems fetch nothing extra); when `include` is set, exactly
-// the flags set to true are fetched.
+// field unset, GetItem, DownloadContent and an Extract pass fetch list
+// columns, and ListChildren and DeltaDriveItems fetch nothing extra; when
+// `include` is set, exactly the flags set to true are fetched.
 message DriveItemInclude {
   // Fetch the backing list item's column values into
   // DriveItem.list_columns ($expand=listItem($expand=fields)).
@@ -1461,85 +1447,6 @@ message RemoveGroupMemberRequest {
 
 // Graph answers a removed membership with no content.
 message RemoveGroupMemberResponse {}
-
-// ============================================================================
-// Sync
-// ============================================================================
-
-// Request to run one bounded Graph sync pass.
-message SyncRequest {
-  // Drive ids to sync; empty = the drives of site_ids, or the server's
-  // configured drives / site, or the signed-in user's drive.
-  repeated string drive_ids = 1;
-  // Folder path to start from on a children-walk crawl; empty = drive root.
-  // Delta-driven passes always cover the whole drive (OneDrive for Business
-  // and SharePoint support delta on the drive root only); a non-empty path
-  // filters emitted items to that subtree.
-  string folder_path = 2;
-  // When true, file bytes are inlined on file items up to max_inline_bytes.
-  bool include_content = 3;
-  // The resume cursor a previous Sync ended with. Empty = full enumeration
-  // (and the server starts tracking delta links for the next pass); set =
-  // incremental pass emitting only changes, deletes included, since then.
-  // A drive or list whose stored link Graph rejects (410 Gone) is swept in
-  // full again; its snapshot then reports CHANGE_SOURCE_CRAWL.
-  string since_cursor = 5;
-  // Largest binary to inline when include_content is set, in bytes; 0 = no
-  // limit other than the server's and what one response message can hold.
-  int64 max_inline_bytes = 6;
-  // Per-item expansions to fetch for drive items; unset = list columns only
-  // (the first-revision behaviour).
-  DriveItemInclude include = 7;
-  // Site ids whose drives (and, with include_lists, lists) are synced in
-  // addition to drive_ids.
-  repeated string site_ids = 8;
-  // When true, non-library lists of the synced sites are swept too and
-  // their items emitted as list_item changes (list items delta). A pass
-  // without it does not read lists, so it never reports a list or a list
-  // item as gone: what an earlier pass recorded for them stays as it is.
-  bool include_lists = 9;
-  // Per-item expansions to fetch for list items.
-  ListItemInclude list_item_include = 10;
-  // Delta preferences applied to every drive sweep (sharing-change
-  // reporting).
-  DeltaPreferences delta_preferences = 11;
-  // When true, system drives and hidden / system lists are swept too;
-  // default skips them.
-  bool include_system = 12;
-  // When true, the SharePoint security of the synced sites is read too:
-  // each site's groups with their members and the role assignments of every
-  // site, list and item that has its own are emitted as `site_group` and
-  // `site_acl` changes, and every emitted drive, list and item names the
-  // `site_acl` that applies to it in `acl_owner_id`. Needs a certificate
-  // credential. A pass without it does not read security, so what an
-  // earlier pass recorded for site groups, site admins and ACLs stays as it
-  // is. ACLs are found gone only by a pass that also sets include_lists,
-  // because the lists of a site hold ACLs too. A pass resumed from
-  // since_cursor also emits the items whose `acl_owner_id` moved since the
-  // last pass, and deletes the `site_acl` of a list or item that inherits
-  // again, as the site's change log reports them.
-  bool include_security = 13;
-  // Extensible key-value metadata (extension-metadata map - see convention).
-  map<string, string> metadata = 99;
-}
-
-// One streamed sync event. The stream is exactly one bounded pass: zero or
-// more change events, one snapshot per completed drive / list sweep, then
-// one terminal resume_cursor.
-message SyncResponse {
-  // The streamed event: exactly one of a change, a snapshot, or the terminal
-  // resume cursor.
-  oneof event {
-    // One entity upsert or delete from the pass.
-    MicrosoftChange change = 1;
-    // Marker for one completed drive or list sweep, carrying the delta link
-    // the sweep ended on.
-    MicrosoftSnapshot snapshot = 2;
-    // Terminal message of every Sync stream: the cursor to hand back as
-    // SyncRequest.since_cursor next time (an encoded SyncCursor).
-    string resume_cursor = 3;
-  }
-}
 
 // Request to break or restore the role inheritance of a list or list item.
 message SetSiteRoleInheritanceRequest {

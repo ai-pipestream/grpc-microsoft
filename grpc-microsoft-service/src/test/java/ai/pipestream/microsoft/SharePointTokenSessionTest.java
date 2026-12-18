@@ -98,7 +98,7 @@ class SharePointTokenSessionTest {
                 .clientId("default-client").clientCertificatePem(pem(FIRST)).graphBaseUrl(fake.baseUrl())
                 .authority(authorityUrl()).build();
         service = new MicrosoftGrpcService(defaults,
-                new GraphFiles(new GraphClient(fake.baseUrl(), () -> "default-graph-token")), 0, null,
+                new GraphFiles(new GraphClient(fake.baseUrl(), () -> "default-graph-token")),
                 MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES);
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(executor).addService(service).build().start();

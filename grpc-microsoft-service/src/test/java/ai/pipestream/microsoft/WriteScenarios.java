@@ -274,6 +274,7 @@ final class WriteScenarios {
     private final MicrosoftServiceGrpc.MicrosoftServiceBlockingStub blocking;
     private final MicrosoftServiceGrpc.MicrosoftServiceStub async;
     private final GraphClient client;
+    private final MicrosoftGrpcService service;
     private final Backend backend;
     private final String siteId;
     private final String driveId;
@@ -283,7 +284,7 @@ final class WriteScenarios {
     private String folderId;
     private SiteSecurable folderSecurable;
     private boolean inheritanceBroken;
-    /** The resume cursor of the security sync that ran while inheritance was broken. */
+    /** The cursor of the security pass that ran while inheritance was broken. */
     private String securityCursor;
     /** The end of each change log before the list item and folder stopped inheriting. */
     private final Map<SiteChangeScope, String> changeTokens = new EnumMap<>(SiteChangeScope.class);
@@ -329,13 +330,16 @@ final class WriteScenarios {
      * @param blocking the service, for unary and server-streaming rpcs
      * @param async the service, for client-streaming rpcs
      * @param client the Graph client behind the service; deletes the test list
+     * @param service the service itself; runs crawl passes with its process connection
      * @param backend what the run works on
      */
     WriteScenarios(MicrosoftServiceGrpc.MicrosoftServiceBlockingStub blocking,
-            MicrosoftServiceGrpc.MicrosoftServiceStub async, GraphClient client, Backend backend) {
+            MicrosoftServiceGrpc.MicrosoftServiceStub async, GraphClient client,
+            MicrosoftGrpcService service, Backend backend) {
         this.blocking = blocking;
         this.async = async;
         this.client = client;
+        this.service = service;
         this.backend = backend;
         this.siteId = backend.siteId();
         this.driveId = backend.driveId();
@@ -478,9 +482,9 @@ final class WriteScenarios {
                 new Scenario("set-site-role-inheritance-break", "SetSiteRoleInheritance",
                         "SetSiteRoleInheritance [list item and folder stop inheriting]",
                         this::breakInheritance),
-                new Scenario("sync-security", "Sync",
-                        "Sync [site security: groups, role assignments, owner of every item]",
-                        this::syncSecurity),
+                new Scenario("security-pass", "Extract",
+                        "Extract pass [site security: groups, role assignments, owner of every item]",
+                        this::securityPass),
                 new Scenario("revoke-link-access", "RevokeLinkAccess",
                         "RevokeLinkAccess [the directory user]", this::revokeLinkAccess),
                 new Scenario("delete-permission", "DeletePermission",
@@ -505,9 +509,9 @@ final class WriteScenarios {
                 new Scenario("set-site-role-inheritance-reset", "SetSiteRoleInheritance",
                         "SetSiteRoleInheritance [list item and folder inherit again]",
                         this::restoreInheritance),
-                new Scenario("sync-security-resumed", "Sync",
-                        "Sync [resumed after the reset: what inherits again arrives with its new owner]",
-                        this::syncSecurityResumed),
+                new Scenario("security-pass-resumed", "Extract",
+                        "Extract pass [resumed after the reset: what inherits again arrives with its new owner]",
+                        this::securityPassResumed),
                 new Scenario("list-site-changes", "ListSiteChanges",
                         "ListSiteChanges [what the break and the reset left in each log]",
                         this::siteChanges),
@@ -1883,29 +1887,16 @@ final class WriteScenarios {
         return "the list item and the test folder have their own role assignments, copied from the parent";
     }
 
-    private String syncSecurity() {
+    private String securityPass() {
         if (!inheritanceBroken) {
             throw new Skip("needs the list item and folder with their own role assignments");
         }
         need(small, "the small file");
         Map<String, ai.pipestream.microsoft.v1.MicrosoftEntity> entities = new java.util.LinkedHashMap<>();
-        try {
-            blocking.withDeadlineAfter(5, TimeUnit.MINUTES).sync(
-                    ai.pipestream.microsoft.v1.SyncRequest.newBuilder().addSiteIds(siteId)
-                            .setIncludeLists(true)
-                            .setInclude(ai.pipestream.microsoft.v1.DriveItemInclude.getDefaultInstance())
-                            .setIncludeSecurity(true).build())
-                    .forEachRemaining(response -> {
-                        if (response.hasChange()) {
-                            ai.pipestream.microsoft.v1.MicrosoftEntity entity = response.getChange().getEntity();
-                            entities.put(entity.getEntityCase() + " " + entity.getEntityId(), entity);
-                        } else if (!response.getResumeCursor().isEmpty()) {
-                            securityCursor = response.getResumeCursor();
-                        }
-                    });
-        } catch (StatusRuntimeException e) {
-            throw notGranted(e);
-        }
+        CrawlPasses.Pass pass = securityPass(securityRequest());
+        pass.changes().forEach(change -> entities.put(
+                change.getEntity().getEntityCase() + " " + change.getEntity().getEntityId(), change.getEntity()));
+        securityCursor = pass.cursor();
         check(securityCursor != null, "the pass ended without a resume cursor");
         records.put("sharepoint-sync-records", List.copyOf(entities.values()));
         String siteAcl = MicrosoftEntityIds.siteAcl(SiteSecurable.newBuilder().setSiteId(siteId).build());
@@ -2169,22 +2160,13 @@ final class WriteScenarios {
         return "the list item and the test folder inherit again";
     }
 
-    private String syncSecurityResumed() {
+    private String securityPassResumed() {
         if (securityCursor == null || inheritanceBroken) {
-            throw new Skip("needs a security sync from before the reset");
+            throw new Skip("needs a security pass from before the reset");
         }
         Map<String, ai.pipestream.microsoft.v1.MicrosoftChange> changes = new java.util.LinkedHashMap<>();
-        blocking.withDeadlineAfter(5, TimeUnit.MINUTES).sync(
-                ai.pipestream.microsoft.v1.SyncRequest.newBuilder().addSiteIds(siteId)
-                        .setIncludeLists(true)
-                        .setInclude(ai.pipestream.microsoft.v1.DriveItemInclude.getDefaultInstance())
-                        .setIncludeSecurity(true).setSinceCursor(securityCursor).build())
-                .forEachRemaining(response -> {
-                    if (response.hasChange()) {
-                        ai.pipestream.microsoft.v1.MicrosoftEntity entity = response.getChange().getEntity();
-                        changes.put(entity.getEntityCase() + " " + entity.getEntityId(), response.getChange());
-                    }
-                });
+        securityPass(securityRequest().since(securityCursor)).changes().forEach(change -> changes.put(
+                change.getEntity().getEntityCase() + " " + change.getEntity().getEntityId(), change));
         String itemAcl = MicrosoftEntityIds.siteAcl(
                 SiteSecurable.newBuilder().setListItem(listItemRef(itemId)).build());
         String folderAcl = MicrosoftEntityIds.siteAcl(folderSecurable());
@@ -2392,6 +2374,23 @@ final class WriteScenarios {
     }
 
     /** A skip when SharePoint refused the read for lack of permission; any other error as it is. */
+    private CrawlPasses.Request securityRequest() {
+        return CrawlPasses.request().sites(siteId).lists()
+                .include(ai.pipestream.microsoft.v1.DriveItemInclude.getDefaultInstance()).security();
+    }
+
+    /** Runs a crawl pass; a read the app's grant refuses skips the scenario. */
+    private CrawlPasses.Pass securityPass(CrawlPasses.Request request) {
+        try {
+            return CrawlPasses.run(service, request);
+        } catch (java.io.UncheckedIOException e) {
+            if (e.getCause() instanceof GraphClient.GraphApiException graph && graph.status() == 403) {
+                throw new Skip("the app's grant on the site does not allow this read: " + graph.getMessage());
+            }
+            throw e;
+        }
+    }
+
     private static RuntimeException notGranted(StatusRuntimeException e) {
         if (e.getStatus().getCode() != io.grpc.Status.Code.PERMISSION_DENIED) {
             return e;

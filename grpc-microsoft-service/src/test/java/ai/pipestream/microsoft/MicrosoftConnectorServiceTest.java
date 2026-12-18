@@ -162,7 +162,7 @@ class MicrosoftConnectorServiceTest {
                             Action.ACTION_WRITE);
         }
         assertThat(kinds.get("user").getActionsList()).extracting(ActionSupport::getAction)
-                .containsExactly(Action.ACTION_FETCH);
+                .containsExactly(Action.ACTION_FETCH, Action.ACTION_EXTRACT, Action.ACTION_WATCH);
         assertThat(kinds.get("permission").getActionsList()).extracting(ActionSupport::getAction)
                 .containsExactly(Action.ACTION_FETCH);
         for (String access : List.of("site_acl", "site_group", "site_admins")) {

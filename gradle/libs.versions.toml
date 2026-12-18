@@ -7,20 +7,13 @@ jackson = "2.23.0"
 log4j = "2.26.1"
 junit = "5.14.5"
 assertj = "3.27.7"
-kafka = "3.9.2"
 protobufPlugin = "0.10.1"
 mcp = "2.2.1"
 
 [libraries]
-integration-sync-api = { module = "ai.pipestream.integration:grpc-sync-api", version.ref = "integration" }
 integration-api = { module = "ai.pipestream.integration:grpc-integration-api", version.ref = "integration" }
-integration-sync-service = { module = "ai.pipestream.integration:grpc-sync-service", version.ref = "integration" }
 integration-okf = { module = "ai.pipestream.integration:grpc-okf", version.ref = "integration" }
-integration-output-spi = { module = "ai.pipestream.integration:grpc-output-spi", version.ref = "integration" }
-integration-output-filesystem = { module = "ai.pipestream.integration:grpc-output-filesystem", version.ref = "integration" }
-integration-output-s3 = { module = "ai.pipestream.integration:grpc-output-s3", version.ref = "integration" }
 integration-mcp = { module = "ai.pipestream.integration:grpc-mcp", version.ref = "integration" }
-integration-connect = { module = "ai.pipestream.integration:grpc-connect", version.ref = "integration" }
 integration-server-support = { module = "ai.pipestream.integration:grpc-server-support", version.ref = "integration" }
 integration-sinks = { module = "ai.pipestream.integration:grpc-integration-sinks", version.ref = "integration" }
 grpc-netty-shaded = { module = "io.grpc:grpc-netty-shaded", version.ref = "grpc" }
@@ -35,8 +28,6 @@ log4j-core = { module = "org.apache.logging.log4j:log4j-core", version.ref = "lo
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 assertj = { module = "org.assertj:assertj-core", version.ref = "assertj" }
-kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
-kafka-connect-api = { module = "org.apache.kafka:connect-api", version.ref = "kafka" }
 mcp-core = { module = "io.modelcontextprotocol.sdk:mcp-core", version.ref = "mcp" }
 
 [plugins]

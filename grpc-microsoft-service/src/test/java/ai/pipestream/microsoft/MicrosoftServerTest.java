@@ -92,11 +92,6 @@ class MicrosoftServerTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("MICROSOFT_DOWNLOAD_MAX_CHUNK_BYTES")
                 .hasMessageContaining("4294967296");
-        assertThatThrownBy(() -> MicrosoftServer.longSetting(
-                MicrosoftServer.ENV_ATTACHMENT_MAX_BYTES, "25MiB", 0L))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("MICROSOFT_ATTACHMENT_MAX_BYTES")
-                .hasMessageContaining("25MiB");
     }
 
     @Test
@@ -104,8 +99,5 @@ class MicrosoftServerTest {
         assertThat(MicrosoftServer.intSetting(MicrosoftServer.ENV_GRPC_PORT, null, 9096)).isEqualTo(9096);
         assertThat(MicrosoftServer.intSetting(MicrosoftServer.ENV_GRPC_PORT, "  ", 9096)).isEqualTo(9096);
         assertThat(MicrosoftServer.intSetting(MicrosoftServer.ENV_GRPC_PORT, " 7002 ", 9096)).isEqualTo(7002);
-        assertThat(MicrosoftServer.longSetting(MicrosoftServer.ENV_ATTACHMENT_MAX_BYTES, null, 0L)).isZero();
-        assertThat(MicrosoftServer.longSetting(MicrosoftServer.ENV_ATTACHMENT_MAX_BYTES, " 8589934592 ", 0L))
-                .isEqualTo(8L << 30);
     }
 }

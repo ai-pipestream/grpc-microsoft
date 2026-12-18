@@ -80,14 +80,14 @@ class MicrosoftLiveLinkGroupCleanupIT {
 
         ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
         String name = InProcessServerBuilder.generateName();
+        MicrosoftGrpcService service = new MicrosoftGrpcService(config, new GraphFiles(client));
         Server server = InProcessServerBuilder.forName(name).executor(executor)
-                .addService(new MicrosoftGrpcService(config, new GraphFiles(client),
-                        MicrosoftGrpcService.DEFAULT_ATTACHMENT_MAX_BYTES))
+                .addService(service)
                 .build().start();
         ManagedChannel channel = InProcessChannelBuilder.forName(name).build();
         try {
             MicrosoftServiceGrpc.MicrosoftServiceBlockingStub stub = MicrosoftServiceGrpc.newBlockingStub(channel);
-            List<StaleLinkGroups.Finding> findings = StaleLinkGroups.find(stub, siteId);
+            List<StaleLinkGroups.Finding> findings = StaleLinkGroups.find(service, stub, siteId);
             List<Integer> stale = findings.stream().filter(StaleLinkGroups.Finding::stale)
                     .map(finding -> finding.group().getId()).toList();
             List<Integer> deleted = new ArrayList<>();

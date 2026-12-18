@@ -16,7 +16,7 @@ option java_package = "ai.pipestream.microsoft.v1";
 option java_outer_classname = "EventsProto";
 
 // ============================================================================
-// CRAWL ENVELOPES - what the crawler emits and what Sync streams.
+// CRAWL ENVELOPES - what the crawler emits for an Extract pass.
 //
 // These messages moved here from common.proto so the entity files can be
 // split per Graph resource without an import cycle. Fully qualified names,
@@ -78,10 +78,8 @@ enum ChangeSource {
   // or the fresh enumeration after Graph rejected a delta link (410 Gone).
   // Only a CRAWL snapshot lets a consumer delete what the sweep did not see.
   CHANGE_SOURCE_CRAWL = 1;
-  // Incremental sync driven by a Graph delta token.
+  // Incremental pass driven by a Graph delta token.
   CHANGE_SOURCE_DELTA = 2;
-  // Incremental sync started early by a Graph change notification.
-  CHANGE_SOURCE_NOTIFICATION = 3;
 }
 
 // The kind of change applied to the wrapped entity.
@@ -104,8 +102,8 @@ message MicrosoftSnapshot {
   // Number of entities emitted per kind (e.g. "file": 12, "folder": 3).
   map<string, int64> entity_counts = 3;
   // The `@odata.deltaLink` the sweep ended on, for the drive, list or site
-  // catalog it covered. Feed it back through SyncRequest.since_cursor (via
-  // the terminal resume cursor) or the matching delta rpc.
+  // catalog it covered. The pass's CrawlCursor carries it to the next pass;
+  // the matching delta rpc takes it too.
   string cursor = 4;
   // When the sweep started.
   google.protobuf.Timestamp started_at = 5;
@@ -119,9 +117,8 @@ message MicrosoftSnapshot {
   // the consumer holds for this scope but the sweep did not emit are gone
   // upstream) or incremental (CHANGE_SOURCE_DELTA: unseen entities are
   // unchanged and must not be reconciled away). A sweep under
-  // SyncRequest.folder_path enumerates that folder only and says nothing
-  // about the rest of the drive. UNSPECIFIED means a first-revision
-  // server, which only did full sweeps.
+  // ExtractOptions.folder_path enumerates that folder only and says nothing
+  // about the rest of the drive.
   ChangeSource source = 9;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
@@ -146,14 +143,14 @@ message MicrosoftChange {
   map<string, string> metadata = 99;
 }
 
-// The typed content of a Sync resume cursor. The terminal
-// SyncResponse.resume_cursor string is the base64 (URL-safe, unpadded)
-// binary encoding of this message so that a client can carry it opaquely
-// while the server keeps every Graph delta link it needs to resume. The
-// server validates every link on the way back in (Graph host, matching
-// delta route) exactly as the delta rpcs do. Size grows with the number of
-// drives and lists in scope.
-message SyncCursor {
+// Where a crawl pass ended: the Graph delta links and change tokens the next
+// pass resumes from. An Extract scope cursor is the base64 (URL-safe,
+// unpadded) binary encoding of this message, holding that one scope's entry
+// (the connection-wide cursor holds the directory links), so the core
+// carries it opaquely. The server validates every link on the
+// way back in (Graph host, matching delta route) exactly as the delta rpcs
+// do.
+message CrawlCursor {
   // Drive id to the `@odata.deltaLink` its last sweep ended on.
   map<string, string> drive_delta_links = 1;
   // `site_id/list_id` to the `@odata.deltaLink` its last sweep ended on.
@@ -161,17 +158,14 @@ message SyncCursor {
   // `@odata.deltaLink` of the site catalog (`/sites/delta`), when the pass
   // enumerated sites.
   string sites_delta_link = 3;
-  // `@odata.deltaLink` of the Entra users (`/users/delta`), when a
-  // WatchChanges stream watches them. Sync does not read or write it.
-  string users_delta_link = 4;
-  // `@odata.deltaLink` of the Entra groups (`/groups/delta`), when a
-  // WatchChanges stream watches them. Sync does not read or write it.
-  string groups_delta_link = 5;
-  // Site id to the change token its SharePoint change log was last read to,
-  // when a WatchChanges stream reads it. Sync does not read or write it.
-  map<string, string> site_change_tokens = 6;
   // Site id to the change token the site's SharePoint change log was read
-  // to by the last Sync pass that read security. The next pass reads the
-  // log from it to find the items whose role assignments moved.
-  map<string, string> security_change_tokens = 7;
+  // to by the last pass that read security. The next pass reads the log
+  // from it to find the items whose role assignments moved.
+  map<string, string> security_change_tokens = 4;
+  // `@odata.deltaLink` of the Entra users (`/users/delta`) the last pass
+  // that read users ended on.
+  string users_delta_link = 5;
+  // `@odata.deltaLink` of the Entra groups with their members
+  // (`/groups/delta`) the last pass that read groups ended on.
+  string groups_delta_link = 6;
 }

@@ -1,0 +1,22 @@
+path: permissions/site-1_perm-2.md
+target_uri: urn:okf:0.2:microsoft:permission:site-1/perm-2
+media_type: text/plain
+kind: permission
+capture: CAPTURED
+resource_body: perm-2
+---
+---
+type: Permission
+title: perm-2
+resource: "urn:okf:0.2:microsoft:permission:site-1/perm-2"
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "urn:okf:0.2:microsoft:permission:site-1/perm-2"
+    title: perm-2
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+graph_id: perm-2
+---
+
+* Roles: 
+* Inherited: false

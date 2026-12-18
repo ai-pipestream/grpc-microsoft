@@ -6,7 +6,7 @@ import ai.pipestream.microsoft.v1.DeltaPreferences;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.MicrosoftSnapshot;
-import ai.pipestream.microsoft.v1.SyncCursor;
+import ai.pipestream.microsoft.v1.CrawlCursor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -71,14 +71,14 @@ class MicrosoftCrawlerTest {
                 .containsExactly("drive-1", "root", "file-1", "folder-1", "file-2");
         assertThat(sink.changes()).allMatch(c -> c.getSource() == ChangeSource.CHANGE_SOURCE_CRAWL)
                 .allMatch(c -> c.getOperation() == ChangeOperation.CHANGE_OPERATION_UPSERT)
-                .allMatch(c -> c.getCursor().equals(result.runId()));
+                .allMatch(c -> !c.getCursor().isBlank()
+                        && c.getCursor().equals(sink.changes().getFirst().getCursor()));
         MicrosoftSnapshot snapshot = sink.snapshots().get(0);
         assertThat(snapshot.getSource()).isEqualTo(ChangeSource.CHANGE_SOURCE_CRAWL);
         assertThat(snapshot.getCursor()).isEqualTo(link("d1"));
         assertThat(snapshot.getEntityCountsMap()).containsEntry("drive", 1L)
                 .containsEntry("file", 2L).containsEntry("folder", 1L).containsEntry("root", 1L);
         assertThat(result.fullSweep()).isTrue();
-        assertThat(result.complete()).isTrue();
         assertThat(result.cursor().getDriveDeltaLinksMap()).containsEntry("drive-1", link("d1"));
 
         DriveItem notes = item(sink, "file-1");
@@ -96,7 +96,7 @@ class MicrosoftCrawlerTest {
         fake.stub("/drives/drive-1/root/delta?token=d1", MicrosoftFixtures.deltaJson(link("d2"),
                 MicrosoftFixtures.fileJson("file-1", "notes.txt", "drive-1"),
                 MicrosoftFixtures.deletedJson("file-2", "drive-1")));
-        SyncCursor since = SyncCursor.newBuilder().putDriveDeltaLinks("drive-1", link("d1")).build();
+        CrawlCursor since = CrawlCursor.newBuilder().putDriveDeltaLinks("drive-1", link("d1")).build();
         InMemoryMicrosoftChangeSink sink = new InMemoryMicrosoftChangeSink();
 
         MicrosoftCrawler.Result result = new MicrosoftCrawler(config, files, sink,
@@ -116,7 +116,6 @@ class MicrosoftCrawlerTest {
         assertThat(sink.snapshots().get(0).getSource()).isEqualTo(ChangeSource.CHANGE_SOURCE_DELTA);
         assertThat(sink.snapshots().get(0).getEntityCountsMap()).containsEntry("deleted", 1L);
         assertThat(result.fullSweep()).isFalse();
-        assertThat(result.complete()).isFalse();
         assertThat(result.cursor().getDriveDeltaLinksMap()).containsEntry("drive-1", link("d2"));
     }
 
@@ -127,7 +126,7 @@ class MicrosoftCrawlerTest {
                 "resyncChangesApplyDifferences", Map.of("Location", link("fresh"))));
         fake.stub("/drives/drive-1/root/delta?token=fresh", MicrosoftFixtures.deltaJson(link("d3"),
                 MicrosoftFixtures.fileJson("file-1", "notes.txt", "drive-1")));
-        SyncCursor since = SyncCursor.newBuilder().putDriveDeltaLinks("drive-1", link("stale")).build();
+        CrawlCursor since = CrawlCursor.newBuilder().putDriveDeltaLinks("drive-1", link("stale")).build();
         InMemoryMicrosoftChangeSink sink = new InMemoryMicrosoftChangeSink();
 
         MicrosoftCrawler.Result result = new MicrosoftCrawler(config, files, sink,
@@ -138,7 +137,7 @@ class MicrosoftCrawlerTest {
         MicrosoftChange file = sink.changes().stream()
                 .filter(c -> c.getEntity().getEntityId().equals("file-1")).findFirst().orElseThrow();
         assertThat(file.getSource()).isEqualTo(ChangeSource.CHANGE_SOURCE_CRAWL);
-        assertThat(file.getCursor()).isEqualTo(result.runId());
+        assertThat(file.getCursor()).isNotBlank().doesNotStartWith("http");
         assertThat(sink.snapshots().get(0).getSource()).isEqualTo(ChangeSource.CHANGE_SOURCE_CRAWL);
         assertThat(result.fullSweep()).isTrue();
         assertThat(result.cursor().getDriveDeltaLinksMap()).containsEntry("drive-1", link("d3"));
@@ -176,11 +175,60 @@ class MicrosoftCrawlerTest {
     }
 
     @Test
+    void aPassSweepsSitesDrivesAndListsThenResumesFromItsCursor() throws Exception {
+        String site = "contoso.sharepoint.com,c1,w1";
+        String lists = "/sites/" + site + "/lists";
+        String driveLink = fake.baseUrl() + "/drives/d1/root/delta?token=a";
+        String listLink = fake.baseUrl() + lists + "/L1/items/delta?token=a";
+        fake.stub("/sites/" + site, "{\"id\":\"" + site + "\",\"name\":\"finance\"}");
+        fake.stub("/sites/" + site + "/drives", """
+                {"value":[{"id":"d1","name":"Docs","driveType":"documentLibrary"},
+                          {"id":"d9","name":"Site Assets","driveType":"documentLibrary","system":{}}]}
+                """);
+        fake.stub("/drives/d1/root/delta", MicrosoftFixtures.deltaJson(driveLink,
+                MicrosoftFixtures.fileJson("x1", "a.txt", "d1")));
+        fake.stub(lists, """
+                {"value":[{"id":"L1","name":"Tasks","list":{"template":"genericList"}},
+                          {"id":"L0","name":"Docs","list":{"template":"documentLibrary"}}]}
+                """);
+        fake.stub(lists + "/L1/items/delta", MicrosoftFixtures.deltaJson(listLink,
+                "{\"id\":\"1\",\"fields\":{\"Title\":\"T\"}}"));
+        MicrosoftCrawler.Options options = new MicrosoftCrawler.Options(List.of(), List.of(site), "", true, false,
+                false, false, true, false, false, DeltaPreferences.getDefaultInstance(), false, false,
+                CrawlCursor.getDefaultInstance());
+
+        InMemoryMicrosoftChangeSink first = new InMemoryMicrosoftChangeSink();
+        CrawlCursor cursor = new MicrosoftCrawler(config, files, first, options).crawl().cursor();
+
+        assertThat(fake.requestsTo("/drives/d9/root/delta")).isEmpty();
+        assertThat(fake.requestsTo(lists + "/L0/items/delta")).isEmpty();
+        assertThat(first.changes()).extracting(c -> c.getEntity().getEntityId())
+                .containsExactly(site, "d1", "x1", "L1", "L1/1");
+        assertThat(first.snapshots()).extracting(MicrosoftSnapshot::getSource)
+                .containsExactly(ChangeSource.CHANGE_SOURCE_CRAWL, ChangeSource.CHANGE_SOURCE_CRAWL);
+        assertThat(cursor.getDriveDeltaLinksMap()).containsEntry("d1", driveLink);
+        assertThat(cursor.getListDeltaLinksMap()).containsEntry(site + "/L1", listLink);
+
+        fake.stub("/drives/d1/root/delta?token=a", MicrosoftFixtures.deltaJson(driveLink + "b",
+                MicrosoftFixtures.deletedJson("x1", "d1")));
+        fake.stub(lists + "/L1/items/delta?token=a", MicrosoftFixtures.deltaJson(listLink + "b",
+                "{\"id\":\"1\",\"deleted\":{\"state\":\"deleted\"}}"));
+        InMemoryMicrosoftChangeSink second = new InMemoryMicrosoftChangeSink();
+        CrawlCursor next = new MicrosoftCrawler(config, files, second, options.withSince(cursor)).crawl().cursor();
+
+        assertThat(second.changes()).filteredOn(c -> c.getOperation() == ChangeOperation.CHANGE_OPERATION_DELETE)
+                .extracting(c -> c.getEntity().getEntityId()).containsExactly("x1", "L1/1");
+        assertThat(second.snapshots()).extracting(MicrosoftSnapshot::getSource)
+                .containsExactly(ChangeSource.CHANGE_SOURCE_DELTA, ChangeSource.CHANGE_SOURCE_DELTA);
+        assertThat(next.getDriveDeltaLinksMap()).containsEntry("d1", driveLink + "b");
+    }
+
+    @Test
     void withSinceKeepsEveryOtherOption() {
         MicrosoftCrawler.Options security = new MicrosoftCrawler.Options(List.of("d"), List.of("s"),
-                "/f", true, 7, true, true, true, true, true, true, true,
-                DeltaPreferences.getDefaultInstance(), true, true, SyncCursor.getDefaultInstance());
-        SyncCursor since = SyncCursor.newBuilder().putDriveDeltaLinks("d", "link").build();
+                "/f", true, true, true, true, true, true, true,
+                DeltaPreferences.getDefaultInstance(), true, true, CrawlCursor.getDefaultInstance());
+        CrawlCursor since = CrawlCursor.newBuilder().putDriveDeltaLinks("d", "link").build();
 
         MicrosoftCrawler.Options resumed = security.withSince(since);
 
@@ -188,8 +236,8 @@ class MicrosoftCrawlerTest {
         assertThat(resumed.withSince(security.since())).isEqualTo(security);
     }
 
-    private MicrosoftCrawler.Options options(SyncCursor since, DeltaPreferences prefs) {
-        return new MicrosoftCrawler.Options(List.of(), List.of(), "", false, 0, true, false, false,
+    private MicrosoftCrawler.Options options(CrawlCursor since, DeltaPreferences prefs) {
+        return new MicrosoftCrawler.Options(List.of(), List.of(), "", true, false, false,
                 false, false, false, false, prefs, false, false, since);
     }
 

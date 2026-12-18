@@ -9,7 +9,7 @@ import microsoft.graph.connectors.contracts.grpc.HealthCheckResponse;
 
 /**
  * GCA {@code ConnectorInfoService}: stable connector id plus a no-op
- * health check. Connectivity to MicrosoftService is proven later by
+ * health check. Connectivity to the core is proven later by
  * {@code ValidateAuthentication}.
  */
 public final class ConnectorInfoServiceImpl

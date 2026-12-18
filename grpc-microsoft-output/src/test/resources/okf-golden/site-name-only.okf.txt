@@ -1,0 +1,22 @@
+path: sites/site-2.md
+target_uri: urn:okf:0.2:microsoft:site:site-2
+media_type: text/plain
+kind: site
+capture: CAPTURED
+resource_body: bare
+---
+---
+type: Site
+title: bare
+description: bare
+resource: "urn:okf:0.2:microsoft:site:site-2"
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "urn:okf:0.2:microsoft:site:site-2"
+    title: bare
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+graph_id: site-2
+---
+
+SharePoint site `bare`.
