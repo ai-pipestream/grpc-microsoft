@@ -107,6 +107,9 @@ jobs:
       - name: Test the core ref lookup offline
         run: python3 scripts/test_core_ref.py
         working-directory: grpc-microsoft
+      - name: Check the Gradle wrapper settings offline
+        run: python3 scripts/test_gradle_wrapper.py
+        working-directory: grpc-microsoft
       - id: core
         name: Pick the grpc-integration ref (same branch if it exists, else main)
         env:
