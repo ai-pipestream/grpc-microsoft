@@ -7,9 +7,7 @@ HTTP 403 for gradle-9.6.1-bin.zip on its only attempt. The wrapper retries
 with a doubling back off, so retries=4 from 2000 ms waits 2, 4, 8 and 16 s
 before it gives up. The distribution is also pinned by its checksum.
 """
-import json
 import pathlib
-import shlex
 import string
 import unittest
 
@@ -19,6 +17,9 @@ DISTRIBUTIONS = "https://services.gradle.org/distributions/gradle-"
 BIN_ZIP = "-bin.zip"
 WRAPPER = "./gradlew"
 GRADLE_NAMES = frozenset({"gradle", "gradlew"})
+# Quotes and shell punctuation only separate words here, so a call is seen
+# however it is nested: sh -c "...", exec form, backticks or $(...).
+SEPARATORS = str.maketrans(dict.fromkeys("\"'`()[]{};|&<>,=$", " "))
 
 
 def read_properties(path):
@@ -54,24 +55,6 @@ def dockerfile_instructions(text):
         raise ValueError(f"instruction ends in a line continuation: {pending[0]!r}")
 
 
-def shell_tokens(command):
-    """Split a shell command into words, with operators such as && on their own."""
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
-    lexer.whitespace_split = True
-    lexer.commenters = ""
-    return list(lexer)
-
-
-def run_tokens(arguments):
-    """Return the words of a RUN instruction's arguments, in shell or exec form."""
-    while arguments.startswith("--"):
-        parts = arguments.split(None, 1)
-        arguments = parts[1] if len(parts) == 2 else ""
-    if arguments.startswith('["'):
-        return [token for word in json.loads(arguments) for token in shell_tokens(word)]
-    return shell_tokens(arguments)
-
-
 def is_gradle(token):
     return pathlib.PurePosixPath(token).name in GRADLE_NAMES
 
@@ -80,10 +63,14 @@ def gradle_runs(text):
     """Return the words of each RUN instruction that calls Gradle."""
     runs = []
     for instruction in dockerfile_instructions(text):
-        keyword, _, arguments = instruction.partition(" ")
-        if keyword.upper() != "RUN":
+        words = instruction.split()
+        if words[0].upper() == "ONBUILD":
+            words = words[1:]
+        if not words or words[0].upper() != "RUN":
             continue
-        tokens = run_tokens(arguments.strip())
+        if any(word.startswith("<<") for word in words[1:]):
+            raise ValueError(f"heredocs are not supported: {instruction!r}")
+        tokens = " ".join(words[1:]).translate(SEPARATORS).split()
         if any(is_gradle(token) for token in tokens):
             runs.append(tokens)
     return runs
@@ -110,7 +97,8 @@ class DockerfileParsingTest(unittest.TestCase):
                 "    ./gradlew --no-daemon build && \\\n"
                 "    true\n")
         self.assertEqual(gradle_runs(text),
-                         [[WRAPPER, "--no-daemon", "build", "&&", "true"]])
+                         [["--mount", "type", "cache", "target", "/root/.gradle",
+                           WRAPPER, "--no-daemon", "build", "true"]])
 
     def test_a_bare_gradle_call_is_found(self):
         runs = gradle_runs("RUN --mount=type=cache,target=/root/.gradle \\\n    gradle build\n")
@@ -140,6 +128,28 @@ class DockerfileParsingTest(unittest.TestCase):
 
     def test_a_lower_case_instruction_is_found(self):
         self.assertEqual(bare_calls_in("run gradle build\n"), ["gradle"])
+
+    def test_a_call_inside_a_quoted_shell_command_is_found(self):
+        for command in ('sh -c "gradle publish"', "bash -lc 'gradle publish'",
+                        'eval "gradle publish"', "`gradle publish`"):
+            self.assertEqual(bare_calls_in(f"RUN {command}\n"), ["gradle"], command)
+
+    def test_a_wrapper_inside_a_quoted_shell_command_is_a_gradle_run(self):
+        self.assertEqual(len(gradle_runs('RUN sh -c "./gradlew build"\n')), 1)
+
+    def test_an_exec_form_with_spaces_is_found(self):
+        self.assertEqual(bare_calls_in('RUN [ "gradle", "publish" ]\n'), ["gradle"])
+
+    def test_an_onbuild_run_is_found(self):
+        self.assertEqual(bare_calls_in("ONBUILD RUN gradle publish\n"), ["gradle"])
+
+    def test_a_tab_after_run_is_found(self):
+        self.assertEqual(bare_calls_in("RUN\tgradle publish\n"), ["gradle"])
+
+    def test_a_heredoc_fails(self):
+        for marker in ("<<EOF", '<<"EOF"', "<<-EOF"):
+            with self.assertRaises(ValueError, msg=marker):
+                gradle_runs(f"RUN {marker}\ngradle publish\nEOF\n")
 
     def test_a_dangling_continuation_fails(self):
         with self.assertRaises(ValueError):
