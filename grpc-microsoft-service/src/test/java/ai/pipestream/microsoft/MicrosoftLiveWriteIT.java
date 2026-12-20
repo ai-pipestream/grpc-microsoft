@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import opennlp.tools.util.StringUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -303,7 +304,7 @@ class MicrosoftLiveWriteIT {
     /** The application roles of an access token and the last characters of its app id. */
     private static String summary(String accessToken) {
         try {
-            String[] parts = accessToken.split("\\.", -1);
+            String[] parts = StringUtil.split(accessToken, '.', -1);
             com.fasterxml.jackson.databind.JsonNode claims = new com.fasterxml.jackson.databind.ObjectMapper()
                     .readTree(java.util.Base64.getUrlDecoder().decode(parts[1]));
             List<String> roles = new ArrayList<>();

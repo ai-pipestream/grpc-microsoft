@@ -123,6 +123,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import opennlp.tools.util.StringUtil;
 
 
 /**
@@ -2308,7 +2309,7 @@ final class WriteScenarios {
         String token = changeTokens.get(SiteChangeScope.SITE_CHANGE_SCOPE_LIST);
         need(token, "a change token of the test list");
         // version;scope;id;ticks;number - the same log, a year earlier.
-        String[] parts = token.split(";");
+        String[] parts = StringUtil.split(token, ';');
         check(parts.length == 5, "a change token of " + parts.length + " parts");
         long ticks = Long.parseLong(parts[3]) - Duration.ofDays(365).toSeconds() * 10_000_000L;
         String old = String.join(";", parts[0], parts[1], parts[2], Long.toString(ticks), "1");

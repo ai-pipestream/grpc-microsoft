@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import opennlp.tools.util.StringUtil;
 
 /**
  * HTTPS-facing receiver for Graph change and lifecycle notifications. Answers
@@ -183,7 +184,7 @@ final class NotificationReceiver implements AutoCloseable {
         if (rawQuery == null || rawQuery.isEmpty()) {
             return null;
         }
-        for (String pair : rawQuery.split("&", -1)) {
+        for (String pair : StringUtil.split(rawQuery, '&', -1)) {
             int eq = pair.indexOf('=');
             String key = eq < 0 ? pair : pair.substring(0, eq);
             if (URLDecoder.decode(key, StandardCharsets.UTF_8).equals(name)) {

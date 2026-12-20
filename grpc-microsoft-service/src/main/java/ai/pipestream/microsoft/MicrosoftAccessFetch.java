@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import opennlp.tools.util.StringUtil;
 
 import static ai.pipestream.microsoft.ConnectorErrors.invalid;
 
@@ -128,7 +129,7 @@ final class MicrosoftAccessFetch {
     }
 
     private Permission permission(String nativeId) throws IOException, InterruptedException {
-        String[] parts = nativeId.split("/", -1);
+        String[] parts = StringUtil.split(nativeId, '/', -1);
         int targetParts = switch (parts[0]) {
             case "drive_item", "list" -> 3;
             case "list_item" -> 4;
@@ -172,7 +173,7 @@ final class MicrosoftAccessFetch {
     }
 
     private static SiteSecurable securable(String nativeId) {
-        String[] parts = nativeId.split("/", -1);
+        String[] parts = StringUtil.split(nativeId, '/', -1);
         SiteSecurable.Builder securable = SiteSecurable.newBuilder();
         String kind = parts.length > 1 ? parts[1] : "";
         switch (kind) {
@@ -192,7 +193,7 @@ final class MicrosoftAccessFetch {
     }
 
     private static String[] split(String nativeId, String prefix, int count, String form) {
-        String[] parts = nativeId.split("/", -1);
+        String[] parts = StringUtil.split(nativeId, '/', -1);
         if (parts.length != count || !parts[0].equals(prefix) || Arrays.stream(parts).anyMatch(String::isBlank)) {
             throw invalid("ref.native_id of a " + prefix + " is " + form);
         }

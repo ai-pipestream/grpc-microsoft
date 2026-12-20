@@ -37,6 +37,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import opennlp.tools.util.StringUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -78,8 +79,7 @@ class SharePointTokenSessionTest {
         authority = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         authority.createContext("/", exchange -> {
             Map<String, String> form = new LinkedHashMap<>();
-            for (String pair : new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)
-                    .split("&")) {
+            for (String pair : StringUtil.split(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8), '&')) {
                 int equals = pair.indexOf('=');
                 form.put(URLDecoder.decode(pair.substring(0, equals), StandardCharsets.UTF_8),
                         URLDecoder.decode(pair.substring(equals + 1), StandardCharsets.UTF_8));
@@ -181,7 +181,7 @@ class SharePointTokenSessionTest {
     private static JsonNode claimsSignedBy(TokenRequest request, String pemName) throws Exception {
         assertThat(request.form()).doesNotContainKey("client_secret");
         String jwt = request.form().get("client_assertion");
-        List<String> parts = List.of(jwt.split("\\."));
+        List<String> parts = List.of(StringUtil.split(jwt, '.'));
         assertThat(parts).hasSize(3);
         assertThat(JSON.readTree(Base64.getUrlDecoder().decode(parts.get(0))).path("x5t").asText())
                 .isEqualTo(ClientCertificate.fromPem(pem(pemName)).thumbprint());
