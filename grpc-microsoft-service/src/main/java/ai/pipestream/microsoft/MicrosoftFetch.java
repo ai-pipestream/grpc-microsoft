@@ -22,6 +22,7 @@ import java.time.InstantSource;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import opennlp.tools.util.StringUtil;
 
 import static ai.pipestream.microsoft.ConnectorErrors.invalid;
 
@@ -309,7 +310,7 @@ final class MicrosoftFetch {
      * @return the parts
      */
     static List<String> parts(String nativeId, int count, String kind) {
-        List<String> parts = List.of(nativeId.split("/", -1));
+        List<String> parts = List.of(StringUtil.split(nativeId, '/', -1));
         if (parts.size() != count || parts.stream().anyMatch(String::isBlank)) {
             throw invalid("ref.native_id of a " + kind + " is " + switch (count) {
                 case 1 -> "its Graph id";

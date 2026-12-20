@@ -1,6 +1,7 @@
 package ai.pipestream.microsoft.connector;
 
 import ai.pipestream.microsoft.v1.DriveItem;
+import ai.pipestream.server.TextScan;
 import com.google.protobuf.ByteString;
 import microsoft.graph.connectors.contracts.grpc.Content;
 
@@ -14,8 +15,7 @@ import java.nio.charset.UnsupportedCharsetException;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import opennlp.tools.util.StringUtil;
 
 /**
  * Turns a drive item's bytes into GCA {@link Content}, or says why
@@ -48,11 +48,6 @@ final class FileContent {
 
     /** How far into a document its own charset declaration is looked for. */
     private static final int DECLARATION_SCAN_BYTES = 1024;
-
-    private static final Pattern HTML_CHARSET = Pattern.compile(
-            "<meta[^>]*charset\\s*=\\s*[\"']?\\s*([A-Za-z0-9._:-]+)", Pattern.CASE_INSENSITIVE);
-    private static final Pattern XML_ENCODING = Pattern.compile(
-            "^\\s*<\\?xml[^>]*encoding\\s*=\\s*[\"']([A-Za-z0-9._:-]+)[\"']");
 
     private FileContent() {
     }
@@ -171,29 +166,115 @@ final class FileContent {
         if (mediaType.charset().isPresent()) {
             return Charset.forName(mediaType.charset().get());
         }
-        Pattern declaration = mediaType.isHtml() ? HTML_CHARSET
-                : mediaType.isXml() ? XML_ENCODING : null;
-        if (declaration != null) {
+        if (mediaType.isHtml() || mediaType.isXml()) {
             String head = new String(bytes, 0, Math.min(bytes.length, DECLARATION_SCAN_BYTES),
                     StandardCharsets.ISO_8859_1);
-            Matcher matcher = declaration.matcher(head);
-            if (matcher.find()) {
-                Charset declared = Charset.forName(matcher.group(1));
+            String name = mediaType.isHtml() ? htmlCharset(head) : xmlEncoding(head);
+            if (name != null) {
+                Charset declared = Charset.forName(name);
                 // A declaration that could be read as single bytes is not in a
                 // multi-byte-unit charset, whatever it says.
-                String name = declared.name().toUpperCase(Locale.ROOT);
-                return name.startsWith("UTF-16") || name.startsWith("UTF-32")
+                String upper = declared.name().toUpperCase(Locale.ROOT);
+                return upper.startsWith("UTF-16") || upper.startsWith("UTF-32")
                         ? StandardCharsets.UTF_8 : declared;
             }
         }
         return StandardCharsets.UTF_8;
     }
 
+    /**
+     * The charset named by the first {@code <meta ... charset=NAME>} tag of
+     * {@code head}, or {@code null} when no tag names one.
+     */
+    private static String htmlCharset(String head) {
+        int tag = TextScan.indexOfIgnoreCase(head, "<meta", 0);
+        while (tag >= 0) {
+            int tagEnd = head.indexOf('>', tag);
+            int limit = tagEnd < 0 ? head.length() : tagEnd;
+            int key = TextScan.indexOfIgnoreCase(head, "charset", tag + "<meta".length());
+            while (key >= 0 && key < limit) {
+                String name = declaredName(head, key + "charset".length(), false);
+                if (name != null) {
+                    return name;
+                }
+                key = TextScan.indexOfIgnoreCase(head, "charset", key + 1);
+            }
+            tag = TextScan.indexOfIgnoreCase(head, "<meta", tag + 1);
+        }
+        return null;
+    }
+
+    /**
+     * The encoding named by an XML declaration that opens {@code head}, or
+     * {@code null} when there is none.
+     */
+    private static String xmlEncoding(String head) {
+        int start = 0;
+        while (start < head.length() && StringUtil.isAsciiWhitespace(head.charAt(start))) {
+            start++;
+        }
+        if (!head.startsWith("<?xml", start)) {
+            return null;
+        }
+        int tagEnd = head.indexOf('>', start);
+        int limit = tagEnd < 0 ? head.length() : tagEnd;
+        int key = head.indexOf("encoding", start + "<?xml".length());
+        while (key >= 0 && key < limit) {
+            String name = declaredName(head, key + "encoding".length(), true);
+            if (name != null) {
+                return name;
+            }
+            key = head.indexOf("encoding", key + 1);
+        }
+        return null;
+    }
+
+    /**
+     * Reads {@code = ["']NAME} (and, when {@code quoted}, the matching
+     * closing quote) from {@code at}; {@code null} when the text is not that.
+     */
+    private static String declaredName(String text, int at, boolean quoted) {
+        int i = skipWhitespace(text, at);
+        if (i >= text.length() || text.charAt(i) != '=') {
+            return null;
+        }
+        i = skipWhitespace(text, i + 1);
+        boolean quote = i < text.length() && (text.charAt(i) == '"' || text.charAt(i) == '\'');
+        if (quote) {
+            i++;
+            if (!quoted) {
+                i = skipWhitespace(text, i);
+            }
+        } else if (quoted) {
+            return null;
+        }
+        int start = i;
+        i += TextScan.runLength(text, i, c -> isNameChar((char) c));
+        if (i == start || (quoted && (i >= text.length()
+                || (text.charAt(i) != '"' && text.charAt(i) != '\'')))) {
+            return null;
+        }
+        return text.substring(start, i);
+    }
+
+    private static int skipWhitespace(String text, int from) {
+        int i = from;
+        while (i < text.length() && StringUtil.isAsciiWhitespace(text.charAt(i))) {
+            i++;
+        }
+        return i;
+    }
+
+    private static boolean isNameChar(char c) {
+        return StringUtil.isAsciiLetter(c) || StringUtil.isAsciiDigit(c)
+                || c == '.' || c == '_' || c == ':' || c == '-';
+    }
+
     /** A media type without its parameters, and its {@code charset} parameter. */
     private record MediaType(String type, Optional<String> charset) {
 
         static MediaType parse(String raw) {
-            String[] parts = raw.split(";");
+            String[] parts = StringUtil.split(raw, ';');
             String type = parts[0].trim().toLowerCase(Locale.ROOT);
             Optional<String> charset = Optional.empty();
             for (int i = 1; i < parts.length; i++) {

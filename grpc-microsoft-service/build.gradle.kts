@@ -9,9 +9,11 @@ dependencies {
     implementation(libs.grpc.netty.shaded)
     implementation(libs.grpc.services)
     implementation(libs.jackson.databind)
+    implementation(libs.opennlp.api)
     runtimeOnly(libs.log4j.core)
 
     testFixturesImplementation(libs.jackson.databind)
+    testFixturesImplementation(libs.opennlp.api)
 
     testImplementation(libs.grpc.inprocess)
     testImplementation(libs.junit.jupiter)

@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import opennlp.tools.util.StringUtil;
 import org.junit.jupiter.api.Test;
 
 class ClientCertificateTest {
@@ -49,7 +50,7 @@ class ClientCertificateTest {
     }
 
     private static JsonNode part(String jwt, int index) throws Exception {
-        List<String> parts = List.of(jwt.split("\\."));
+        List<String> parts = List.of(StringUtil.split(jwt, '.'));
         assertThat(parts).hasSize(3);
         return JSON.readTree(Base64.getUrlDecoder().decode(parts.get(index)));
     }
@@ -110,7 +111,7 @@ class ClientCertificateTest {
         server.createContext("/", exchange -> {
             Map<String, String> form = new LinkedHashMap<>();
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            for (String pair : body.split("&")) {
+            for (String pair : StringUtil.split(body, '&')) {
                 int eq = pair.indexOf('=');
                 form.put(URLDecoder.decode(pair.substring(0, eq), StandardCharsets.UTF_8),
                         URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8));

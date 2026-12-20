@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Flow;
 import java.util.stream.Stream;
+import opennlp.tools.util.StringUtil;
 
 /** The on-disk form of recorded Graph exchanges, shared by recording and replay. */
 final class Recordings {
@@ -283,7 +284,7 @@ final class Recordings {
             path = path.substring(0, query);
         }
         List<String> kept = new ArrayList<>();
-        for (String segment : path.split("/")) {
+        for (String segment : StringUtil.split(path, '/')) {
             String lower = segment.toLowerCase(Locale.ROOT);
             boolean id = lower.contains("drive-") || lower.contains("item-")
                     || lower.contains("tenant-") || lower.startsWith("permission-")

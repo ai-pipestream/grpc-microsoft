@@ -3,6 +3,7 @@ package ai.pipestream.microsoft;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ai.pipestream.microsoft.v1.AuthMode;
+import ai.pipestream.server.TextScan;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
@@ -18,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -147,11 +149,6 @@ public final class GraphClient implements AutoCloseable {
             return body;
         }
 
-        /** Words Graph uses when the query options are what it rejects. */
-        private static final java.util.regex.Pattern QUERY_OPTIONS = java.util.regex.Pattern.compile(
-                "\\$?\\b(select|expand)\\b|query option|property named",
-                java.util.regex.Pattern.CASE_INSENSITIVE);
-
         /**
          * Whether this is Graph refusing the request's query options: a
          * {@code 400} whose message or body names {@code $select},
@@ -163,8 +160,16 @@ public final class GraphClient implements AutoCloseable {
          */
         public boolean rejectsQueryOptions() {
             return status == 400
-                    && QUERY_OPTIONS.matcher(getMessage() + " " + body).find();
+                    && namesQueryOption((getMessage() + " " + body).toLowerCase(Locale.ROOT));
         }
+    }
+
+    /** Whether lower-cased text uses the words Graph rejects query options with. */
+    private static boolean namesQueryOption(String lowerCased) {
+        return lowerCased.contains("query option")
+                || lowerCased.contains("property named")
+                || TextScan.containsWord(lowerCased, "select")
+                || TextScan.containsWord(lowerCased, "expand");
     }
 
     private static final ObjectMapper JSON = new ObjectMapper();

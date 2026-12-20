@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import opennlp.tools.util.StringUtil;
 
 /** Graph {@code /subscriptions} calls and their mapping to the typed contract. */
 final class GraphSubscriptions {
@@ -199,7 +200,7 @@ final class GraphSubscriptions {
                 .setIncludeResourceData(node.path("includeResourceData").asBoolean(false))
                 .setLatestSupportedTlsVersion(node.path("latestSupportedTlsVersion").asText(""))
                 .setNotificationUrlAppId(node.path("notificationUrlAppId").asText(""));
-        for (String type : node.path("changeType").asText("").split(",", -1)) {
+        for (String type : StringUtil.split(node.path("changeType").asText(""), ',', -1)) {
             SubscriptionChangeType parsed = changeType(type);
             if (parsed != SubscriptionChangeType.SUBSCRIPTION_CHANGE_TYPE_UNSPECIFIED) {
                 out.addChangeTypes(parsed);

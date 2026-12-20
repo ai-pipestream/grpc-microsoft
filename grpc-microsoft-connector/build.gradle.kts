@@ -8,12 +8,14 @@ plugins {
 dependencies {
     implementation(project(":grpc-microsoft-api"))
     implementation(libs.integration.api)
+    implementation(libs.integration.server.support)
     implementation(libs.grpc.netty.shaded)
     implementation(libs.grpc.protobuf)
     implementation(libs.grpc.stub)
     implementation(libs.grpc.services)
     implementation(libs.protobuf.java)
     implementation(libs.jackson.databind)
+    implementation(libs.opennlp.api)
     compileOnly(libs.tomcat.annotations)
     runtimeOnly(libs.log4j.core)
 
