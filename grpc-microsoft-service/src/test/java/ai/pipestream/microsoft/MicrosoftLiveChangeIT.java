@@ -143,7 +143,7 @@ class MicrosoftLiveChangeIT {
         RecordingScrubber scrubber = new RecordingScrubber(graphBaseUrl);
         RecordingTransport recorder = RecordingTransport.overHttp(scrubber, blobs, graphBaseUrl);
         GraphClient client = new GraphClient(graphBaseUrl, bearer, AuthMode.AUTH_MODE_APPLICATION,
-                recorder);
+                recorder, Recordings.IN_ORDER);
         blobs.put(Recordings.sha256(ChangeRecordings.content(suffix)), ChangeRecordings.content(suffix));
 
         NotificationBus receiverBus = new NotificationBus();

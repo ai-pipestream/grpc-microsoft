@@ -250,6 +250,27 @@ class ConnectorServicesTest {
     }
 
     @Test
+    void aRunThatCouldNotReadEverythingIsNoSuccessfulFullCrawl() {
+        core.errors = 2;
+
+        List<CrawlStreamBit> full = fullCrawl(CrawlCheckpoint.getDefaultInstance());
+
+        // GCA deletes what a successful full crawl did not return.
+        assertThat(full).hasSize(2);
+        assertThat(full.getFirst().getStatus().getResult()).isEqualTo(OperationResult.Success);
+        assertThat(full.getLast().getStatus().getResult()).isEqualTo(OperationResult.DatasourceError);
+        assertThat(full.getLast().getStatus().getStatusMessage()).contains("emitted 1", "2 could not be read");
+        assertThat(cursorsOf(full.getLast().getCrawlProgressMarker())).isEqualTo(core.cursors);
+
+        List<IncrementalCrawlStreamBit> changed = incremental(GetIncrementalCrawlStreamRequest.newBuilder()
+                .setCustomConfiguration(config()).build());
+
+        assertThat(changed.getLast().getStatus().getResult()).isEqualTo(OperationResult.PartialSuccess);
+        assertThat(changed.getLast().getStatus().getStatusMessage()).contains("2 could not be read");
+        assertThat(cursorsOf(changed.getLast().getCrawlProgressMarker())).isEqualTo(core.cursors);
+    }
+
+    @Test
     void aMarkerThisAdapterDidNotWriteFailsTheIncrementalCrawl() {
         List<IncrementalCrawlStreamBit> bits = incremental(GetIncrementalCrawlStreamRequest.newBuilder()
                 .setCustomConfiguration(config())

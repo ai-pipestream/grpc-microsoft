@@ -46,8 +46,8 @@ final class ConnectorErrors {
      * Maps a failure of a call. A status a handler built is kept as it is.
      * Credentials Entra refuses and a 401 of Graph are UNAUTHENTICATED with
      * UPSTREAM_UNAUTHENTICATED; a 429 of Graph is RESOURCE_EXHAUSTED with
-     * RATE_LIMITED and the wait Graph named; everything else maps as the
-     * connector's own service maps it.
+     * RATE_LIMITED and the wait Graph named; a record that cannot be mapped is
+     * INTERNAL; everything else maps as the connector's own service maps it.
      *
      * @param failure what the handler threw
      * @return the status to end the call with
@@ -55,6 +55,9 @@ final class ConnectorErrors {
     static StatusRuntimeException of(Throwable failure) {
         if (failure instanceof StatusRuntimeException status) {
             return status;
+        }
+        if (failure instanceof UnmappedRecordException) {
+            return Status.INTERNAL.withDescription(failure.getMessage()).asRuntimeException();
         }
         GraphAuth.RejectedCredentialsException rejected = rejected(failure);
         if (rejected != null) {

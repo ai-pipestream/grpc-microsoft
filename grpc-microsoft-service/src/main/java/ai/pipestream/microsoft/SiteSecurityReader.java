@@ -131,7 +131,10 @@ final class SiteSecurityReader {
      * @param listId the list
      * @param rescoped ids of the list items that started or stopped having
      *        their own role assignments since the last pass
-     * @return the list's security, with the items the change reaches
+     * @return the list's security, with the items the change reaches; UNAVAILABLE when
+     *         SharePoint refuses the read
+     * @throws IOException when SharePoint fails
+     * @throws InterruptedException when the calling thread is interrupted
      */
     ListSecurity list(String listId, Set<String> rescoped) throws IOException, InterruptedException {
         return list(listId, rescoped, true);
@@ -221,7 +224,7 @@ final class SiteSecurityReader {
                 });
             }
         } catch (GraphClient.GraphApiException e) {
-            if (!readAcls) {
+            if (!readAcls || e.status() == 429 || e.status() >= 500) {
                 throw e;
             }
             // Nothing of the list can be trusted: everything in it points at one unavailable record.

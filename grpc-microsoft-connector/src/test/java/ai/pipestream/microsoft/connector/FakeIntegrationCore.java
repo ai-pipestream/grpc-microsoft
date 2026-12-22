@@ -61,6 +61,8 @@ final class FakeIntegrationCore {
     final List<ScopeCursor> cursors = new ArrayList<>(List.of(cursor("cursor-1")));
     /** State every run ends in. */
     RunState endState = RunState.RUN_STATE_COMPLETED;
+    /** How many entities every run could not read. */
+    int errors;
     /** Whether a run sends its terminal frame. */
     boolean completes = true;
     /** Refuses StartExtract when set. */
@@ -201,6 +203,7 @@ final class FakeIntegrationCore {
                 observer.onNext(WatchRunResponse.newBuilder().setSequence(++sequence)
                         .setCompleted(ExtractCompleted.newBuilder().setRunId(request.getRunId())
                                 .addAllCursors(endState == RunState.RUN_STATE_COMPLETED ? cursors : List.of())
+                                .setErrors(errors)
                                 .setState(endState))
                         .build());
             }

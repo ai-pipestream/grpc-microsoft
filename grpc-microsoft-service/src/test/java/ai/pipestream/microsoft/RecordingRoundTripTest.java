@@ -103,7 +103,7 @@ class RecordingRoundTripTest {
 
         ReplayTransport replay = new ReplayTransport(blobs);
         GraphClient replayed = new GraphClient(base, () -> "another-token",
-                AuthMode.AUTH_MODE_APPLICATION, replay);
+                AuthMode.AUTH_MODE_APPLICATION, replay, ReplayTransport.LIMITS);
         replay.begin(directory);
         assertThat(calls(replayed, "b!drive-0001", content))
                 .isEqualTo("item-0001 Identity 1 the file content\n");

@@ -64,7 +64,7 @@ final class SiteChanges {
         while (true) {
             JsonNode page;
             try {
-                page = web.postTyped(scope + "/getchanges", query(objects, types, token));
+                page = web.readTyped(scope + "/getchanges", query(objects, types, token));
             } catch (GraphClient.GraphApiException e) {
                 if (!token.isEmpty() && e.code().contains(MALFORMED_TOKEN)) {
                     throw new IllegalArgumentException("change_token is not a change token of SharePoint");

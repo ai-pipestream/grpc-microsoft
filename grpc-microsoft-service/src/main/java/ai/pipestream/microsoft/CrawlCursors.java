@@ -1,6 +1,9 @@
 package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.CrawlCursor;
+import ai.pipestream.microsoft.v1.CrawlCursorOrBuilder;
+import ai.pipestream.microsoft.v1.MicrosoftEntity;
+import ai.pipestream.microsoft.v1.UnreadItems;
 import com.google.protobuf.InvalidProtocolBufferException;
 
 import java.util.Base64;
@@ -60,6 +63,10 @@ public final class CrawlCursors {
             GraphLinks.requireDeltaLink(graphBaseUrl, entry.getValue(), "sites",
                     key.substring(0, slash), "lists", key.substring(slash + 1), "items");
         }
+        if (!cursor.getDriveDeltaLinksMap().keySet().containsAll(cursor.getUnreadDriveItemsMap().keySet())
+                || !cursor.getListDeltaLinksMap().keySet().containsAll(cursor.getUnreadListItemsMap().keySet())) {
+            throw new IllegalArgumentException("the cursor names items of a drive or list it holds no link of");
+        }
         if (!cursor.getSitesDeltaLink().isEmpty()) {
             GraphLinks.requireDeltaLink(graphBaseUrl, cursor.getSitesDeltaLink(), "sites");
         }
@@ -70,6 +77,51 @@ public final class CrawlCursors {
             GraphLinks.requireDeltaLink(graphBaseUrl, cursor.getGroupsDeltaLink(), "groups");
         }
         return cursor;
+    }
+
+    /**
+     * Where a sweep of a drive or list resumes.
+     *
+     * @param cursor the cursor of the last pass
+     * @param scope the drive or list
+     * @return its link and unread items; the start when the cursor holds no link of it
+     */
+    static ItemSweep.Position position(CrawlCursorOrBuilder cursor, SweepScope scope) {
+        boolean drive = scope.kind() == MicrosoftEntity.EntityCase.DRIVE_ITEM;
+        String link = drive ? cursor.getDriveDeltaLinksOrDefault(scope.id(), "")
+                : cursor.getListDeltaLinksOrDefault(scope.id(), "");
+        UnreadItems unread = drive
+                ? cursor.getUnreadDriveItemsOrDefault(scope.id(), UnreadItems.getDefaultInstance())
+                : cursor.getUnreadListItemsOrDefault(scope.id(), UnreadItems.getDefaultInstance());
+        return link.isEmpty() ? ItemSweep.Position.START : new ItemSweep.Position(link, unread.getItemIdsList());
+    }
+
+    /**
+     * Replaces where the next sweep of a drive or list resumes.
+     *
+     * @param cursor the cursor to change
+     * @param scope the drive or list
+     * @param position where it resumes
+     */
+    static void resume(CrawlCursor.Builder cursor, SweepScope scope, ItemSweep.Position position) {
+        UnreadItems unread = UnreadItems.newBuilder().addAllItemIds(position.unread()).build();
+        if (scope.kind() == MicrosoftEntity.EntityCase.DRIVE_ITEM) {
+            cursor.removeDriveDeltaLinks(scope.id()).removeUnreadDriveItems(scope.id());
+            if (!position.link().isEmpty()) {
+                cursor.putDriveDeltaLinks(scope.id(), position.link());
+            }
+            if (unread.getItemIdsCount() > 0) {
+                cursor.putUnreadDriveItems(scope.id(), unread);
+            }
+        } else {
+            cursor.removeListDeltaLinks(scope.id()).removeUnreadListItems(scope.id());
+            if (!position.link().isEmpty()) {
+                cursor.putListDeltaLinks(scope.id(), position.link());
+            }
+            if (unread.getItemIdsCount() > 0) {
+                cursor.putUnreadListItems(scope.id(), unread);
+            }
+        }
     }
 
     /**

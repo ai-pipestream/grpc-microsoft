@@ -87,7 +87,7 @@ class MicrosoftChangeReplayTest {
         ReplayTransport transport = new ReplayTransport(blobs);
         String graphBaseUrl = run.path("graphBaseUrl").asText();
         GraphClient client = new GraphClient(graphBaseUrl, () -> "replay-token",
-                AuthMode.AUTH_MODE_APPLICATION, transport);
+                AuthMode.AUTH_MODE_APPLICATION, transport, ReplayTransport.LIMITS);
         MicrosoftConnectorConfig config = MicrosoftConnectorConfig.builder()
                 .tenantId("replay-tenant").clientId("replay-client").clientSecret("replay-secret")
                 .graphBaseUrl(graphBaseUrl).authority(graphBaseUrl).build();

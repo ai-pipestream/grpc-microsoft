@@ -75,6 +75,8 @@ MICROSOFT_UPLOAD_MAX_SPOOL_BYTES=0  # optional; most bytes one UploadItem withou
 MICROSOFT_MAX_CONCURRENT_UPLOADS=16 # optional; most UploadItem calls in progress at once, 0 = no limit
 MICROSOFT_MAX_IN_FLIGHT=8           # optional; most requests in flight per connection
 MICROSOFT_MAX_THROTTLE_WAIT_SECONDS=300  # optional; longest wait of one request on 429 / 503
+MICROSOFT_READ_RETRIES=4            # optional; how often a failed read is sent again
+MICROSOFT_READ_BACKOFF_MILLIS=500   # optional; wait before the first of them, doubling after that
 ```
 
 ```
@@ -110,6 +112,14 @@ answer is a 429 or 503 too the rpc fails with `RESOURCE_EXHAUSTED` or
 `UNAVAILABLE` and `RetryInfo`. 0 means never wait: the first such answer
 fails the rpc. The server does not start when the variable is not a whole
 number of at least 0.
+
+A read that is answered 500, 502 or 504, or whose connection fails, is sent
+again up to `MICROSOFT_READ_RETRIES` times (default 4; 0 = never). The first
+wait is `MICROSOFT_READ_BACKOFF_MILLIS` (default 500) and each further one
+twice as long, with up to half of it added at random, or the answer's
+`Retry-After` when that is longer. Only the failed read waits, and a write is
+never sent again. The server does not start when either variable is not a
+whole number of at least 0.
 
 Write RPCs (need a `Sites.Selected` site grant of `write` or higher, see
 [Permissions](#permissions)): `UploadItem` (bidi stream; upload sessions
@@ -197,6 +207,14 @@ cursors sweeps the connection's sites, drives and (with
 complete, so the core reconciles what it no longer lists; a pass from the
 cursors of the one before reads only what changed, deletes included. A
 drive whose delta link Graph rejects with `410 Gone` is swept again in full.
+What a pass cannot read (a 403, a 404, a server error that outlasts the
+retries, a record that cannot be mapped) is an `EntityError`, and the pass goes
+on. An item is kept in its drive's or list's cursor and read again by the next
+pass; above 200 such items the scope resumes from where it started instead. A
+site, drive or list gets no marker and no new cursor. Refused credentials, a
+401, throttling past its longest wait and an unreachable server end the pass.
+The items of a delta page are read at the same time, within
+`MICROSOFT_MAX_IN_FLIGHT`, and sent in the order of the page.
 Entra users and groups (with their direct members) are read only when the
 pass's `kinds` name `user` or `group`: by Graph delta from the
 connection-wide cursor, in full without one (the connection-level marker
@@ -281,6 +299,8 @@ those grants and is the only process that signs in with an identity holding
 | `MICROSOFT_ADMIN_GRPC_PORT` | no (default 9097) |
 | `MICROSOFT_MAX_IN_FLIGHT` | no (most Graph requests in flight at a time, default 8) |
 | `MICROSOFT_MAX_THROTTLE_WAIT_SECONDS` | no (longest wait of one request on 429 and 503 answers, default 300) |
+| `MICROSOFT_READ_RETRIES` | no (how often a failed read is sent again, default 4) |
+| `MICROSOFT_READ_BACKOFF_MILLIS` | no (wait before the first of them, default 500) |
 
 ```
 ./gradlew :grpc-microsoft-admin:run
@@ -332,7 +352,10 @@ back as `StartExtractRequest.since`, so it is a delta pass: only what
 changed since then, with each delete as a `DeletedItem`. With no stored
 marker it is a full enumeration, which reports no deletes. A full crawl
 never sends cursors. A run that does not end completed fails the crawl
-with `DatasourceError` and no new checkpoint.
+with `DatasourceError` and no new checkpoint. When a completed run could not
+read some entities, an incremental crawl ends with `PartialSuccess` and a full
+crawl with `DatasourceError`, both with the run's cursors: GCA deletes what a
+successful full crawl did not return, and retries after that error.
 
 Item ids: an item is indexed as `<drive id>/<item id>`, and a `DeletedItem`
 is sent under that same id, the native id of the deleted entity. A

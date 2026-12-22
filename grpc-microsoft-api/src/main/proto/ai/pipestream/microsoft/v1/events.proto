@@ -168,4 +168,19 @@ message CrawlCursor {
   // `@odata.deltaLink` of the Entra groups with their members
   // (`/groups/delta`) the last pass that read groups ended on.
   string groups_delta_link = 6;
+  // Drive id to the items the drive's last sweep could not read. The next
+  // sweep reads each of them again besides what its delta link returns.
+  map<string, UnreadItems> unread_drive_items = 7;
+  // `site_id/list_id` to the items the list's last sweep could not read.
+  map<string, UnreadItems> unread_list_items = 8;
+  // Ids of the Entra users the last pass that read users could not read.
+  repeated string unread_users = 9;
+  // Ids of the Entra groups the last pass that read groups could not read.
+  repeated string unread_groups = 10;
+}
+
+// The items of one drive or list a sweep could not read.
+message UnreadItems {
+  // Graph item ids within the drive or list.
+  repeated string item_ids = 1;
 }

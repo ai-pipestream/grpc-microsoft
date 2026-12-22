@@ -77,9 +77,9 @@ final class SharePointRest {
             return client.execute(new GraphClient.Call("POST", path, ACCEPT, body)).body();
         }
 
-        /** POST JSON and return the answer's body, each object with its {@code odata.type}. */
-        JsonNode postTyped(String path, JsonNode body) throws IOException, InterruptedException {
-            return client.execute(new GraphClient.Call("POST", path, ACCEPT_TYPED, body)).body();
+        /** A read that SharePoint takes as a POST: its answer's body, each object with its {@code odata.type}. */
+        JsonNode readTyped(String path, JsonNode body) throws IOException, InterruptedException {
+            return client.read(new GraphClient.Call("POST", path, ACCEPT_TYPED, body)).body();
         }
 
         /** GET a collection, following {@code odata.nextLink}. */

@@ -111,4 +111,34 @@ class MicrosoftCorePassTest {
         assertThat(after.getFingerprint()).isEqualTo(before.getFingerprint());
         assertThat(after.getPartial()).isFalse();
     }
+
+    @Test
+    void anItemThatCannotBeReadIsKeptByTheReconcileAndReadAgainOnResume() {
+        String fields = "/drives/drive-1/items/file-1/listItem";
+        stubDrive(10);
+        core.extract(StartExtractRequest.getDefaultInstance());
+        Asset before = core.assets().get("drive_item:drive-1/file-1");
+        graph.stub(fields, FakeGraphServer.json(403,
+                "{\"error\":{\"code\":\"accessDenied\",\"message\":\"Access denied\"}}", Map.of()));
+
+        CorePasses.Finished denied = core.extract(StartExtractRequest.newBuilder().setReconcile(true).build());
+
+        assertThat(denied.run().getState()).isEqualTo(RunState.RUN_STATE_COMPLETED);
+        assertThat(denied.errors()).extracting(error -> error.getRef().getNativeId())
+                .containsExactly("drive-1/file-1");
+        assertThat(core.assets().get("drive_item:drive-1/file-1")).satisfies(asset -> {
+            assertThat(asset.hasDeletedAt()).isFalse();
+            assertThat(asset.getRevisionId()).isEqualTo(before.getRevisionId());
+        });
+
+        graph.stub(fields, MicrosoftFixtures.listItemFieldsJson());
+        graph.respond("/drives/drive-1/root/delta", request -> FakeGraphServer.Stub.json(
+                MicrosoftFixtures.deltaJson(graph.baseUrl() + "/drives/drive-1/root/delta?token=end")));
+        graph.stub("/drives/drive-1/items/file-1", MicrosoftFixtures.fileJson("file-1", "renamed.txt", "drive-1"));
+
+        CorePasses.Finished resumed = core.extract(StartExtractRequest.newBuilder().setResume(true).build());
+
+        assertThat(resumed.errors()).isEmpty();
+        assertThat(core.assets().get("drive_item:drive-1/file-1").getTitle()).isEqualTo("renamed.txt");
+    }
 }

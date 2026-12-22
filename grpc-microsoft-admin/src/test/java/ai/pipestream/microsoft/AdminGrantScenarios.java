@@ -277,7 +277,7 @@ final class AdminGrantScenarios {
         List<Row> rows = new ArrayList<>();
         clear(recordings);
         try (Running running = new Running(new GraphClient(graphBaseUrl, bearer,
-                AuthMode.AUTH_MODE_APPLICATION, recorder), backend)) {
+                AuthMode.AUTH_MODE_APPLICATION, recorder, Recordings.IN_ORDER), backend)) {
             for (Scenario scenario : running.scenarios.all()) {
                 recorder.drop();
                 Outcome outcome = running.scenarios.run(scenario);
@@ -331,7 +331,8 @@ final class AdminGrantScenarios {
         ReplayTransport transport = new ReplayTransport(new ConcurrentHashMap<>());
         List<Replayed> replayed = new ArrayList<>();
         try (Running running = new Running(new GraphClient(run.path("graphBaseUrl").asText(),
-                () -> "replay-token", AuthMode.AUTH_MODE_APPLICATION, transport), backend)) {
+                () -> "replay-token", AuthMode.AUTH_MODE_APPLICATION, transport, ReplayTransport.LIMITS),
+                backend)) {
             for (Scenario scenario : running.scenarios.all()) {
                 Path directory = recordings.resolve(scenario.id());
                 if (!Files.isDirectory(directory)) {

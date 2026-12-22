@@ -53,7 +53,11 @@ import java.util.Optional;
  * works out its deletes from what the crawl did not return.
  *
  * <p>A run that does not end completed fails the crawl with an error status
- * and no new checkpoint.
+ * and no new checkpoint. A run that ends completed but could not read some
+ * entities ends an incremental crawl with {@link OperationResult#PartialSuccess}
+ * and a full crawl with {@link OperationResult#DatasourceError}, both with the
+ * run's cursors: GCA deletes what a successful full crawl did not return, and
+ * takes that error for a passing one.
  *
  * <p>When the connection asks for content, an item whose file content is
  * not on it (not text, too large, not read, not decodable) is still emitted
@@ -104,8 +108,20 @@ public final class ConnectorCrawlerServiceImpl
         Optional<ByteString> read(Change change, DriveItem item);
     }
 
-    /** The end of a run: the items sent and the marker of its cursors. */
-    private record Crawled(int emitted, int withoutContent, String marker) {
+    /** The end of a run: the items sent, how many entities the run could not read, and the marker of its cursors. */
+    private record Crawled(int emitted, int withoutContent, int unread, String marker) {
+
+        /** What the last bit of the crawl says. */
+        String summary() {
+            return "emitted " + emitted
+                    + (withoutContent == 0 ? "" : ", content not sent for " + withoutContent)
+                    + (unread == 0 ? "" : ", " + unread + " could not be read");
+        }
+
+        /** Success, or {@code incomplete} when the run could not read everything. */
+        OperationStatus status(OperationResult incomplete) {
+            return unread == 0 ? OperationStatuses.success(summary()) : OperationStatuses.of(incomplete, summary());
+        }
     }
 
     @Override
@@ -132,7 +148,7 @@ public final class ConnectorCrawlerServiceImpl
                 return mapped.omittedContent().isPresent() ? Sent.ITEM_WITHOUT_CONTENT : Sent.ITEM;
             });
             observer.onNext(CrawlStreamBit.newBuilder()
-                    .setStatus(OperationStatuses.success(summary(crawled.emitted(), crawled.withoutContent())))
+                    .setStatus(crawled.status(OperationResult.DatasourceError))
                     .setCrawlProgressMarker(checkpoint(crawled.emitted(), crawled.marker()))
                     .build());
         } catch (Throwable t) {
@@ -181,7 +197,7 @@ public final class ConnectorCrawlerServiceImpl
                 return mapped.get().omittedContent().isPresent() ? Sent.ITEM_WITHOUT_CONTENT : Sent.ITEM;
             });
             observer.onNext(IncrementalCrawlStreamBit.newBuilder()
-                    .setStatus(OperationStatuses.success(summary(crawled.emitted(), crawled.withoutContent())))
+                    .setStatus(crawled.status(OperationResult.PartialSuccess))
                     .setCrawlProgressMarker(checkpoint(crawled.emitted(), crawled.marker()))
                     .build());
         } catch (Throwable t) {
@@ -238,7 +254,7 @@ public final class ConnectorCrawlerServiceImpl
             if (completed.getState() != RunState.RUN_STATE_COMPLETED) {
                 throw new IllegalStateException("Extract run " + runId + " ended " + completed.getState());
             }
-            return new Crawled(emitted, withoutContent, marker(completed.getCursorsList()));
+            return new Crawled(emitted, withoutContent, completed.getErrors(), marker(completed.getCursorsList()));
         } finally {
             IntegrationClients.shutdown(channel);
         }
@@ -301,11 +317,6 @@ public final class ConnectorCrawlerServiceImpl
                 .map(o -> OperationStatuses.of(OperationResult.PartialSuccess,
                         "content of " + itemId + " not sent (" + o.reason() + "): " + o.detail()))
                 .orElseGet(OperationStatuses::success);
-    }
-
-    private static String summary(int emitted, int withoutContent) {
-        return withoutContent == 0 ? "emitted " + emitted
-                : "emitted " + emitted + ", content not sent for " + withoutContent;
     }
 
     /** A checkpoint whose marker holds a run's cursors, or empty for none. */

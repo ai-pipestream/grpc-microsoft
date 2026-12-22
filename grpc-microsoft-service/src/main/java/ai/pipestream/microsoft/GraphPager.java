@@ -5,6 +5,7 @@ import ai.pipestream.microsoft.v1.DeltaResyncReason;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -60,6 +61,20 @@ public final class GraphPager {
          * @throws InterruptedException if handling is interrupted
          */
         void item(JsonNode item) throws IOException, InterruptedException;
+
+        /**
+         * The elements of one page, in order. Each goes to {@link #item}
+         * unless a visitor takes the page as a whole.
+         *
+         * @param items the elements
+         * @throws IOException if handling needs Graph and Graph fails
+         * @throws InterruptedException if handling is interrupted
+         */
+        default void page(List<JsonNode> items) throws IOException, InterruptedException {
+            for (JsonNode item : items) {
+                item(item);
+            }
+        }
     }
 
     /**
@@ -217,9 +232,9 @@ public final class GraphPager {
                 next = e.location().isEmpty() ? null : e.location();
                 continue;
             }
-            for (JsonNode item : page.path("value")) {
-                visitor.item(item);
-            }
+            List<JsonNode> items = new ArrayList<>();
+            page.path("value").forEach(items::add);
+            visitor.page(items);
             String nextLink = page.path("@odata.nextLink").asText("");
             if (!nextLink.isBlank()) {
                 next = admit(seen, nextLink);

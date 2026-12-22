@@ -426,6 +426,36 @@ class MicrosoftExtractTest {
     }
 
     @Test
+    void aDriveWithMoreUnreadItemsThanTheCursorNamesIsSweptFromTheSamePlaceAgain() {
+        stubSiteA("drive-1");
+        String[] files = new String[ItemSweep.UNREAD_LIMIT + 2];
+        for (int i = 0; i < files.length; i++) {
+            files[i] = MicrosoftFixtures.fileJson("file-" + i, i + ".txt", "drive-1");
+            if (i > 0) {
+                graph.stub("/drives/drive-1/items/file-" + i + "/listItem", FakeGraphServer.json(403,
+                        "{\"error\":{\"code\":\"accessDenied\",\"message\":\"Access denied\"}}", Map.of()));
+            }
+        }
+        graph.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(link("drive-1", "d1"), files));
+
+        List<ExtractEvent> full = extract(ExtractRequest.newBuilder().setConnection(siteA()).build());
+
+        assertThat(full).filteredOn(ExtractEvent::hasEntityError).hasSize(ItemSweep.UNREAD_LIMIT + 1);
+        assertThat(changes(full)).extracting(c -> c.getEntity().getRef().getNativeId()).contains("drive-1/file-0");
+        assertThat(marker(full, "drive", "drive-1").getEnumeratedKindsList()).containsExactly("drive_item");
+        assertThat(pass(full).getErrors()).isEqualTo(ItemSweep.UNREAD_LIMIT + 1);
+        // An empty cursor: the drive is enumerated in full again.
+        assertThat(pass(full).getCursorsList()).containsExactly(
+                ScopeCursor.newBuilder().setScope(ref("drive", "drive-1")).build());
+
+        List<ExtractEvent> changed = extract(ExtractRequest.newBuilder().setConnection(siteA())
+                .addSince(driveCursor("drive-1", "d0")).build());
+
+        assertThat(pass(changed).getErrors()).isEqualTo(ItemSweep.UNREAD_LIMIT + 1);
+        assertThat(pass(changed).getCursorsList()).containsExactly(driveCursor("drive-1", "d0"));
+    }
+
+    @Test
     void refusesWhatAPassCannotRun() {
         ConnectionContext connection = siteA();
         Map<ExtractRequest, Status.Code> refused = Map.of(
