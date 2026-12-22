@@ -148,7 +148,11 @@ class MicrosoftLiveStackIT {
         report(resume ? "Extract from the cursors" : "Extract in full", "sent " + pass.run().getEntityCountsMap());
     }
 
-    /** Waits until the sink acknowledged every row, and fails when it refused one. */
+    /**
+     * Waits until the sink acknowledged the last change of every row, and
+     * fails when it refused one. A refresh of a row's access is not sent to
+     * this binding, which does not resolve access.
+     */
     private Map<String, Asset> delivered() throws InterruptedException {
         Instant end = Instant.now().plus(DELIVERED_WITHIN);
         while (true) {
@@ -158,7 +162,8 @@ class MicrosoftLiveStackIT {
                     .collect(Collectors.toMap(Map.Entry::getKey,
                             row -> delivery(row.getValue()).getErrorMessage()))).as("refused rows").isEmpty();
             List<String> due = rows.entrySet().stream()
-                    .filter(row -> delivery(row.getValue()).getDeliveredRowVersion() < row.getValue().getRowVersion())
+                    .filter(row -> delivery(row.getValue()).getDeliveredRowVersion()
+                            < row.getValue().getChangePosition())
                     .map(Map.Entry::getKey).toList();
             if (due.isEmpty()) {
                 return rows;
