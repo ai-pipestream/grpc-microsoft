@@ -33,6 +33,7 @@ import ai.pipestream.microsoft.v1.ListItemCreate;
 import ai.pipestream.microsoft.v1.ListItemUpdate;
 import ai.pipestream.microsoft.v1.SharePointList;
 import ai.pipestream.microsoft.v1.UpdateDriveItemRequest;
+import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.InvalidProtocolBufferException;
@@ -45,6 +46,7 @@ import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -89,7 +91,8 @@ class MicrosoftConnectorWriteIT {
                         .setClientSecret(System.getenv(MicrosoftConnectorConfig.ENV_CLIENT_SECRET)).build()))
                 .build();
         String name = InProcessServerBuilder.generateName();
-        try (MicrosoftConnectorGrpcService connector = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS)) {
+        try (MicrosoftConnectorGrpcService connector = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
+                GrpcTransport.from(Map.of()))) {
             Server server = InProcessServerBuilder.forName(name).executor(Executors.newVirtualThreadPerTaskExecutor())
                     .addService(connector).build().start();
             channel = InProcessChannelBuilder.forName(name).build();

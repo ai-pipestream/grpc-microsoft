@@ -27,16 +27,15 @@ import ai.pipestream.integration.v1.WatchRunResponse;
 import ai.pipestream.microsoft.v1.Deleted;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.FileFacet;
+import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.Timestamp;
 import io.grpc.Server;
 import io.grpc.Status;
-import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import io.grpc.stub.StreamObserver;
 
 import java.io.IOException;
-import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -81,12 +80,12 @@ final class FakeIntegrationCore {
     private final Server server;
 
     /**
-     * Starts the core on a free loopback port.
+     * Starts the core on a free port.
      *
      * @throws IOException when the port cannot be bound
      */
     FakeIntegrationCore() throws IOException {
-        server = NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1", 0))
+        server = GrpcTransport.from(Map.of()).server(0)
                 .addService(new Entities())
                 .addService(new Catalog())
                 .build()

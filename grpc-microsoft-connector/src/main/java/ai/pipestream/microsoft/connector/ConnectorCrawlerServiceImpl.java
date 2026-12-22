@@ -13,12 +13,14 @@ import ai.pipestream.integration.v1.WatchRunRequest;
 import ai.pipestream.integration.v1.WatchRunResponse;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.ExtractOptions;
+import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.InvalidProtocolBufferException;
 import io.grpc.ManagedChannel;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
+import java.util.Objects;
 import microsoft.graph.connectors.contracts.grpc.ConnectorCrawlerServiceGrpc;
 import microsoft.graph.connectors.contracts.grpc.CrawlCheckpoint;
 import microsoft.graph.connectors.contracts.grpc.CrawlItem;
@@ -73,8 +75,15 @@ public final class ConnectorCrawlerServiceImpl
     /** Why a crawl whose run sent no terminal frame fails. */
     static final String NO_COMPLETION = "the Extract run ended without its completion frame";
 
-    /** Creates the GCA service implementation. */
-    public ConnectorCrawlerServiceImpl() {
+    private final GrpcTransport transport;
+
+    /**
+     * Creates the GCA service implementation.
+     *
+     * @param transport builds the channels to the core
+     */
+    public ConnectorCrawlerServiceImpl(GrpcTransport transport) {
+        this.transport = Objects.requireNonNull(transport, "transport");
     }
 
     /** Takes one mapped change of a run. */
@@ -213,7 +222,7 @@ public final class ConnectorCrawlerServiceImpl
      * Runs one Extract of the configured connection's drive items, from
      * {@code since} when it holds cursors, and hands each change to {@code items}.
      */
-    private static Crawled crawl(ConnectorCustomConfig config, List<ScopeCursor> since, Items items) {
+    private Crawled crawl(ConnectorCustomConfig config, List<ScopeCursor> since, Items items) {
         StartExtractRequest.Builder start = StartExtractRequest.newBuilder()
                 .setConnectionId(config.requireConnectionId())
                 .addKinds(CrawlItemMapper.DRIVE_ITEM)
@@ -222,7 +231,7 @@ public final class ConnectorCrawlerServiceImpl
         if (!config.folderPath().equals("/")) {
             start.setOptions(Any.pack(ExtractOptions.newBuilder().setFolderPath(config.folderPath()).build()));
         }
-        ManagedChannel channel = IntegrationClients.channel(config);
+        ManagedChannel channel = IntegrationClients.channel(transport, config);
         try {
             EntityServiceGrpc.EntityServiceBlockingStub entities = IntegrationClients.entities(channel);
             String runId = entities.startExtract(start.build()).getRun().getRunId();

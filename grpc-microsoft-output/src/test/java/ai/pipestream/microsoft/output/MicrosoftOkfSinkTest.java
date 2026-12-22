@@ -15,10 +15,10 @@ import ai.pipestream.integration.v1.Entity;
 import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.integration.v1.SinkServiceGrpc;
 import ai.pipestream.okf.OkfPluginWriter;
+import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.protobuf.Duration;
 import io.grpc.ManagedChannel;
-import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder;
 import io.grpc.stub.StreamObserver;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -57,7 +57,7 @@ class MicrosoftOkfSinkTest {
                 plugins);
         try (SinkServer server = SinkServer.start(Map.of(SinkServer.ENV_SINK_ID, "okf",
                 SinkServer.ENV_GRPC_PORT, "0", SinkServer.ENV_PLUGIN_DIR, plugins.toString()))) {
-            ManagedChannel channel = NettyChannelBuilder.forAddress("localhost", server.port()).usePlaintext().build();
+            ManagedChannel channel = GrpcTransport.from(Map.of()).channel("localhost:" + server.port()).build();
             try {
                 CompletableFuture<DeliverResponse> answer = new CompletableFuture<>();
                 StreamObserver<DeliverRequest> stream = SinkServiceGrpc.newStub(channel).deliver(

@@ -18,6 +18,7 @@ import ai.pipestream.microsoft.v1.GraphUser;
 import ai.pipestream.microsoft.v1.ListItem;
 import ai.pipestream.microsoft.v1.SharePointList;
 import ai.pipestream.microsoft.v1.SharepointIds;
+import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.protobuf.ByteString;
 import com.google.rpc.ErrorInfo;
@@ -64,7 +65,8 @@ class MicrosoftFetchTest {
     void start() throws Exception {
         graph = FakeGraphServer.start();
         graph.stub(TOKEN, "{\"access_token\":\"tok-1\",\"expires_in\":3600}");
-        service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS, MicrosoftSessions.newHttpClient(),
+        service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
+                GrpcTransport.from(Map.of()), MicrosoftSessions.newHttpClient(),
                 InstantSource.fixed(NOW));
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(Executors.newVirtualThreadPerTaskExecutor())

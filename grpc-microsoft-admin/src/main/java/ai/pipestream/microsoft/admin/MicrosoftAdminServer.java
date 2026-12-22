@@ -5,6 +5,7 @@ import ai.pipestream.microsoft.GraphClient;
 import ai.pipestream.microsoft.MicrosoftLimits;
 import ai.pipestream.microsoft.MicrosoftServer;
 import ai.pipestream.microsoft.v1.AuthMode;
+import ai.pipestream.server.GrpcTransport;
 import io.grpc.Server;
 import java.util.concurrent.TimeUnit;
 
@@ -28,13 +29,14 @@ public final class MicrosoftAdminServer {
      * @throws Exception if the server cannot start or is interrupted
      */
     public static void main(String[] args) throws Exception {
+        GrpcTransport transport = GrpcTransport.from(System.getenv());
         MicrosoftAdminConfig config = MicrosoftAdminConfig.fromEnvironment();
         MicrosoftLimits limits = MicrosoftLimits.fromEnvironment(System.getenv());
         GraphAuth auth = new GraphAuth(config.authConfig());
         GraphClient graph = graph(config, auth, limits);
-        Server server = MicrosoftServer.startNetty(new MicrosoftAdminGrpcService(graph),
+        Server server = MicrosoftServer.start(transport,
                 MicrosoftServer.intSetting(ENV_GRPC_PORT, System.getenv(ENV_GRPC_PORT),
-                        DEFAULT_GRPC_PORT));
+                        DEFAULT_GRPC_PORT), new MicrosoftAdminGrpcService(graph));
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             server.shutdown();
             try {

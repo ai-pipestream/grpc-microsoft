@@ -18,7 +18,6 @@ integration-mcp = { module = "ai.pipestream.integration:grpc-mcp", version.ref =
 integration-host = { module = "ai.pipestream.integration:grpc-integration-host", version.ref = "integration" }
 integration-server-support = { module = "ai.pipestream.integration:grpc-server-support", version.ref = "integration" }
 integration-sinks = { module = "ai.pipestream.integration:grpc-integration-sinks", version.ref = "integration" }
-grpc-netty-shaded = { module = "io.grpc:grpc-netty-shaded", version.ref = "grpc" }
 grpc-protobuf = { module = "io.grpc:grpc-protobuf", version.ref = "grpc" }
 grpc-stub = { module = "io.grpc:grpc-stub", version.ref = "grpc" }
 grpc-services = { module = "io.grpc:grpc-services", version.ref = "grpc" }

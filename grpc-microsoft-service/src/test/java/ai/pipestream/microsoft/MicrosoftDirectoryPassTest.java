@@ -25,6 +25,7 @@ import ai.pipestream.microsoft.v1.DirectoryMember;
 import ai.pipestream.microsoft.v1.GraphGroup;
 import ai.pipestream.microsoft.v1.GraphGroupMember;
 import ai.pipestream.microsoft.v1.GraphUser;
+import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.rpc.ErrorInfo;
 import io.grpc.ManagedChannel;
@@ -70,7 +71,7 @@ class MicrosoftDirectoryPassTest {
         graph = FakeGraphServer.start();
         graph.stub("/tenant-1/oauth2/v2.0/token", "{\"access_token\":\"tok-1\",\"expires_in\":3600}");
         service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS.withReadRetries(RETRIES, Duration.ZERO),
-                MicrosoftSessions.newHttpClient(), InstantSource.fixed(Instant.parse("2026-12-22T12:00:00Z")));
+                GrpcTransport.from(Map.of()), MicrosoftSessions.newHttpClient(), InstantSource.fixed(Instant.parse("2026-12-22T12:00:00Z")));
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(Executors.newVirtualThreadPerTaskExecutor())
                 .addService(service).build().start();

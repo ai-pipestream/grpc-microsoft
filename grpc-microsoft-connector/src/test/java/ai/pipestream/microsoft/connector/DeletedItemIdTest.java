@@ -3,10 +3,12 @@ package ai.pipestream.microsoft.connector;
 import ai.pipestream.integration.v1.Change;
 import ai.pipestream.integration.v1.ChangeOperation;
 import ai.pipestream.integration.v1.Entity;
+import ai.pipestream.server.GrpcTransport;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
+import java.util.Map;
 import microsoft.graph.connectors.contracts.grpc.ConnectorCrawlerServiceGrpc;
 import microsoft.graph.connectors.contracts.grpc.CrawlStreamBit;
 import microsoft.graph.connectors.contracts.grpc.CustomConfiguration;
@@ -44,7 +46,7 @@ class DeletedItemIdTest {
         String name = InProcessServerBuilder.generateName();
         connectorServer = InProcessServerBuilder.forName(name)
                 .directExecutor()
-                .addService(new ConnectorCrawlerServiceImpl())
+                .addService(new ConnectorCrawlerServiceImpl(GrpcTransport.from(Map.of())))
                 .build()
                 .start();
         connectorChannel = InProcessChannelBuilder.forName(name).directExecutor().build();

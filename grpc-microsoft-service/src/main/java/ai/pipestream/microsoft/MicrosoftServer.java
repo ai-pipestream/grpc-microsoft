@@ -1,9 +1,10 @@
 package ai.pipestream.microsoft;
 
+import ai.pipestream.server.GrpcTransport;
 import io.grpc.BindableService;
 import io.grpc.Server;
+import io.grpc.ServerBuilder;
 import io.grpc.health.v1.HealthCheckResponse;
-import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import io.grpc.protobuf.services.HealthStatusManager;
 import io.grpc.protobuf.services.ProtoReflectionServiceV1;
 
@@ -15,7 +16,8 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * Standalone Microsoft Graph gRPC proxy. Client-credentials token is
  * refreshed in memory; handlers run on virtual threads. Every connection sends
- * through one HTTP client, which is shut down when the process stops.
+ * through one HTTP client, which is shut down when the process stops. The
+ * largest gRPC message is {@link GrpcTransport#ENV_MAX_MESSAGE_BYTES}.
  */
 public final class MicrosoftServer {
 
@@ -66,6 +68,7 @@ public final class MicrosoftServer {
     public static void main(String[] args) throws Exception {
         long uploadMaxSpoolBytes = uploadMaxSpoolBytes(System.getenv(ENV_UPLOAD_MAX_SPOOL_BYTES));
         int maxConcurrentUploads = maxConcurrentUploads(System.getenv(ENV_MAX_CONCURRENT_UPLOADS));
+        GrpcTransport transport = GrpcTransport.from(System.getenv());
         MicrosoftConnectorConfig config = MicrosoftConnectorConfig.fromEnvironment();
         MicrosoftLimits limits = MicrosoftLimits.fromEnvironment(System.getenv());
         java.net.http.HttpClient http = MicrosoftSessions.newHttpClient();
@@ -125,11 +128,11 @@ public final class MicrosoftServer {
             closables.add(renewer);
         }
         closables.add(service);
-        MicrosoftConnectorGrpcService connector = new MicrosoftConnectorGrpcService(limits);
+        MicrosoftConnectorGrpcService connector = new MicrosoftConnectorGrpcService(limits, transport);
         connector.uploadMaxSpoolBytes(uploadMaxSpoolBytes);
         connector.notifications(bus, config.tenantId());
         closables.add(connector);
-        Server server = startNetty(
+        Server server = start(transport,
                 intSetting(ENV_GRPC_PORT, System.getenv(ENV_GRPC_PORT), DEFAULT_GRPC_PORT),
                 service, changes, connector);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -156,28 +159,18 @@ public final class MicrosoftServer {
     }
 
     /**
-     * Binds {@code service} on Netty with reflection, health, and a virtual-thread executor.
+     * Serves {@code services} with reflection, health, and a virtual-thread executor.
      *
-     * @param service the gRPC service to serve
-     * @param port the listen port
-     * @return the started server
-     * @throws IOException if the port cannot be bound
-     */
-    public static Server startNetty(BindableService service, int port) throws IOException {
-        return startNetty(port, service);
-    }
-
-    /**
-     * Binds {@code services} on Netty with reflection, health, and a virtual-thread executor.
-     *
-     * @param port the listen port
+     * @param transport the process's transport
+     * @param port the listen port; {@code 0} picks a free one
      * @param services the gRPC services to serve
      * @return the started server
      * @throws IOException if the port cannot be bound
      */
-    public static Server startNetty(int port, BindableService... services) throws IOException {
+    public static Server start(GrpcTransport transport, int port, BindableService... services)
+            throws IOException {
         HealthStatusManager health = new HealthStatusManager();
-        NettyServerBuilder builder = NettyServerBuilder.forPort(port)
+        ServerBuilder<?> builder = transport.server(port)
                 .executor(Executors.newVirtualThreadPerTaskExecutor());
         for (BindableService service : services) {
             builder.addService(service);

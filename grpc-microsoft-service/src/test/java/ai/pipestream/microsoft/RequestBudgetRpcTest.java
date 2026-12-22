@@ -13,6 +13,7 @@ import ai.pipestream.microsoft.v1.GetMeResponse;
 import ai.pipestream.microsoft.v1.GetSiteRequest;
 import ai.pipestream.microsoft.v1.ListSiteGroupsRequest;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
+import ai.pipestream.server.GrpcTransport;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.protobuf.Any;
 import io.grpc.ManagedChannel;
@@ -191,7 +192,8 @@ class RequestBudgetRpcTest {
             return null;
         });
         MicrosoftConnectorGrpcService connector = new MicrosoftConnectorGrpcService(
-                MicrosoftLimits.DEFAULTS.withMaxInFlight(1), MicrosoftSessions.newHttpClient(), InstantSource.system());
+                MicrosoftLimits.DEFAULTS.withMaxInFlight(1), GrpcTransport.from(Map.of()),
+                MicrosoftSessions.newHttpClient(), InstantSource.system());
         String name = InProcessServerBuilder.generateName();
         Server connectorServer = InProcessServerBuilder.forName(name)
                 .executor(Executors.newVirtualThreadPerTaskExecutor()).addService(connector).build().start();

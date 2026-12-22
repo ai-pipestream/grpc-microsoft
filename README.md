@@ -77,6 +77,7 @@ MICROSOFT_MAX_IN_FLIGHT=8           # optional; most requests in flight per conn
 MICROSOFT_MAX_THROTTLE_WAIT_SECONDS=300  # optional; longest wait of one request on 429 / 503
 MICROSOFT_READ_RETRIES=4            # optional; how often a failed read is sent again
 MICROSOFT_READ_BACKOFF_MILLIS=500   # optional; wait before the first of them, doubling after that
+GRPC_MAX_MESSAGE_BYTES=2147483647   # optional; the largest gRPC message accepted
 ```
 
 ```
@@ -120,6 +121,16 @@ twice as long, with up to half of it added at random, or the answer's
 `Retry-After` when that is longer. Only the failed read waits, and a write is
 never sent again. The server does not start when either variable is not a
 whole number of at least 0.
+
+`GRPC_MAX_MESSAGE_BYTES` is the largest gRPC message the proxy, the admin
+service and the Copilot connector accept, on their servers and on the channel
+to the core; unset it is 2147483647, the largest gRPC carries. A process does
+not start when it is not a whole number from 1 to that. An entity larger than
+the smaller of the proxy's limit and the one its caller sends (header
+`pipestream-max-message-bytes`) is an `EntityError` with reason
+`ENTITY_TOO_LARGE` in an Extract or watch pass, and the pass goes on. See
+[Message size](https://github.com/ai-pipestream/grpc-integration#message-size)
+in grpc-integration.
 
 Write RPCs (need a `Sites.Selected` site grant of `write` or higher, see
 [Permissions](#permissions)): `UploadItem` (bidi stream; upload sessions
@@ -314,6 +325,7 @@ those grants and is the only process that signs in with an identity holding
 | `MICROSOFT_MAX_THROTTLE_WAIT_SECONDS` | no (longest wait of one request on 429 and 503 answers, default 300) |
 | `MICROSOFT_READ_RETRIES` | no (how often a failed read is sent again, default 4) |
 | `MICROSOFT_READ_BACKOFF_MILLIS` | no (wait before the first of them, default 500) |
+| `GRPC_MAX_MESSAGE_BYTES` | no (the largest gRPC message accepted, default 2147483647) |
 
 ```
 ./gradlew :grpc-microsoft-admin:run
@@ -395,6 +407,7 @@ and what was found. The last bit of the crawl counts those items. With
 ```
 INTEGRATION_GRPC_TARGET=localhost:9098
 CONNECTOR_GRPC_PORT=30303
+GRPC_MAX_MESSAGE_BYTES=2147483647   # optional
 ./gradlew :grpc-microsoft-connector:run
 ```
 

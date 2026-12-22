@@ -18,10 +18,9 @@ import ai.pipestream.integration.v1.Run;
 import ai.pipestream.integration.v1.StartExtractRequest;
 import ai.pipestream.integration.v1.WatchRunRequest;
 import ai.pipestream.integration.v1.WatchRunResponse;
+import ai.pipestream.server.GrpcTransport;
 import io.grpc.ManagedChannel;
-import io.grpc.ManagedChannelBuilder;
 import io.grpc.Server;
-import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -50,13 +49,15 @@ final class CorePasses implements AutoCloseable {
     private final IntegrationHost core;
     private final ManagedChannel channel;
 
-    private CorePasses(MicrosoftConnectorGrpcService connector, ConnectionContext connection) throws Exception {
+    private CorePasses(MicrosoftConnectorGrpcService connector, ConnectionContext connection,
+            GrpcTransport transport) throws Exception {
         this.connector = connector;
-        this.server = NettyServerBuilder.forPort(0).executor(calls).addService(connector).build().start();
+        this.server = transport.server(0).executor(calls).addService(connector).build().start();
         byte[] key = new byte[32];
         new SecureRandom().nextBytes(key);
-        this.core = IntegrationHost.start(new HostSettings(0, "", "", "", "", Base64.getEncoder().encodeToString(key)));
-        this.channel = ManagedChannelBuilder.forAddress("localhost", core.port()).usePlaintext().build();
+        this.core = IntegrationHost.start(new HostSettings(0, "", "", "", "", Base64.getEncoder().encodeToString(key),
+                transport));
+        this.channel = transport.channel("localhost:" + core.port()).build();
         CatalogServiceGrpc.CatalogServiceBlockingStub catalog = CatalogServiceGrpc.newBlockingStub(channel);
         catalog.registerConnector(RegisterConnectorRequest.newBuilder()
                 .setEndpoint("localhost:" + server.getPort()).build());
@@ -72,7 +73,19 @@ final class CorePasses implements AutoCloseable {
      * @param connection the settings and secrets of the connection
      */
     static CorePasses start(MicrosoftConnectorGrpcService connector, ConnectionContext connection) throws Exception {
-        return new CorePasses(connector, connection);
+        return start(connector, connection, GrpcTransport.from(Map.of()));
+    }
+
+    /**
+     * Starts the connector and a core of a given transport and saves the connection.
+     *
+     * @param connector the connector; closed with this
+     * @param connection the settings and secrets of the connection
+     * @param transport the core's transport, whose limit the connector is told
+     */
+    static CorePasses start(MicrosoftConnectorGrpcService connector, ConnectionContext connection,
+            GrpcTransport transport) throws Exception {
+        return new CorePasses(connector, connection, transport);
     }
 
     /** Runs one Extract to its end; {@code request} needs no connection. */

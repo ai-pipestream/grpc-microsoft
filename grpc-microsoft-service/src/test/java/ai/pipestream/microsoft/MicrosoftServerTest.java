@@ -1,12 +1,17 @@
 package ai.pipestream.microsoft;
 
+import ai.pipestream.microsoft.v1.DownloadContentRequest;
+import ai.pipestream.microsoft.v1.DownloadContentResponse;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
+import ai.pipestream.server.GrpcTransport;
 import io.grpc.ManagedChannel;
-import io.grpc.ManagedChannelBuilder;
 import io.grpc.Server;
+import io.grpc.Status;
 import io.grpc.health.v1.HealthCheckRequest;
 import io.grpc.health.v1.HealthCheckResponse;
 import io.grpc.health.v1.HealthGrpc;
+import io.grpc.stub.StreamObserver;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -14,6 +19,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class MicrosoftServerTest {
+
+    /** More than gRPC accepts when no limit is set. */
+    private static final int FIVE_MIB = 5 * 1024 * 1024;
 
     private Server server;
     private ManagedChannel channel;
@@ -30,16 +38,47 @@ class MicrosoftServerTest {
 
     @Test
     void bindsAndServesHealth() throws Exception {
-        server = MicrosoftServer.startNetty(
-                new MicrosoftServiceGrpc.MicrosoftServiceImplBase() {
-                }, 0);
-        channel = ManagedChannelBuilder.forAddress("127.0.0.1", server.getPort())
-                .usePlaintext()
-                .build();
+        serve(GrpcTransport.from(Map.of()));
+
         assertThat(server.getPort()).isPositive();
         assertThat(HealthGrpc.newBlockingStub(channel)
                 .check(HealthCheckRequest.getDefaultInstance())
                 .getStatus()).isEqualTo(HealthCheckResponse.ServingStatus.SERVING);
+    }
+
+    @Test
+    void messagesOverGrpcsDefaultLimitPassBothWays() throws Exception {
+        serve(GrpcTransport.from(Map.of()));
+
+        assertThat(MicrosoftServiceGrpc.newBlockingStub(channel).downloadContent(request(FIVE_MIB)))
+                .toIterable().singleElement()
+                .satisfies(chunk -> assertThat(chunk.getChunk().size()).isEqualTo(FIVE_MIB));
+    }
+
+    @Test
+    void aRequestOverTheConfiguredLimitIsRefused() throws Exception {
+        serve(GrpcTransport.from(Map.of("GRPC_MAX_MESSAGE_BYTES", "1048576")));
+
+        assertThatThrownBy(() -> MicrosoftServiceGrpc.newBlockingStub(channel).downloadContent(request(FIVE_MIB))
+                .hasNext()).satisfies(failure -> assertThat(Status.fromThrowable(failure).getCode())
+                        .isEqualTo(Status.Code.RESOURCE_EXHAUSTED));
+    }
+
+    /** Serves a DownloadContent that answers with as many bytes as the request's format has. */
+    private void serve(GrpcTransport transport) throws Exception {
+        server = MicrosoftServer.start(transport, 0, new MicrosoftServiceGrpc.MicrosoftServiceImplBase() {
+            @Override
+            public void downloadContent(DownloadContentRequest request,
+                    StreamObserver<DownloadContentResponse> observer) {
+                observer.onNext(DownloadContentResponse.newBuilder().setChunk(request.getFormatBytes()).build());
+                observer.onCompleted();
+            }
+        });
+        channel = transport.channel("127.0.0.1:" + server.getPort()).build();
+    }
+
+    private static DownloadContentRequest request(int bytes) {
+        return DownloadContentRequest.newBuilder().setFormat("x".repeat(bytes)).build();
     }
 
     @Test

@@ -10,7 +10,9 @@ import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.DriveItemInclude;
 import ai.pipestream.microsoft.v1.ExtractOptions;
+import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
+import com.google.rpc.ErrorInfo;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,11 +32,18 @@ class MicrosoftCorePassTest {
         graph.stub("/sites/site-a", MicrosoftFixtures.siteJson("site-a", "a"));
         graph.stub("/sites/site-a/drives", MicrosoftFixtures.drivesJson(MicrosoftFixtures.driveJson("drive-1",
                 "Docs")));
-        core = CorePasses.start(new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS),
+        start(GrpcTransport.from(Map.of()));
+    }
+
+    /** Starts a core of a given transport. */
+    private void start(GrpcTransport transport) throws Exception {
+        core = CorePasses.start(new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
+                GrpcTransport.from(Map.of())),
                 ConnectionContext.newBuilder().setSettings(Any.pack(ConnectorSettings.newBuilder()
                                 .setTenantId("tenant-1").setClientId("client-1").setGraphBaseUrl(graph.baseUrl())
                                 .setAuthority(graph.baseUrl()).addSiteIds("site-a").build()))
-                        .setSecrets(Any.pack(ConnectorSecrets.newBuilder().setClientSecret("s3cret").build())).build());
+                        .setSecrets(Any.pack(ConnectorSecrets.newBuilder().setClientSecret("s3cret").build())).build(),
+                transport);
     }
 
     @AfterEach
@@ -140,5 +149,41 @@ class MicrosoftCorePassTest {
 
         assertThat(resumed.errors()).isEmpty();
         assertThat(core.assets().get("drive_item:drive-1/file-1").getTitle()).isEqualTo("renamed.txt");
+    }
+
+    /** The list columns of a file, with a note of {@code bytes} characters. */
+    private static String columns(int bytes) {
+        return "{\"fields\":{\"Notes\":\"" + "x".repeat(bytes) + "\"}}";
+    }
+
+    @Test
+    void anItemOverGrpcsDefaultMessageLimitIsRecorded() {
+        stubDrive(10);
+        graph.stub("/drives/drive-1/items/file-1/listItem", columns(5 * 1024 * 1024));
+
+        CorePasses.Finished pass = core.extract(StartExtractRequest.getDefaultInstance());
+
+        assertThat(pass.run().getState()).isEqualTo(RunState.RUN_STATE_COMPLETED);
+        assertThat(pass.errors()).isEmpty();
+        assertThat(core.assets()).containsKey("drive_item:drive-1/file-1");
+    }
+
+    @Test
+    void anItemOverTheCoresLimitIsAnErrorAndThePassGoesOn() throws Exception {
+        core.close();
+        start(GrpcTransport.from(Map.of("GRPC_MAX_MESSAGE_BYTES", "1048576")));
+        stubDrive(10);
+        graph.stub("/drives/drive-1/items/file-1/listItem", columns(2 * 1024 * 1024));
+
+        CorePasses.Finished pass = core.extract(StartExtractRequest.getDefaultInstance());
+
+        assertThat(pass.run().getState()).isEqualTo(RunState.RUN_STATE_COMPLETED);
+        assertThat(pass.errors()).singleElement().satisfies(error -> {
+            assertThat(error.getRef().getNativeId()).isEqualTo("drive-1/file-1");
+            assertThat(error.getStatus().getDetails(0).unpack(ErrorInfo.class).getReason())
+                    .isEqualTo("ENTITY_TOO_LARGE");
+        });
+        assertThat(core.assets()).containsKey("drive_item:drive-1/folder-1")
+                .doesNotContainKey("drive_item:drive-1/file-1");
     }
 }

@@ -7,7 +7,7 @@ description = "Admin service that grants applications access to SharePoint sites
 dependencies {
     implementation(project(":grpc-microsoft-api"))
     implementation(project(":grpc-microsoft-service"))
-    implementation(libs.grpc.netty.shaded)
+    implementation(libs.integration.server.support)
     implementation(libs.grpc.services)
     implementation(libs.jackson.databind)
     runtimeOnly(libs.log4j.core)

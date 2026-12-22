@@ -123,6 +123,10 @@ Reviewers do not dispatch them.
 - Updates and deletes send `expected_etag` as If-Match; 412 maps to
   `ABORTED`. 429 and 503 map to `RESOURCE_EXHAUSTED` / `UNAVAILABLE` with
   `RetryInfo`.
+- The gRPC message size is one setting per process, `GRPC_MAX_MESSAGE_BYTES`
+  (unset = the largest message gRPC carries). Servers and channels are built
+  through grpc-integration's `GrpcTransport`; one built any other way has
+  gRPC's 4 MiB default and is a finding.
 - A revision id is `etag#digest` (`MicrosoftRevisions`), and `If-Match` gets
   the eTag part. Graph changes a folder's size and child count, and a list's
   last-modified time, under one eTag, and the core refuses one revision with
