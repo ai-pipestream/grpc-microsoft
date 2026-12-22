@@ -2,7 +2,6 @@ syntax = "proto3";
 
 package ai.pipestream.microsoft.v1;
 
-import "ai/pipestream/integration/v1/entity.proto";
 import "ai/pipestream/microsoft/v1/common.proto";
 
 option java_multiple_files = true;
@@ -99,14 +98,13 @@ message GroupChange {
   repeated GroupMemberChange member_changes = 3;
 }
 
-// An Entra group with its direct members: the `group` kind of the connector
-// platform.
-message GraphGroupMembers {
-  // The group.
-  GraphGroup group = 1;
-  // The group's direct members (`/groups/{id}/members`): users, groups and
-  // other directory objects. Empty when `completeness` is UNAVAILABLE.
-  repeated DirectoryMember members = 2;
-  // Whether `members` holds every direct member.
-  ai.pipestream.integration.v1.AclCompleteness completeness = 3;
+// One direct member of an Entra group: the `group_member` kind of the
+// connector platform. A group's members are listed by `/groups/{id}/members`,
+// which leaves service principals out.
+message GraphGroupMember {
+  // Object id of the group.
+  string group_id = 1;
+  // The member: a user, a group or another directory object. A removed member
+  // is an object with its id alone.
+  DirectoryMember member = 2;
 }

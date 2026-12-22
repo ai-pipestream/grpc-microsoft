@@ -49,9 +49,10 @@ import java.util.Map;
 /**
  * The write table rows of the rpcs that change access control: sharing links
  * and permissions of items (receipts name each {@code permission}), role
- * inheritance and role assignments ({@code site_acl}), and site groups with
- * their members ({@code site_group}), and Entra groups with their members
- * ({@code group}, tenant-wide: no site or drive to check).
+ * inheritance and role assignments ({@code site_acl}), site groups with their
+ * members ({@code site_group}), and Entra groups ({@code group}) and their
+ * members ({@code group_member}), which are tenant-wide: no site or drive to
+ * check.
  */
 final class MicrosoftAccessActions {
 
@@ -132,10 +133,10 @@ final class MicrosoftAccessActions {
         MicrosoftActions.table(writes, "DeleteGroup", DeleteGroupRequest.class, DeleteGroupResponse.class,
                 request -> List.of(), (request, response) -> List.of(entraGroup(request.getGroupId(), true)));
         MicrosoftActions.table(writes, "AddGroupMember", AddGroupMemberRequest.class, AddGroupMemberResponse.class,
-                request -> List.of(), (request, response) -> List.of(entraGroup(request.getGroupId(), false)));
+                request -> List.of(), (request, response) -> List.of(groupMember(request.getGroupId(), request.getMemberId(), false)));
         MicrosoftActions.table(writes, "RemoveGroupMember", RemoveGroupMemberRequest.class,
                 RemoveGroupMemberResponse.class, request -> List.of(),
-                (request, response) -> List.of(entraGroup(request.getGroupId(), false)));
+                (request, response) -> List.of(groupMember(request.getGroupId(), request.getMemberId(), true)));
     }
 
     private static Covered covered(PermissionTarget target) {
@@ -165,7 +166,11 @@ final class MicrosoftAccessActions {
     }
 
     private static Written entraGroup(String groupId, boolean deleted) {
-        return new Written("group", groupId, deleted);
+        return new Written(DirectoryPass.GROUP, groupId, deleted);
+    }
+
+    private static Written groupMember(String groupId, String memberId, boolean deleted) {
+        return new Written(DirectoryPass.GROUP_MEMBER, MicrosoftEntityIds.groupMember(groupId, memberId), deleted);
     }
 
     private static Written group(String siteId, int groupId, boolean deleted) {

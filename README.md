@@ -215,13 +215,26 @@ site, drive or list gets no marker and no new cursor. Refused credentials, a
 401, throttling past its longest wait and an unreachable server end the pass.
 The items of a delta page are read at the same time, within
 `MICROSOFT_MAX_IN_FLIGHT`, and sent in the order of the page.
-Entra users and groups (with their direct members) are read only when the
-pass's `kinds` name `user` or `group`: by Graph delta from the
-connection-wide cursor, in full without one (the connection-level marker
-then lists the kind, so the core reconciles it), else what changed since
-it, removals as deletes. A changed user and every group are read again in
-full. A pass whose kinds name only these reads no site. They need the
-Entra permissions of `DeltaUsers` and `DeltaGroups`.
+Entra users, groups and the direct members of groups are read only when the
+pass's `kinds` name `user`, `group` or `group_member`: each kind by its own
+Graph delta from the connection-wide cursor, in full without one (the
+connection-level marker then lists `user` and `group`, so the core reconciles
+them), else what changed since it. Only what the delta marks as removed is
+deleted: Entra answers 404 for a new user or group for some seconds, so one the
+delta names is read again after `MICROSOFT_READ_BACKOFF_MILLIS`, twice that and
+so on, up to `MICROSOFT_READ_RETRIES` times, and after that it is an
+`EntityError`, kept in the cursor and read again by every pass until it is read
+or removed. A member of a group is an entity of its own with the group as its
+scope and parent. When the delta names a group its members are listed in full,
+page by page, and the group gets a marker, so the core can delete the members
+the list left out; a member the delta marks as removed is sent as a delete. A
+list that does not hold a user or group the delta names as a new member is read
+again like a 404, and a group whose members cannot be listed is an
+`EntityError` without a marker. Graph's list leaves out service principals, and
+its delta says nothing of a member whose own object was deleted: that member
+goes with the next pass that lists the group. A pass whose kinds name only
+these reads no site. They need the Entra permissions of `DeltaUsers` and
+`DeltaGroups`.
 File bytes are not on the entity: the core reads them through `Fetch` when a
 sink or hook asks for them (`EntityService.ReadContent`), so there is no
 inline content limit in this process. Ledger, outputs and OKF bundles

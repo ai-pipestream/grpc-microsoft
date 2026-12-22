@@ -1156,6 +1156,17 @@ public final class GraphClient implements AutoCloseable {
     }
 
     /**
+     * Waits as before a failed read is sent again, for a caller that reads
+     * again what an answer does not hold yet.
+     *
+     * @param failed how often it read again before
+     * @throws InterruptedException if the calling thread is interrupted
+     */
+    void awaitRetry(int failed) throws InterruptedException {
+        backOff(failed, -1L);
+    }
+
+    /**
      * Waits before a failed read is sent again.
      *
      * @param failed how often the read was sent again before

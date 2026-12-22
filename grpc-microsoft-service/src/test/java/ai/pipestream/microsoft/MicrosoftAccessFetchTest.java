@@ -13,7 +13,8 @@ import ai.pipestream.integration.v1.FetchRequest;
 import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.DriveItem;
-import ai.pipestream.microsoft.v1.GraphGroupMembers;
+import ai.pipestream.microsoft.v1.GraphGroup;
+import ai.pipestream.microsoft.v1.GraphGroupMember;
 import ai.pipestream.microsoft.v1.Permission;
 import ai.pipestream.microsoft.v1.SiteAcl;
 import ai.pipestream.microsoft.v1.SiteAdmins;
@@ -214,20 +215,35 @@ class MicrosoftAccessFetchTest {
     }
 
     @Test
-    void anEntraGroupComesWithItsDirectMembersWithASecret() throws Exception {
+    void anEntraGroupIsReadWithASecret() throws Exception {
         graph.stub("/groups/g-1", "{\"id\":\"g-1\",\"displayName\":\"Engineers\"}");
-        graph.stub("/groups/g-1/members", """
-                {"value":[{"@odata.type":"#microsoft.graph.user","id":"u1","displayName":"Ada"},
-                          {"@odata.type":"#microsoft.graph.group","id":"g-2","displayName":"Testers"}]}""");
 
         Entity group = fetch(FetchRequest.newBuilder().setConnection(connection(false)).setRef(ref("group", "g-1")));
 
         assertThat(group.hasScope()).isFalse();
+        assertThat(group.hasAccess()).isFalse();
         assertThat(group.getTitle()).isEqualTo("Engineers");
-        GraphGroupMembers members = group.getPayload().unpack(GraphGroupMembers.class);
-        assertThat(members.getMembersList()).extracting(member -> member.hasUser() ? member.getUser().getId()
-                : member.getGroup().getId()).containsExactly("u1", "g-2");
-        assertThat(group.getAccess().getCompleteness()).isEqualTo(AclCompleteness.ACL_COMPLETENESS_COMPLETE);
+        assertThat(group.getPayload().unpack(GraphGroup.class).getId()).isEqualTo("g-1");
+    }
+
+    @Test
+    void aMemberOfAnEntraGroupIsFoundInTheGroupsList() throws Exception {
+        graph.stub("/groups/g-1/members", """
+                {"value":[{"@odata.type":"#microsoft.graph.user","id":"u1","displayName":"Ada"},
+                          {"@odata.type":"#microsoft.graph.group","id":"g-2","displayName":"Testers"}]}""");
+        ConnectionContext secret = connection(false);
+
+        Entity member = fetch(FetchRequest.newBuilder().setConnection(secret)
+                .setRef(ref("group_member", "group_member/g-1/g-2")));
+
+        assertThat(member.getScope()).isEqualTo(ref("group", "g-1"));
+        assertThat(member.getParentsList()).containsExactly(ref("group", "g-1"));
+        assertThat(member.getTitle()).isEqualTo("Testers");
+        assertThat(member.getPayload().unpack(GraphGroupMember.class).getMember().getGroup().getId()).isEqualTo("g-2");
+        refused(() -> fetch(FetchRequest.newBuilder().setConnection(secret)
+                .setRef(ref("group_member", "group_member/g-1/u9"))), Status.Code.NOT_FOUND);
+        refused(() -> fetch(FetchRequest.newBuilder().setConnection(secret)
+                .setRef(ref("group_member", "g-1/u1"))), Status.Code.INVALID_ARGUMENT);
     }
 
     @Test

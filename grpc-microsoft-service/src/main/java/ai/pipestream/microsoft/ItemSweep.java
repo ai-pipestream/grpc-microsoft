@@ -90,10 +90,10 @@ final class ItemSweep {
     }
 
     /**
-     * Where a sweep resumes.
+     * Where a sweep of items, or of a kind of directory objects, resumes.
      *
      * @param link the delta link; empty to enumerate everything
-     * @param unread Graph ids of the items the last sweep could not read
+     * @param unread Graph ids of what the last sweep could not read
      */
     record Position(String link, List<String> unread) {
 

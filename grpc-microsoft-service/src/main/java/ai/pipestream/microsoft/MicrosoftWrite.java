@@ -499,7 +499,7 @@ final class MicrosoftWrite implements WriteTarget {
             throws InterruptedException {
         receipt.setEntity(ref).setWrittenAt(now()).setReceipt(log);
         try {
-            Entity stored = fetch.current(connectionId, ref);
+            Entity stored = stored(ref);
             receipt.setRevisionId(stored.getRevisionId()).setWebUrl(stored.getSourceUri());
             if (!stored.getContentRevisionId().isEmpty()) {
                 receipt.setContentRevisionId(stored.getContentRevisionId());
@@ -509,6 +509,29 @@ final class MicrosoftWrite implements WriteTarget {
                     .setMessage("the write was made but " + label(ref) + " was not read back: " + e.getMessage()));
         }
         return receipt.build();
+    }
+
+    /**
+     * An entity after its write. Entra serves a new group or group member only
+     * after some time, so one it does not serve yet is read again after a wait,
+     * as {@link MicrosoftLimits} says.
+     */
+    private Entity stored(EntityRef ref) throws IOException, InterruptedException {
+        int retries = DirectoryPass.KINDS.contains(ref.getKind()) ? session.graph().limits().readRetries() : 0;
+        for (int again = 0; ; again++) {
+            try {
+                return fetch.current(connectionId, ref);
+            } catch (GraphClient.GraphApiException e) {
+                if (again == retries || e.status() != 404) {
+                    throw e;
+                }
+            } catch (StatusRuntimeException e) {
+                if (again == retries || e.getStatus().getCode() != Status.Code.NOT_FOUND) {
+                    throw e;
+                }
+            }
+            session.graph().awaitRetry(again);
+        }
     }
 
     /** A receipt that carries the write's idempotency key and says which fit policies were not applied. */

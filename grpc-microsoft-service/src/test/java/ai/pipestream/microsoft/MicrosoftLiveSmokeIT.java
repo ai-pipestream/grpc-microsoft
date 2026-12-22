@@ -1,6 +1,5 @@
 package ai.pipestream.microsoft;
 
-import ai.pipestream.integration.v1.AclCompleteness;
 import ai.pipestream.integration.v1.ConnectionContext;
 import ai.pipestream.integration.v1.ConnectorServiceGrpc;
 import ai.pipestream.integration.v1.DiscoverRequest;
@@ -27,7 +26,7 @@ import ai.pipestream.microsoft.v1.GetItemRequest;
 import ai.pipestream.microsoft.v1.GetItemResponse;
 import ai.pipestream.microsoft.v1.GetSiteRequest;
 import ai.pipestream.microsoft.v1.GetSiteResponse;
-import ai.pipestream.microsoft.v1.GraphGroupMembers;
+import ai.pipestream.microsoft.v1.GraphGroup;
 import ai.pipestream.microsoft.v1.ListDrivesRequest;
 import ai.pipestream.microsoft.v1.ListDrivesResponse;
 import ai.pipestream.microsoft.v1.ListGroupsRequest;
@@ -259,7 +258,7 @@ class MicrosoftLiveSmokeIT {
                 + drives.getDrivesCount() + " drive(s)), get_item of one file");
     }
 
-    /** Finds one Entra group through the list_groups action and reads it through Fetch with its members. */
+    /** Finds one Entra group through the list_groups action and reads it through Fetch. */
     private static void entraGroup(ConnectorServiceGrpc.ConnectorServiceBlockingStub stub,
             ConnectionContext connection) throws Exception {
         Iterator<InvokeActionResponse> groups = stub.invokeAction(InvokeActionRequest.newBuilder()
@@ -276,11 +275,8 @@ class MicrosoftLiveSmokeIT {
                 .setRef(MicrosoftEntities.ref(connection.getConnectionId(), "group", groupId)).build())
                 .forEachRemaining(response -> frames.add(response.getFrame()));
         Entity group = frames.getFirst().getEntity();
-        GraphGroupMembers members = group.getPayload().unpack(GraphGroupMembers.class);
-        assertThat(members.getGroup().getId()).isEqualTo(groupId);
-        assertThat(group.getAccess().getCompleteness()).isEqualTo(AclCompleteness.ACL_COMPLETENESS_COMPLETE);
-        System.out.println("[MicrosoftLiveSmokeIT] ConnectorService Fetch group -> one Entra group with "
-                + members.getMembersCount() + " direct member(s)");
+        assertThat(group.getPayload().unpack(GraphGroup.class).getId()).isEqualTo(groupId);
+        System.out.println("[MicrosoftLiveSmokeIT] ConnectorService Fetch group -> one Entra group");
     }
 
     /** Runs one custom action that answers one result. */

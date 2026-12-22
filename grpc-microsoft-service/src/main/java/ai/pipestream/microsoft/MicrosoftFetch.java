@@ -34,8 +34,8 @@ final class MicrosoftFetch {
 
     /** The kinds Fetch reads. */
     static final Set<String> FETCHED = Set.of(MicrosoftKinds.SITE, MicrosoftKinds.DRIVE, "drive_item",
-            MicrosoftKinds.LIST, "list_item", "user", "permission", "site_acl", "site_group", "site_admins",
-            "group");
+            MicrosoftKinds.LIST, "list_item", DirectoryPass.USER, "permission", "site_acl", "site_group",
+            "site_admins", DirectoryPass.GROUP, DirectoryPass.GROUP_MEMBER);
 
     private static final MicrosoftValidator VALIDATOR = MicrosoftValidator.create();
 
@@ -210,8 +210,13 @@ final class MicrosoftFetch {
                 ListItem item = reader.read(get(reader.itemCandidates(ids.get(2))));
                 record.setEntityId(MicrosoftEntityIds.listItem(item)).setListItem(item);
             }
-            case "permission", "site_acl", "site_group", "site_admins", "group" -> {
+            case "permission", "site_acl", "site_group", "site_admins", DirectoryPass.GROUP_MEMBER -> {
                 return access().record(kind, nativeId);
+            }
+            case DirectoryPass.GROUP -> {
+                String route = DirectoryWriter.group(parts(nativeId, 1, kind).get(0));
+                record.setEntityId(nativeId).setGroup(mapper.toGroup(get(List.of(
+                        route + "?$select=" + GraphPaths.GROUP_SELECT, route))));
             }
             default -> {
                 String route = "/users/" + GraphPaths.segment(parts(nativeId, 1, kind).get(0), "user id");

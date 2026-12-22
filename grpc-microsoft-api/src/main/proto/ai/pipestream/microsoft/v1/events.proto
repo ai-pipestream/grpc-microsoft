@@ -62,9 +62,12 @@ message MicrosoftEntity {
     // Set when the wrapped entity is the site collection administrators of a
     // site; `entity_id` is `site_admins/{site id}`.
     SiteAdmins site_admins = 19;
-    // Set when the wrapped entity is an Entra group with its direct members;
-    // `entity_id` is the group's object id.
-    GraphGroupMembers group = 20;
+    // Set when the wrapped entity is an Entra group; `entity_id` is the
+    // group's object id.
+    GraphGroup group = 20;
+    // Set when the wrapped entity is one direct member of an Entra group;
+    // `entity_id` is `group_member/{group id}/{member id}`.
+    GraphGroupMember group_member = 21;
   }
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
@@ -165,8 +168,8 @@ message CrawlCursor {
   // `@odata.deltaLink` of the Entra users (`/users/delta`) the last pass
   // that read users ended on.
   string users_delta_link = 5;
-  // `@odata.deltaLink` of the Entra groups with their members
-  // (`/groups/delta`) the last pass that read groups ended on.
+  // `@odata.deltaLink` of the Entra groups (`/groups/delta`) the last pass
+  // that read groups ended on.
   string groups_delta_link = 6;
   // Drive id to the items the drive's last sweep could not read. The next
   // sweep reads each of them again besides what its delta link returns.
@@ -177,6 +180,13 @@ message CrawlCursor {
   repeated string unread_users = 9;
   // Ids of the Entra groups the last pass that read groups could not read.
   repeated string unread_groups = 10;
+  // `@odata.deltaLink` of the members of the Entra groups
+  // (`/groups/delta?$select=members`) the last pass that read group members
+  // ended on.
+  string group_members_delta_link = 11;
+  // Ids of the Entra groups whose members the last pass that read group
+  // members could not read.
+  repeated string unread_group_members = 12;
 }
 
 // The items of one drive or list a sweep could not read.

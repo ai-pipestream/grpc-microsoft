@@ -132,11 +132,13 @@ kinds {
   rules { target: "resource_body" selector: "bytes(payload.id)" }
 }
 
-# Site groups, site ACLs, site admins and Entra groups: a generic entry.
+# Site groups, site ACLs, site admins, Entra groups and their members: a
+# generic entry.
 fallback_kinds: "site_group"
 fallback_kinds: "site_acl"
 fallback_kinds: "site_admins"
 fallback_kinds: "group"
+fallback_kinds: "group_member"
 fallback { target: "path" selector: "'entities/' + okf.segment(entity.ref.native_id) + '.md'" }
 fallback { target: "kind" selector: "'entity'" }
 fallback {

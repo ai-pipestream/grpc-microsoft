@@ -76,6 +76,14 @@ public final class CrawlCursors {
         if (!cursor.getGroupsDeltaLink().isEmpty()) {
             GraphLinks.requireDeltaLink(graphBaseUrl, cursor.getGroupsDeltaLink(), "groups");
         }
+        if (!cursor.getGroupMembersDeltaLink().isEmpty()) {
+            GraphLinks.requireDeltaLink(graphBaseUrl, cursor.getGroupMembersDeltaLink(), "groups");
+        }
+        if (cursor.getUsersDeltaLink().isEmpty() && cursor.getUnreadUsersCount() > 0
+                || cursor.getGroupsDeltaLink().isEmpty() && cursor.getUnreadGroupsCount() > 0
+                || cursor.getGroupMembersDeltaLink().isEmpty() && cursor.getUnreadGroupMembersCount() > 0) {
+            throw new IllegalArgumentException("the cursor names users or groups of a kind it holds no link of");
+        }
         return cursor;
     }
 
@@ -121,6 +129,42 @@ public final class CrawlCursors {
             if (unread.getItemIdsCount() > 0) {
                 cursor.putUnreadListItems(scope.id(), unread);
             }
+        }
+    }
+
+    /**
+     * Where a sweep of a directory kind resumes.
+     *
+     * @param cursor the cursor of the last pass
+     * @param kind one of {@link DirectoryPass#KINDS}
+     * @return its link and unread objects; the start when the cursor holds no link of it
+     */
+    static ItemSweep.Position position(CrawlCursorOrBuilder cursor, String kind) {
+        return switch (kind) {
+            case DirectoryPass.USER -> new ItemSweep.Position(cursor.getUsersDeltaLink(),
+                    cursor.getUnreadUsersList());
+            case DirectoryPass.GROUP -> new ItemSweep.Position(cursor.getGroupsDeltaLink(),
+                    cursor.getUnreadGroupsList());
+            default -> new ItemSweep.Position(cursor.getGroupMembersDeltaLink(),
+                    cursor.getUnreadGroupMembersList());
+        };
+    }
+
+    /**
+     * Replaces where the next sweep of a directory kind resumes.
+     *
+     * @param cursor the cursor to change
+     * @param kind one of {@link DirectoryPass#KINDS}
+     * @param position where it resumes
+     */
+    static void resume(CrawlCursor.Builder cursor, String kind, ItemSweep.Position position) {
+        switch (kind) {
+            case DirectoryPass.USER -> cursor.setUsersDeltaLink(position.link()).clearUnreadUsers()
+                    .addAllUnreadUsers(position.unread());
+            case DirectoryPass.GROUP -> cursor.setGroupsDeltaLink(position.link()).clearUnreadGroups()
+                    .addAllUnreadGroups(position.unread());
+            default -> cursor.setGroupMembersDeltaLink(position.link()).clearUnreadGroupMembers()
+                    .addAllUnreadGroupMembers(position.unread());
         }
     }
 

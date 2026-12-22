@@ -37,17 +37,19 @@ final class MicrosoftKinds {
 
     private static final Set<String> CONTENT = Set.of(SITE, DRIVE, "drive_item", LIST, "list_item");
     private static final Set<String> ACCESS_CONTROLS = Set.of("permission", "site_acl");
-    private static final Set<String> PRINCIPALS = Set.of("user");
-    private static final Set<String> MEMBERSHIPS = Set.of("site_group", "site_admins", "group");
+    private static final Set<String> PRINCIPALS = Set.of(DirectoryPass.USER, DirectoryPass.GROUP);
+    private static final Set<String> MEMBERSHIPS = Set.of("site_group", "site_admins",
+            DirectoryPass.GROUP_MEMBER);
     /** The kinds that live in the tenant itself and carry no scope. */
-    private static final Set<String> TENANT_WIDE = Set.of(SITE, "user", "group");
+    private static final Set<String> TENANT_WIDE = Set.of(SITE, DirectoryPass.USER, DirectoryPass.GROUP);
     /** The kinds Discover returns, at the top level or under a site. */
     static final Set<String> DISCOVERED = Set.of(SITE, DRIVE, LIST);
 
     /** The kinds a pass with {@code include_security} sets {@code Entity.access} on. */
     private static final Set<String> REPORTS_ACCESS = Set.of(SITE, DRIVE, "drive_item", LIST, "list_item");
     /** The kinds whose incremental sweeps report deletes (Graph delta). */
-    private static final Set<String> DELTA_DELETES = Set.of("drive_item", "list_item", "user", "group");
+    private static final Set<String> DELTA_DELETES = Set.of("drive_item", "list_item", DirectoryPass.USER,
+            DirectoryPass.GROUP, DirectoryPass.GROUP_MEMBER);
 
     /** The kinds {@code Entity.parents} of a kind may name. */
     private static final Map<String, List<String>> PARENT_KINDS = Map.ofEntries(
@@ -58,16 +60,17 @@ final class MicrosoftKinds {
             Map.entry("permission", List.of(DRIVE, "drive_item", LIST, "list_item")),
             Map.entry("site_acl", List.of(SITE, LIST, "list_item")),
             Map.entry("site_group", List.of(SITE)),
-            Map.entry("site_admins", List.of(SITE)));
+            Map.entry("site_admins", List.of(SITE)),
+            Map.entry(DirectoryPass.GROUP_MEMBER, List.of(DirectoryPass.GROUP)));
 
     private MicrosoftKinds() {
     }
 
     /**
-     * Whether entities of a kind live in a site, drive or list and carry it as their scope.
+     * Whether entities of a kind live in a site, drive, list or group and carry it as their scope.
      *
      * @param kind the kind id
-     * @return false for sites and users
+     * @return false for sites, users and groups
      */
     static boolean scoped(String kind) {
         return !TENANT_WIDE.contains(kind);

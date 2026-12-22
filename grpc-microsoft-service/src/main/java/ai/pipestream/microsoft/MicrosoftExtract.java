@@ -44,16 +44,16 @@ import static ai.pipestream.microsoft.ConnectorErrors.invalid;
  * One Extract pass of the connector platform: runs the crawler over the sites
  * a request covers, each drive and list from its cursor when the request
  * holds one and in full otherwise, and turns what the crawler emits into the
- * platform's changes, scope markers and the pass marker. Entra users and
- * groups are read ({@link DirectoryPass}) only when the request's kinds name
- * them, from the connection-wide cursor.
+ * platform's changes, scope markers and the pass marker. Entra users, groups
+ * and group members are read ({@link DirectoryPass}) only when the request's
+ * kinds name them, from the connection-wide cursor.
  */
 final class MicrosoftExtract {
 
     /** The kinds a pass emits. */
     static final Set<String> EXTRACTED = Set.of(MicrosoftKinds.SITE, MicrosoftKinds.DRIVE, "drive_item",
             MicrosoftKinds.LIST, "list_item", "site_group", "site_acl", "site_admins", DirectoryPass.USER,
-            DirectoryPass.GROUP);
+            DirectoryPass.GROUP, DirectoryPass.GROUP_MEMBER);
 
     private final MicrosoftSessions.Session session;
     private final MicrosoftCrawler.SiteWebs webs;
@@ -77,7 +77,7 @@ final class MicrosoftExtract {
     }
 
     /**
-     * Whether a pass reads sites: unless its kinds name Entra users or groups alone.
+     * Whether a pass reads sites: unless its kinds name directory kinds alone.
      *
      * @param request the pass
      * @return false when every kind it names is a directory kind
@@ -173,9 +173,9 @@ final class MicrosoftExtract {
         directory.retainAll(DirectoryPass.KINDS);
         DirectoryPass.Result read = directory.isEmpty() ? null
                 : new DirectoryPass(session, fetch, clock, connectionId,
-                        request.getOnExpiredCursor() == ExpiredCursorPolicy.EXPIRED_CURSOR_POLICY_RESWEEP)
-                        .run(directory, since, sink::emit);
-        sink.completeConnection(request.getScopeCount() == 0, read == null ? List.of() : read.listed(), started);
+                        request.getOnExpiredCursor() == ExpiredCursorPolicy.EXPIRED_CURSOR_POLICY_RESWEEP, sink)
+                        .run(directory, since);
+        sink.completeConnection(request.getScopeCount() == 0, read, started);
         pass.addAllCursors(sink.cursors());
         if (read != null) {
             pass.addCursors(ScopeCursor.newBuilder().setCursor(CrawlCursors.encode(read.cursor())));
@@ -260,7 +260,7 @@ final class MicrosoftExtract {
             throw invalid("since holds a cursor this connector did not return: " + e.getMessage());
         }
         if (!cursor.toBuilder().clearUsersDeltaLink().clearGroupsDeltaLink().clearUnreadUsers().clearUnreadGroups()
-                .build().equals(CrawlCursor.getDefaultInstance())) {
+                .clearGroupMembersDeltaLink().clearUnreadGroupMembers().build().equals(CrawlCursor.getDefaultInstance())) {
             throw invalid("since holds a connection-wide cursor that names a drive, list or site");
         }
         since.mergeFrom(cursor);
@@ -299,7 +299,7 @@ final class MicrosoftExtract {
     }
 
     /** Takes what the crawler emits and sends the platform's events. */
-    private final class PassSink implements MicrosoftChangeSink {
+    private final class PassSink implements MicrosoftChangeSink, DirectoryPass.Output {
 
         private final Object lock = new Object();
         private final String connectionId;
@@ -381,14 +381,15 @@ final class MicrosoftExtract {
 
         /**
          * Sends what could not be read: a site, drive or list always, since
-         * what it holds is missing from the pass; anything else when the pass
-         * asks for its kind.
+         * what it holds is missing from the pass, and so a group in a pass that
+         * asks for group members; anything else when the pass asks for its kind.
          */
         @Override
         public void failed(MicrosoftEntity record, Exception cause) {
             checkCaller();
             String kind = MicrosoftEntities.kind(record);
-            if (!kinds.isEmpty() && !kinds.contains(kind) && !MicrosoftKinds.DISCOVERED.contains(kind)) {
+            if (!kinds.isEmpty() && !kinds.contains(kind) && !MicrosoftKinds.DISCOVERED.contains(kind)
+                    && !(kind.equals(DirectoryPass.GROUP) && kinds.contains(DirectoryPass.GROUP_MEMBER))) {
                 return;
             }
             EntityError error = EntityError.newBuilder()
@@ -412,8 +413,7 @@ final class MicrosoftExtract {
                 }
             }
             if (entity.hasAccess() && entity.getAccess().getCompleteness()
-                    == AclCompleteness.ACL_COMPLETENESS_UNAVAILABLE
-                    && !DirectoryPass.KINDS.contains(entity.getRef().getKind())) {
+                    == AclCompleteness.ACL_COMPLETENESS_UNAVAILABLE) {
                 securityGaps.add(site(entity));
             }
         }
@@ -497,11 +497,28 @@ final class MicrosoftExtract {
             }
         }
 
+        /** The marker of one Entra group: its members are listed in full whenever they are read. */
+        @Override
+        public void members(String groupId, boolean reswept, Timestamp startedAt) {
+            synchronized (lock) {
+                Map<String, Long> sent = counts.remove(DirectoryPass.GROUP + "/" + groupId);
+                out.accept(ExtractEvent.newBuilder().setScopeCompleted(ScopeCompleted.newBuilder()
+                        .setScope(MicrosoftEntities.ref(connectionId, DirectoryPass.GROUP, groupId))
+                        .setSnapshotId(UUID.randomUUID().toString())
+                        .putAllEntityCounts(sent == null ? Map.of() : sent)
+                        .setStartedAt(startedAt)
+                        .setCompletedAt(timestamp(clock.instant()))
+                        .addEnumeratedKinds(DirectoryPass.GROUP_MEMBER)
+                        .setReswept(reswept)).build());
+            }
+        }
+
         /**
-         * The marker of what belongs to no site: the sites, listed in full when
-         * the pass named none, and the directory kinds read in full.
+         * The marker of what belongs to no site or group: the sites, listed in
+         * full when the pass named none, and the users and groups when they were
+         * enumerated in full.
          */
-        void completeConnection(boolean everySite, List<String> directoryListed, Instant started) {
+        void completeConnection(boolean everySite, DirectoryPass.Result directory, Instant started) {
             synchronized (lock) {
                 ScopeCompleted.Builder marker = ScopeCompleted.newBuilder()
                         .setSnapshotId(UUID.randomUUID().toString())
@@ -511,7 +528,9 @@ final class MicrosoftExtract {
                 if (everySite && (kinds.isEmpty() || kinds.contains(MicrosoftKinds.SITE))) {
                     marker.addEnumeratedKinds(MicrosoftKinds.SITE);
                 }
-                marker.addAllEnumeratedKinds(directoryListed);
+                if (directory != null) {
+                    marker.addAllEnumeratedKinds(directory.listed()).setReswept(directory.reswept());
+                }
                 out.accept(ExtractEvent.newBuilder().setScopeCompleted(marker).build());
             }
         }

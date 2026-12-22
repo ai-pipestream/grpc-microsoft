@@ -6,9 +6,10 @@ import ai.pipestream.integration.v1.Content;
 import ai.pipestream.integration.v1.Entity;
 import ai.pipestream.integration.v1.EntityAccess;
 import ai.pipestream.integration.v1.EntityRef;
+import ai.pipestream.microsoft.v1.DirectoryMember;
 import ai.pipestream.microsoft.v1.Drive;
 import ai.pipestream.microsoft.v1.DriveItem;
-import ai.pipestream.microsoft.v1.GraphGroupMembers;
+import ai.pipestream.microsoft.v1.GraphGroupMember;
 import ai.pipestream.microsoft.v1.GraphUser;
 import ai.pipestream.microsoft.v1.ListItem;
 import ai.pipestream.microsoft.v1.ListItemRef;
@@ -118,7 +119,8 @@ final class MicrosoftEntities {
             case SITE_GROUP -> siteGroup(entity, connectionId, record.getSiteGroup());
             case SITE_ACL -> siteAcl(entity, connectionId, record.getSiteAcl());
             case SITE_ADMINS -> siteAdmins(entity, connectionId, record.getSiteAdmins());
-            case GROUP -> group(entity, record.getGroup());
+            case GROUP -> common(entity, record.getGroup(), "", record.getGroup().getDisplayName(), "", null);
+            case GROUP_MEMBER -> groupMember(entity, connectionId, record.getGroupMember());
             case ENTITY_NOT_SET -> throw new IllegalStateException("record " + record.getEntityId() + " has no entity");
         }
         return entity.build();
@@ -348,9 +350,16 @@ final class MicrosoftEntities {
         entity.setAccess(EntityAccess.newBuilder().setCompleteness(group.getCompleteness()));
     }
 
-    private static void group(Entity.Builder entity, GraphGroupMembers group) {
-        common(entity, group, "", group.getGroup().getDisplayName(), "", null);
-        entity.setAccess(EntityAccess.newBuilder().setCompleteness(group.getCompleteness()));
+    private static void groupMember(Entity.Builder entity, String connectionId, GraphGroupMember member) {
+        require(member.getGroupId(), entity, "group");
+        EntityRef group = ref(connectionId, DirectoryPass.GROUP, member.getGroupId());
+        entity.setScope(group).addParents(group);
+        DirectoryMember who = member.getMember();
+        common(entity, member, "", switch (who.getMemberCase()) {
+            case USER -> who.getUser().getDisplayName();
+            case GROUP -> who.getGroup().getDisplayName();
+            case OTHER, MEMBER_NOT_SET -> who.getOther().getDisplayName();
+        }, "", null);
     }
 
     private static void siteAdmins(Entity.Builder entity, String connectionId, SiteAdmins admins) {
