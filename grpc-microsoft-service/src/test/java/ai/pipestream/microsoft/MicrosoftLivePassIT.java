@@ -175,10 +175,11 @@ class MicrosoftLivePassIT {
         report("passes right after the group was created", "recorded by pass " + seen + ", never as deleted; "
                 + late + " pass(es) reported it as not served yet, " + notFound(groupId) + " read(s) answered 404");
 
-        String memberKey = "group_member:" + groupId + "/" + userId;
+        String memberId = MicrosoftEntityIds.groupMember(groupId, userId);
+        String memberKey = "group_member:" + memberId;
         WriteReceipt receipt = onceKnown("add_group_member", AddGroupMemberRequest.newBuilder()
                 .setGroupId(groupId).setMemberId(userId).build());
-        assertThat(receipt.getEntity().getNativeId()).isEqualTo(groupId + "/" + userId);
+        assertThat(receipt.getEntity().getNativeId()).isEqualTo(memberId);
         assertThat(receipt.getWarningsList()).as("the member was read back").isEmpty();
         int joined = passUntil(changes, memberKey, row -> !row.getFingerprint().isEmpty());
         assertThat(core.assets().get(memberKey).getScope().getNativeId()).isEqualTo(groupId);

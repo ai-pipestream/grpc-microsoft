@@ -22,11 +22,11 @@
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0003')/listItem/fields/$entity",
         "@odata.etag" : "\"00000000-0000-4000-8000-000000000011,2\"",
-        "id" : "440",
+        "id" : "529",
         "ContentType" : "Document",
-        "Created" : "2026-12-01T02:05:36Z",
+        "Created" : "2026-12-22T20:46:11Z",
         "AuthorLookupId" : "1073741822",
-        "Modified" : "2026-12-01T02:07:31Z",
+        "Modified" : "2026-12-22T20:48:30Z",
         "EditorLookupId" : "1073741822",
         "FileLeafRef" : "renamed.txt",
         "_CheckinComment" : "",
@@ -47,8 +47,8 @@
         "AppEditorLookupId" : "4",
         "Edit" : "0",
         "_UIVersionString" : "2.0",
-        "ParentVersionStringLookupId" : "440",
-        "ParentLeafNameLookupId" : "440",
+        "ParentVersionStringLookupId" : "529",
+        "ParentLeafNameLookupId" : "529",
         "Title" : "live title"
       }
     }

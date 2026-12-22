@@ -354,6 +354,106 @@
               "reason" : "deleted"
             }
           } ]
+        }, {
+          "id" : "00000000-0000-4000-8000-000000000085",
+          "@removed" : {
+            "reason" : "changed"
+          },
+          "members@delta" : [ {
+            "@odata.type" : "#microsoft.graph.user",
+            "id" : "00000000-0000-4000-8000-000000000019",
+            "@removed" : {
+              "reason" : "deleted"
+            }
+          } ]
+        }, {
+          "id" : "00000000-0000-4000-8000-000000000086",
+          "@removed" : {
+            "reason" : "changed"
+          },
+          "members@delta" : [ {
+            "@odata.type" : "#microsoft.graph.user",
+            "id" : "00000000-0000-4000-8000-000000000019",
+            "@removed" : {
+              "reason" : "deleted"
+            }
+          } ]
+        }, {
+          "id" : "00000000-0000-4000-8000-000000000087",
+          "@removed" : {
+            "reason" : "changed"
+          },
+          "members@delta" : [ {
+            "@odata.type" : "#microsoft.graph.user",
+            "id" : "00000000-0000-4000-8000-000000000019",
+            "@removed" : {
+              "reason" : "deleted"
+            }
+          } ]
+        }, {
+          "id" : "00000000-0000-4000-8000-000000000088",
+          "@removed" : {
+            "reason" : "changed"
+          },
+          "members@delta" : [ {
+            "@odata.type" : "#microsoft.graph.user",
+            "id" : "00000000-0000-4000-8000-000000000019",
+            "@removed" : {
+              "reason" : "deleted"
+            }
+          } ]
+        }, {
+          "id" : "00000000-0000-4000-8000-000000000089",
+          "@removed" : {
+            "reason" : "changed"
+          },
+          "members@delta" : [ {
+            "@odata.type" : "#microsoft.graph.user",
+            "id" : "00000000-0000-4000-8000-000000000019",
+            "@removed" : {
+              "reason" : "deleted"
+            }
+          } ]
+        }, {
+          "id" : "00000000-0000-4000-8000-000000000090",
+          "@removed" : {
+            "reason" : "changed"
+          }
+        }, {
+          "id" : "00000000-0000-4000-8000-000000000091",
+          "@removed" : {
+            "reason" : "changed"
+          },
+          "members@delta" : [ {
+            "@odata.type" : "#microsoft.graph.group",
+            "id" : "00000000-0000-4000-8000-000000000090",
+            "@removed" : {
+              "reason" : "deleted"
+            }
+          }, {
+            "@odata.type" : "#microsoft.graph.user",
+            "id" : "00000000-0000-4000-8000-000000000019",
+            "@removed" : {
+              "reason" : "deleted"
+            }
+          } ]
+        }, {
+          "id" : "00000000-0000-4000-8000-000000000092",
+          "@removed" : {
+            "reason" : "changed"
+          }
+        }, {
+          "id" : "00000000-0000-4000-8000-000000000093",
+          "@removed" : {
+            "reason" : "changed"
+          },
+          "members@delta" : [ {
+            "@odata.type" : "#microsoft.graph.user",
+            "id" : "00000000-0000-4000-8000-000000000019",
+            "@removed" : {
+              "reason" : "deleted"
+            }
+          } ]
         } ]
       }
     }

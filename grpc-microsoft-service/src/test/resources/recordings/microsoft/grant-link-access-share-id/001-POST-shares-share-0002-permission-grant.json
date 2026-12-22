@@ -26,14 +26,14 @@
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#Collection(microsoft.graph.permission)",
         "value" : [ {
           "hasPassword" : false,
-          "id" : "permission-0006",
+          "id" : "00000000-0000-4000-8000-000000000116",
           "roles" : [ "read" ],
           "grantedToIdentities" : [ ],
           "link" : {
             "preventsDownload" : false,
             "scope" : "users",
             "type" : "view",
-            "webUrl" : "https://redacted.example/url/54"
+            "webUrl" : "https://redacted.example/url/56"
           }
         } ]
       }
