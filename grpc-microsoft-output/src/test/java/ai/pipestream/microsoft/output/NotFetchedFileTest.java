@@ -5,15 +5,15 @@ import ai.pipestream.microsoft.v1.FileFacet;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.okf.CatalogEntry;
-import ai.pipestream.okf.KnowledgeBundle;
-import ai.pipestream.okf.OkfConformance;
+import ai.pipestream.okf.WrittenBundle;
 import ai.pipestream.okf.warc.WarcArchive;
 import ai.pipestream.okf.warc.WarcParse;
-import ai.pipestream.okf.warc.WarcWriter;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.Timestamp;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -133,15 +133,15 @@ class NotFetchedFileTest {
     }
 
     private static List<WarcParse.Record> warc(CatalogEntry... entries) {
-        KnowledgeBundle bundle = KnowledgeBundle.assemble(
-                "Engineering library",
-                "OKF v0.2 capture of a Microsoft connection.",
-                MicrosoftOkfTestRules.rules().mapping().getActor(),
-                Instant.parse("2026-08-23T12:00:00Z"),
-                "grpc-microsoft/okf-producer",
-                List.of(entries));
-        assertThat(OkfConformance.check(bundle.okf())).isEmpty();
-        return WarcParse.parse(WarcWriter.toBytes(bundle.warcRecords()));
+        try {
+            WrittenBundle bundle = WrittenBundle.of(MicrosoftOkfTestRules.rules().mapping().getBundle(),
+                    MicrosoftOkfTestRules.rules().mapping().getActor(), Instant.parse("2026-08-23T12:00:00Z"),
+                    List.of(entries));
+            assertThat(bundle.violations()).isEmpty();
+            return bundle.warc();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static WarcParse.Record resource(List<WarcParse.Record> records, String uri) {

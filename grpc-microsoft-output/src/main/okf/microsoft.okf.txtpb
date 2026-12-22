@@ -60,10 +60,10 @@ kinds {
     target: "concept.body.tables"
     selector: "[OkfTable{heading: 'SharePoint columns', columns: ['Column', 'Value'], rows: payload.list_columns.map(c, OkfRow{cells: [c.name, has(c.string_value) ? c.string_value : has(c.int_value) ? string(c.int_value) : has(c.double_value) ? okf.double(c.double_value) : has(c.bool_value) ? string(c.bool_value) : has(c.timestamp_value) ? okf.iso(c.timestamp_value) : c.string_values.join(', ')]})}]"
   }
-  rules { filter: "size(content) == 0" target: "media_type" selector: "payload.file.mime_type" }
-  rules { filter: "size(content) > 0" target: "media_type" selector: "payload.file.mime_type.trim() == '' ? 'application/octet-stream' : payload.file.mime_type" }
-  rules { filter: "size(content) > 0" target: "resource_body" selector: "content" }
-  rules { filter: "size(content) > 0" target: "concept.attributes" selector: "entry.concept.attributes + [OkfAttribute{key: 'sha256', value: 'sha256:' + okf.sha256Hex(content)}]" }
+  rules { filter: "content.size_bytes == 0" target: "media_type" selector: "payload.file.mime_type" }
+  rules { filter: "content.size_bytes > 0" target: "media_type" selector: "payload.file.mime_type.trim() == '' ? 'application/octet-stream' : payload.file.mime_type" }
+  rules { filter: "content.size_bytes > 0" target: "resource_content" selector: "content" }
+  rules { filter: "content.size_bytes > 0" target: "concept.attributes" selector: "entry.concept.attributes + [OkfAttribute{key: 'sha256', value: 'sha256:' + content.sha256}]" }
 }
 
 kinds {

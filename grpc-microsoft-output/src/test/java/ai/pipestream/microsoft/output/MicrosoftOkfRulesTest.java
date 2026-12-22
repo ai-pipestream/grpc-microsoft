@@ -26,15 +26,18 @@ import ai.pipestream.microsoft.v1.SharePointList;
 import ai.pipestream.microsoft.v1.SharingLink;
 import ai.pipestream.microsoft.v1.Site;
 import ai.pipestream.okf.CatalogEntry;
+import ai.pipestream.okf.MeasuredContent;
 import ai.pipestream.okf.OkfEntries;
 import ai.pipestream.okf.OkfPluginWriter;
 import ai.pipestream.okf.OkfRules;
 import ai.pipestream.okf.OkfYaml;
+import ai.pipestream.okf.v1.OkfEntry;
 import com.google.protobuf.Any;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Message;
 import com.google.protobuf.Timestamp;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -172,7 +175,10 @@ class MicrosoftOkfRulesTest {
         FieldDescriptor variant = record.getOneofFieldDescriptor(MicrosoftEntity.getDescriptor().getOneofs().getFirst());
         Entity entity = entity(variant.getName(), nativeId, (Message) record.getField(variant));
 
-        CatalogEntry mapped = OkfEntries.catalogEntry(rules.entry(entity, content, NOW).orElseThrow());
+        byte[] bytes = content.toByteArray();
+        OkfEntry kept = rules.entry(entity, MicrosoftOkfTestRules.content(bytes), NOW).orElseThrow();
+        CatalogEntry mapped = kept.hasResourceContent() ? OkfEntries.catalogEntry(kept, MeasuredContent.of(bytes))
+                : OkfEntries.catalogEntry(kept);
         Path golden = GOLDEN.resolve(name + ".okf.txt");
         assertThat(render(mapped)).as("entry of %s", name).isEqualTo(read(golden));
     }
@@ -184,9 +190,19 @@ class MicrosoftOkfRulesTest {
                 + "media_type: " + entry.mediaType() + "\n"
                 + "kind: " + entry.kind() + "\n"
                 + "capture: " + entry.capture() + "\n"
-                + "resource_body: " + new String(entry.resourceBody(), StandardCharsets.UTF_8) + "\n"
+                + "resource_body: " + text(entry.resourceBody()) + "\n"
                 + "---\n"
                 + OkfYaml.render(entry.concept());
+    }
+
+    private static String text(MeasuredContent content) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try {
+            content.writeTo(out);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return out.toString(StandardCharsets.UTF_8);
     }
 
     private static String read(Path file) {
