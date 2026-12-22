@@ -9,7 +9,6 @@ import ai.pipestream.integration.v1.RunState;
 import ai.pipestream.integration.v1.StartExtractRequest;
 import ai.pipestream.integration.v1.WriteReceipt;
 import ai.pipestream.microsoft.v1.AddGroupMemberRequest;
-import ai.pipestream.microsoft.v1.AuthMode;
 import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.ExtractOptions;
@@ -57,6 +56,14 @@ class MicrosoftLivePassIT {
     private CountingHttpClient http;
     private GraphClient graph;
     private CorePasses core;
+    /** The route of the folder the test made; null when it is gone. */
+    private String folder;
+    /** The Entra group the test made; null before. */
+    private String groupId;
+    /** Whether the test still has to delete its group. */
+    private boolean groupLeft;
+    /** The passes that reported the group as not served yet. */
+    private int late;
 
     @BeforeEach
     void start() throws Exception {
@@ -69,8 +76,7 @@ class MicrosoftLivePassIT {
                 .withZone(ZoneOffset.UTC).format(Instant.now()) + "-"
                 + HexFormat.of().toHexDigits(new SecureRandom().nextInt());
         MicrosoftConnectorConfig config = MicrosoftConnectorConfig.fromEnvironment();
-        graph = new GraphClient(config.graphBaseUrl(),
-                new GraphAuth(config.authConfig()).tokens(GraphAuth.GRAPH_SCOPE), AuthMode.AUTH_MODE_APPLICATION);
+        graph = LiveLeftovers.client();
         http = new CountingHttpClient(MicrosoftSessions.newHttpClient());
         core = CorePasses.start(new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
                         GrpcTransport.from(Map.of()), http, InstantSource.system()),
@@ -82,12 +88,22 @@ class MicrosoftLivePassIT {
     }
 
     @AfterEach
-    void stop() {
+    void stop() throws Exception {
         if (core != null) {
             core.close();
         }
-        if (graph != null) {
-            graph.close();
+        if (graph == null) {
+            return;
+        }
+        try (GraphClient cleaner = graph) {
+            if (folder != null) {
+                cleaner.delete(folder);
+            }
+            if (groupLeft) {
+                LiveLeftovers.group(cleaner, groupId);
+            }
+            LiveLeftovers.groups(cleaner, WriteScenarios.NAME_PREFIX)
+                    .forEach(left -> report("a group an earlier run left behind", left + " deleted"));
         }
     }
 
@@ -95,57 +111,51 @@ class MicrosoftLivePassIT {
     void passesOverTheSiteAreRecordedWithoutAConflictAndFollowWhatChanges() throws Exception {
         String driveId = graph.get("/sites/" + GraphPaths.site(siteId) + "/drive?$select=id").path("id").asText();
         GraphFiles files = new GraphFiles(graph);
-        String folderId = null;
-        try {
-            JsonNode kept = upload(files, driveId, "kept.txt");
-            folderId = kept.path("parentReference").path("id").asText();
-            String keptKey = "drive_item:" + driveId + "/" + kept.path("id").asText();
-            pass(site(false));
-            Map<String, Asset> first = core.assets();
-            assertThat(first).containsKeys("site:" + siteId, "drive:" + driveId, keptKey);
-            report("a full pass", first.size() + " rows, no error");
+        JsonNode kept = upload(files, driveId, "kept.txt");
+        String folderId = kept.path("parentReference").path("id").asText();
+        folder = "/drives/" + driveId + "/items/" + folderId;
+        String keptKey = "drive_item:" + driveId + "/" + kept.path("id").asText();
+        pass(site(false));
+        Map<String, Asset> first = core.assets();
+        assertThat(first).containsKeys("site:" + siteId, "drive:" + driveId, keptKey);
+        report("a full pass", first.size() + " rows, no error");
 
-            JsonNode added = upload(files, driveId, "added.txt");
-            String addedKey = "drive_item:" + driveId + "/" + added.path("id").asText();
-            pass(site(false));
-            Map<String, Asset> second = core.assets();
-            assertThat(second).containsKey(addedKey);
-            assertThat(second.get(keptKey).getRevisionId()).isEqualTo(first.get(keptKey).getRevisionId());
-            long same = first.entrySet().stream().filter(row -> {
-                Asset now = second.get(row.getKey());
-                boolean unchanged = now.getRevisionId().equals(row.getValue().getRevisionId());
-                if (unchanged) {
-                    assertThat(now.getFingerprint()).as(row.getKey()).isEqualTo(row.getValue().getFingerprint());
-                }
-                return unchanged;
-            }).count();
-            report("a second full pass, one file added", same + " of " + first.size()
-                    + " rows at the same revision and fingerprint, no error");
-
-            graph.patch("/drives/" + driveId + "/items/" + added.path("id").asText(),
-                    Recordings.JSON.createObjectNode().put("name", "renamed.txt"));
-            int renamed = passUntil(site(true), addedKey, row -> row.getTitle().equals("renamed.txt"));
-            String folderKey = "drive_item:" + driveId + "/" + folderId;
-            for (String key : List.of(addedKey, folderKey)) {
-                Asset row = core.assets().get(key);
-                assertThat(core.fetch(row.getRef()).getRevisionId()).as("Fetch and delta of " + key)
-                        .isEqualTo(row.getRevisionId());
+        JsonNode added = upload(files, driveId, "added.txt");
+        String addedKey = "drive_item:" + driveId + "/" + added.path("id").asText();
+        pass(site(false));
+        Map<String, Asset> second = core.assets();
+        assertThat(second).containsKey(addedKey);
+        assertThat(second.get(keptKey).getRevisionId()).isEqualTo(first.get(keptKey).getRevisionId());
+        long same = first.entrySet().stream().filter(row -> {
+            Asset now = second.get(row.getKey());
+            boolean unchanged = now.getRevisionId().equals(row.getValue().getRevisionId());
+            if (unchanged) {
+                assertThat(now.getFingerprint()).as(row.getKey()).isEqualTo(row.getValue().getFingerprint());
             }
-            report("a rename, from the cursors", "recorded by pass " + renamed
-                    + "; Fetch reads the file and its folder at the recorded revisions");
+            return unchanged;
+        }).count();
+        report("a second full pass, one file added", same + " of " + first.size()
+                + " rows at the same revision and fingerprint, no error");
 
-            graph.delete("/drives/" + driveId + "/items/" + folderId);
-            folderId = null;
-            int deleted = passUntil(site(true), addedKey, Asset::hasDeletedAt);
-            assertThat(core.assets().get(keptKey).hasDeletedAt()).isTrue();
-            assertThat(core.assets().get(folderKey).hasDeletedAt()).isTrue();
-            report("the folder deleted, from the cursors", "the folder and its files recorded as deleted by pass "
-                    + deleted);
-        } finally {
-            if (folderId != null) {
-                graph.delete("/drives/" + driveId + "/items/" + folderId);
-            }
+        graph.patch("/drives/" + driveId + "/items/" + added.path("id").asText(),
+                Recordings.JSON.createObjectNode().put("name", "renamed.txt"));
+        int renamed = passUntil(site(true), addedKey, row -> row.getTitle().equals("renamed.txt"));
+        String folderKey = "drive_item:" + driveId + "/" + folderId;
+        for (String key : List.of(addedKey, folderKey)) {
+            Asset row = core.assets().get(key);
+            assertThat(core.fetch(row.getRef()).getRevisionId()).as("Fetch and delta of " + key)
+                    .isEqualTo(row.getRevisionId());
         }
+        report("a rename, from the cursors", "recorded by pass " + renamed
+                + "; Fetch reads the file and its folder at the recorded revisions");
+
+        graph.delete(folder);
+        folder = null;
+        int deleted = passUntil(site(true), addedKey, Asset::hasDeletedAt);
+        assertThat(core.assets().get(keptKey).hasDeletedAt()).isTrue();
+        assertThat(core.assets().get(folderKey).hasDeletedAt()).isTrue();
+        report("the folder deleted, from the cursors", "the folder and its files recorded as deleted by pass "
+                + deleted);
     }
 
     @Test
@@ -156,41 +166,34 @@ class MicrosoftLivePassIT {
         String userId = core.assets().values().stream().filter(row -> row.getRef().getKind().equals("user"))
                 .filter(row -> !row.hasDeletedAt()).findFirst().orElseThrow().getRef().getNativeId();
         report("a full directory pass", kinds(core.assets()) + ", no error");
-        String groupId = graph.post("/groups", Recordings.JSON.createObjectNode().put("displayName", name)
-                .put("mailNickname", name).put("description", name + " created by a live test run; safe to delete")
+        groupId = graph.post("/groups", Recordings.JSON.createObjectNode().put("displayName", name)
+                .put("mailNickname", name).put("description", name + LiveLeftovers.NOTE)
                 .put("mailEnabled", false).put("securityEnabled", true)).path("id").asText();
-        boolean exists = true;
-        try {
-            String groupKey = "group:" + groupId;
-            int before = notFound(groupId);
-            int seen = passUntil(changes, groupKey, row -> row.getTitle().equals(name));
-            report("passes right after the group was created", "recorded by pass " + seen + ", never as deleted; "
-                    + (notFound(groupId) - before) + " read(s) of it answered 404");
+        groupLeft = true;
+        String groupKey = "group:" + groupId;
+        int seen = passUntil(changes, groupKey, row -> row.getTitle().equals(name));
+        report("passes right after the group was created", "recorded by pass " + seen + ", never as deleted; "
+                + late + " pass(es) reported it as not served yet, " + notFound(groupId) + " read(s) answered 404");
 
-            String memberKey = "group_member:" + groupId + "/" + userId;
-            WriteReceipt receipt = onceKnown("add_group_member", AddGroupMemberRequest.newBuilder()
-                    .setGroupId(groupId).setMemberId(userId).build());
-            assertThat(receipt.getEntity().getNativeId()).isEqualTo(groupId + "/" + userId);
-            assertThat(receipt.getWarningsList()).as("the member was read back").isEmpty();
-            int joined = passUntil(changes, memberKey, row -> !row.getFingerprint().isEmpty());
-            assertThat(core.assets().get(memberKey).getScope().getNativeId()).isEqualTo(groupId);
-            report("a member added", "recorded by pass " + joined);
+        String memberKey = "group_member:" + groupId + "/" + userId;
+        WriteReceipt receipt = onceKnown("add_group_member", AddGroupMemberRequest.newBuilder()
+                .setGroupId(groupId).setMemberId(userId).build());
+        assertThat(receipt.getEntity().getNativeId()).isEqualTo(groupId + "/" + userId);
+        assertThat(receipt.getWarningsList()).as("the member was read back").isEmpty();
+        int joined = passUntil(changes, memberKey, row -> !row.getFingerprint().isEmpty());
+        assertThat(core.assets().get(memberKey).getScope().getNativeId()).isEqualTo(groupId);
+        report("a member added", "recorded by pass " + joined);
 
-            onceKnown("remove_group_member", RemoveGroupMemberRequest.newBuilder()
-                    .setGroupId(groupId).setMemberId(userId).build());
-            int left = passUntil(changes, memberKey, Asset::hasDeletedAt);
-            assertThat(core.assets().get(groupKey).hasDeletedAt()).isFalse();
-            report("the member removed", "recorded as deleted by pass " + left + "; the group stays");
+        onceKnown("remove_group_member", RemoveGroupMemberRequest.newBuilder()
+                .setGroupId(groupId).setMemberId(userId).build());
+        int left = passUntil(changes, memberKey, Asset::hasDeletedAt);
+        assertThat(core.assets().get(groupKey).hasDeletedAt()).isFalse();
+        report("the member removed", "recorded as deleted by pass " + left + "; the group stays");
 
-            graph.delete("/groups/" + groupId);
-            exists = false;
-            int gone = passUntil(changes, groupKey, Asset::hasDeletedAt);
-            report("the group deleted", "recorded as deleted by pass " + gone);
-        } finally {
-            if (exists) {
-                graph.delete("/groups/" + groupId);
-            }
-        }
+        LiveLeftovers.group(graph, groupId);
+        groupLeft = false;
+        int gone = passUntil(changes, groupKey, Asset::hasDeletedAt);
+        report("the group deleted", "recorded as deleted by pass " + gone);
     }
 
     private JsonNode upload(GraphFiles files, String driveId, String file) throws IOException, InterruptedException {
@@ -203,12 +206,21 @@ class MicrosoftLivePassIT {
                 .setOptions(Any.pack(ExtractOptions.newBuilder().setIncludeLists(true).build())).build();
     }
 
-    /** Runs a pass that must complete without an error. */
+    /**
+     * Runs a pass that must complete. The only error it may report is that
+     * Entra does not serve the group of the test yet.
+     */
     private void pass(StartExtractRequest request) {
         CorePasses.Finished pass = core.extract(request);
         assertThat(pass.run().getState()).as("%s", pass.run().getError()).isEqualTo(RunState.RUN_STATE_COMPLETED);
-        assertThat(pass.errors()).isEmpty();
-        assertThat(pass.run().getErrors()).isZero();
+        assertThat(pass.errors()).allSatisfy(error -> {
+            assertThat(error.getRef().getKind()).as("%s", error).isEqualTo("group");
+            assertThat(error.getRef().getNativeId()).as("%s", error).isEqualTo(groupId);
+            assertThat(Status.fromCodeValue(error.getStatus().getCode()).getCode()).as("%s", error)
+                    .isIn(Status.Code.NOT_FOUND, Status.Code.UNAVAILABLE);
+        });
+        assertThat(pass.run().getErrors()).isEqualTo(pass.errors().size());
+        late += pass.errors().isEmpty() ? 0 : 1;
     }
 
     /**

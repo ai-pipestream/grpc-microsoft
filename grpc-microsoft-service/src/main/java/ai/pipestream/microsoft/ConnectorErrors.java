@@ -47,7 +47,7 @@ final class ConnectorErrors {
      * Credentials Entra refuses and a 401 of Graph are UNAUTHENTICATED with
      * UPSTREAM_UNAUTHENTICATED; a 429 of Graph is RESOURCE_EXHAUSTED with
      * RATE_LIMITED and the wait Graph named; a record that cannot be mapped is
-     * INTERNAL; everything else maps as the connector's own service maps it.
+     * INTERNAL; an object Graph does not serve yet is UNAVAILABLE; everything else maps as the connector's own service maps it.
      *
      * @param failure what the handler threw
      * @return the status to end the call with
@@ -58,6 +58,9 @@ final class ConnectorErrors {
         }
         if (failure instanceof UnmappedRecordException) {
             return Status.INTERNAL.withDescription(failure.getMessage()).asRuntimeException();
+        }
+        if (failure instanceof DirectorySweep.NotServedYetException) {
+            return Status.UNAVAILABLE.withDescription(failure.getMessage()).asRuntimeException();
         }
         GraphAuth.RejectedCredentialsException rejected = rejected(failure);
         if (rejected != null) {

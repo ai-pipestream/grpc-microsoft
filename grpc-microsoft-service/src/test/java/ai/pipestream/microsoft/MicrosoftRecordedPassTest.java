@@ -10,6 +10,7 @@ import ai.pipestream.integration.v1.ScopeCursor;
 import ai.pipestream.microsoft.v1.CrawlCursor;
 import ai.pipestream.microsoft.v1.DriveItemInclude;
 import ai.pipestream.microsoft.v1.ExtractOptions;
+import com.fasterxml.jackson.databind.JsonNode;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import java.io.IOException;
@@ -28,15 +29,26 @@ class MicrosoftRecordedPassTest {
     /** Reads no list columns, as the recorded passes did. */
     private static final ExtractOptions PLAIN = WITH_LISTS.toBuilder()
             .setItemInclude(DriveItemInclude.getDefaultInstance()).build();
-    private static final String COVERAGE_LIST = "00000000-0000-4000-8000-000000000113";
-    private static final String WRITE_LIST = "00000000-0000-4000-8000-000000000025";
-    private static final String LIBRARY = "00000000-0000-4000-8000-000000000008";
 
     private RecordedGraph graph;
+    /** The list and the file that stay on the site, and the list of the recorded run. */
+    private String coverageList;
+    private String sampleFile;
+    private String writeList;
+    /** How many items the drive holds. */
+    private int driveItems;
 
     @BeforeEach
     void record() throws IOException {
-        graph = new RecordedGraph("security-pass", "security-pass-resumed");
+        graph = recorded();
+        coverageList = graph.listId(MicrosoftLiveFixtureIT.LIST_NAME);
+        writeList = graph.listId(WriteScenarios.NAME_PREFIX);
+        driveItems = (int) graph.driveItems().stream().map(item -> item.path("id").asText()).distinct().count();
+        sampleFile = graph.driveItem(MicrosoftLiveFixtureIT.FILE_NAME).path("id").asText();
+    }
+
+    private static RecordedGraph recorded() throws IOException {
+        return new RecordedGraph("security-pass", "security-pass-resumed");
     }
 
     private static ExtractRequest.Builder secured() {
@@ -77,9 +89,9 @@ class MicrosoftRecordedPassTest {
         assertThat(first.errors()).isEmpty();
         assertThat(first.completed().getErrors()).isZero();
         assertThat(first.completed().getFull()).isTrue();
-        assertThat(first.changed("drive_item")).hasSize(10);
+        assertThat(first.changed("drive_item")).hasSize(driveItems);
         assertThat(first.markers()).containsKeys("site/" + graph.siteId(), "drive/" + graph.driveId(),
-                "list/" + list(COVERAGE_LIST), "list/" + list(WRITE_LIST));
+                "list/" + list(coverageList), "list/" + list(writeList));
         assertThat(first.markers().get("site/" + graph.siteId()).getEnumeratedKindsList())
                 .contains("site_acl", "site_group", "site_admins", "drive", "list");
 
@@ -92,8 +104,8 @@ class MicrosoftRecordedPassTest {
 
     @Test
     void anItemThatCannotBeReadIsReportedAndReadAgainByTheNextPass() throws Exception {
-        String unread = graph.driveId() + "/item-0010";
-        graph.fault("/items/item-0010/listItem", RecordedGraph.FORBIDDEN, ALWAYS);
+        String unread = graph.driveId() + "/" + sampleFile;
+        graph.fault("/items/" + sampleFile + "/listItem", RecordedGraph.FORBIDDEN, ALWAYS);
 
         RecordedGraph.Pass first = graph.extract(secured().build(), WITH_LISTS);
 
@@ -103,68 +115,62 @@ class MicrosoftRecordedPassTest {
             assertThat(code(error)).isEqualTo(Status.Code.PERMISSION_DENIED);
         });
         assertThat(first.completed().getErrors()).isEqualTo(1);
-        assertThat(first.changed("drive_item")).hasSize(9).doesNotContain(unread);
+        assertThat(first.changed("drive_item")).hasSize(driveItems - 1).doesNotContain(unread);
         // The marker still lists the kind in full: the core leaves the reported item alone.
         assertThat(first.markers().get("drive/" + graph.driveId()).getEnumeratedKindsList())
                 .containsExactly("drive_item");
         CrawlCursor drive = cursor(first, ref("drive", graph.driveId()));
         assertThat(drive.getDriveDeltaLinksMap()).containsOnlyKeys(graph.driveId());
-        assertThat(drive.getUnreadDriveItemsOrThrow(graph.driveId()).getItemIdsList()).containsExactly("item-0010");
+        assertThat(drive.getUnreadDriveItemsOrThrow(graph.driveId()).getItemIdsList()).containsExactly(sampleFile);
 
         // It still cannot be read: reported again, and kept.
-        serveItem("item-0010");
+        graph.serveItem(graph.driveItem(MicrosoftLiveFixtureIT.FILE_NAME));
         RecordedGraph.Pass second = graph.extract(after(first), WITH_LISTS);
         assertThat(second.errors()).extracting(EntityError::getRef).containsExactly(ref("drive_item", unread));
         assertThat(cursor(second, ref("drive", graph.driveId())).getUnreadDriveItemsMap()).hasSize(1);
 
-        graph.clearFaults();
-        graph = new RecordedGraph("security-pass", "security-pass-resumed");
-        serveItem("item-0010");
+        graph = recorded();
+        graph.serveItem(graph.driveItem(MicrosoftLiveFixtureIT.FILE_NAME));
         RecordedGraph.Pass third = graph.extract(after(first), WITH_LISTS);
         assertThat(third.errors()).isEmpty();
         assertThat(third.changed("drive_item")).contains(unread);
         assertThat(cursor(third, ref("drive", graph.driveId())).getUnreadDriveItemsMap()).isEmpty();
     }
 
-    /** Answers the item's own route with the item as the first delta returned it. */
-    private void serveItem(String itemId) throws IOException {
-        graph.serveFromDelta("security-pass/020", graph.driveId(), itemId);
-    }
-
     @Test
     void anItemThatIsGoneByTheNextPassIsNotReportedAgain() throws Exception {
-        graph.fault("/items/item-0010/listItem", RecordedGraph.FORBIDDEN, ALWAYS);
+        graph.fault("/items/" + sampleFile + "/listItem", RecordedGraph.FORBIDDEN, ALWAYS);
         RecordedGraph.Pass first = graph.extract(secured().build(), WITH_LISTS);
         assertThat(first.errors()).hasSize(1);
 
         RecordedGraph.Pass second = graph.extract(after(first), WITH_LISTS);
 
         assertThat(second.errors()).isEmpty();
-        assertThat(second.changed("drive_item")).doesNotContain(graph.driveId() + "/item-0010");
+        assertThat(second.changed("drive_item")).doesNotContain(graph.driveId() + "/" + sampleFile);
         assertThat(cursor(second, ref("drive", graph.driveId())).getUnreadDriveItemsMap()).isEmpty();
     }
 
     @Test
     void aListThatCannotBeReadIsReportedAndTheRestOfTheSiteCompletes() throws Exception {
-        graph.fault("/lists/" + COVERAGE_LIST + "/items/delta", RecordedGraph.NOT_FOUND, ALWAYS);
+        graph.fault("/lists/" + coverageList + "/items/delta", RecordedGraph.NOT_FOUND, ALWAYS);
 
         RecordedGraph.Pass pass = graph.extract(secured().build(), PLAIN);
 
         assertThat(pass.failure()).isNull();
         assertThat(pass.errors()).singleElement().satisfies(error -> {
-            assertThat(error.getRef()).isEqualTo(ref("list", list(COVERAGE_LIST)));
+            assertThat(error.getRef()).isEqualTo(ref("list", list(coverageList)));
             assertThat(code(error)).isEqualTo(Status.Code.NOT_FOUND);
         });
         assertThat(pass.completed().getFull()).isFalse();
-        assertThat(pass.changed("list_item")).containsExactly(list(WRITE_LIST) + "/1");
-        assertThat(pass.markers()).containsKeys("drive/" + graph.driveId(), "list/" + list(WRITE_LIST))
-                .doesNotContainKey("list/" + list(COVERAGE_LIST));
+        assertThat(pass.changed("list_item")).containsExactly(list(writeList) + "/1");
+        assertThat(pass.markers()).containsKeys("drive/" + graph.driveId(), "list/" + list(writeList))
+                .doesNotContainKey("list/" + list(coverageList));
         // The ACLs of the list's items may be missing, so the site's are not listed in full.
         assertThat(pass.markers().get("site/" + graph.siteId()).getEnumeratedKindsList())
                 .contains("list", "drive").doesNotContain("site_acl");
         assertThat(pass.completed().getCursorsList()).extracting(ScopeCursor::getScope)
-                .contains(ref("drive", graph.driveId()), ref("list", list(WRITE_LIST)))
-                .doesNotContain(ref("list", list(COVERAGE_LIST)));
+                .contains(ref("drive", graph.driveId()), ref("list", list(writeList)))
+                .doesNotContain(ref("list", list(coverageList)));
         // The next pass reads the change log from before this one.
         assertThat(cursor(pass, ref("site", graph.siteId())).getSecurityChangeTokensMap()).isEmpty();
     }
@@ -174,17 +180,20 @@ class MicrosoftRecordedPassTest {
         RecordedGraph.Pass first = graph.extract(secured().build(), PLAIN);
         CrawlCursor site = cursor(first, ref("site", graph.siteId()));
         assertThat(site.getSecurityChangeTokensMap()).containsOnlyKeys(graph.siteId());
-        graph.fault("/items/447/driveItem", RecordedGraph.FORBIDDEN, ALWAYS);
+        JsonNode shared = graph.driveItem("shared.txt");
+        String listItemId = shared.path("sharepointIds").path("listItemId").asText();
+        graph.leaveOut(shared.path("id").asText());
+        graph.fault("/items/" + listItemId + "/driveItem", RecordedGraph.FORBIDDEN, ALWAYS);
 
         RecordedGraph.Pass second = graph.extract(after(first), PLAIN);
 
         assertThat(second.failure()).isNull();
         assertThat(second.errors()).singleElement().satisfies(error -> {
             assertThat(error.getRef()).isEqualTo(ref("drive", graph.driveId()));
-            assertThat(error.getStatus().getMessage()).contains("447");
+            assertThat(error.getStatus().getMessage()).contains(listItemId);
         });
         assertThat(second.markers()).doesNotContainKey("drive/" + graph.driveId())
-                .containsKey("list/" + list(WRITE_LIST));
+                .containsKey("list/" + list(writeList));
         assertThat(second.completed().getCursorsList()).extracting(ScopeCursor::getScope)
                 .doesNotContain(ref("drive", graph.driveId()));
         assertThat(cursor(second, ref("site", graph.siteId()))).isEqualTo(site);
@@ -192,7 +201,7 @@ class MicrosoftRecordedPassTest {
 
     @Test
     void aLibraryWhosePermissionsSharePointFailsToGiveIsNotSwept() throws Exception {
-        graph.fault("lists(guid'" + LIBRARY + "')?$select=HasUniqueRoleAssignments", RecordedGraph.SERVER_ERROR,
+        graph.fault("lists(guid'" + graph.listId("Documents") + "')?$select=HasUniqueRoleAssignments", RecordedGraph.SERVER_ERROR,
                 ALWAYS);
 
         RecordedGraph.Pass pass = graph.extract(secured().build(), PLAIN);
@@ -211,13 +220,13 @@ class MicrosoftRecordedPassTest {
 
         assertThat(pass.failure()).isNull();
         assertThat(pass.errors()).isEmpty();
-        assertThat(pass.changed("drive_item")).hasSize(10);
+        assertThat(pass.changed("drive_item")).hasSize(driveItems);
         assertThat(graph.requests()).filteredOn(url -> url.contains("/root/delta")).hasSize(3);
     }
 
     @Test
     void aPassThatCannotReachGraphEndsAfterTheScopesItCompleted() throws Exception {
-        graph.fault("/lists/" + WRITE_LIST + "/items/delta", new ConnectException("connection refused"), ALWAYS);
+        graph.fault("/lists/" + writeList + "/items/delta", new ConnectException("connection refused"), ALWAYS);
 
         RecordedGraph.Pass pass = graph.extract(secured().build(), PLAIN);
 
@@ -225,8 +234,8 @@ class MicrosoftRecordedPassTest {
         assertThat(ConnectorErrors.of(pass.failure())).isInstanceOfSatisfying(StatusRuntimeException.class,
                 e -> assertThat(e.getStatus().getCode()).isEqualTo(Status.Code.UNAVAILABLE));
         assertThat(pass.errors()).isEmpty();
-        assertThat(pass.markers()).containsKeys("drive/" + graph.driveId(), "list/" + list(COVERAGE_LIST))
-                .doesNotContainKeys("list/" + list(WRITE_LIST), "site/" + graph.siteId());
+        assertThat(pass.markers()).containsKeys("drive/" + graph.driveId(), "list/" + list(coverageList))
+                .doesNotContainKeys("list/" + list(writeList), "site/" + graph.siteId());
         assertThat(pass.events()).noneMatch(event -> event.hasPassCompleted());
     }
 
@@ -245,7 +254,7 @@ class MicrosoftRecordedPassTest {
 
     @Test
     void anErrorOfAKindThePassDoesNotAskForIsNotSent() throws Exception {
-        graph.fault("/items/item-0010/listItem", RecordedGraph.FORBIDDEN, ALWAYS);
+        graph.fault("/items/" + sampleFile + "/listItem", RecordedGraph.FORBIDDEN, ALWAYS);
 
         RecordedGraph.Pass pass = graph.extract(secured().addAllKinds(List.of("site", "drive")).build(), WITH_LISTS);
 

@@ -463,7 +463,8 @@ message CreateFolderRequest {
 
 // The created folder.
 message CreateFolderResponse {
-  // The folder.
+  // The folder. SharePoint gives a new folder another eTag right after the
+  // create, so read the folder again before sending its eTag back.
   DriveItem item = 1;
 }
 

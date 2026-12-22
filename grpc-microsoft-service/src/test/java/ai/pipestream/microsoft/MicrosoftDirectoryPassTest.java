@@ -362,6 +362,11 @@ class MicrosoftDirectoryPassTest {
 
         assertThat(graph.requestsTo("/groups/group-1/members")).hasSize(1 + RETRIES);
         assertThat(pass.unread()).containsExactly(ref("group", "group-1"));
+        assertThat(pass.events().stream().filter(ExtractEvent::hasEntityError).findFirst().orElseThrow()
+                .getEntityError().getStatus()).satisfies(status -> {
+                    assertThat(status.getCode()).isEqualTo(Status.Code.UNAVAILABLE.value());
+                    assertThat(status.getMessage()).startsWith("Graph's list of the members of group group-1");
+                });
         assertThat(pass.markers("group-1")).isEmpty();
         assertThat(pass.cursor()).isEqualTo(membersAt("m2").toBuilder().addUnreadGroupMembers("group-1").build());
 

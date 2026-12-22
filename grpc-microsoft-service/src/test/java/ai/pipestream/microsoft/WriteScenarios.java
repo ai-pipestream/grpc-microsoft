@@ -1628,7 +1628,7 @@ final class WriteScenarios {
         try {
             created = stub().createGroup(ai.pipestream.microsoft.v1.CreateGroupRequest.newBuilder()
                     .setGroup(GraphGroup.newBuilder().setDisplayName(name).setMailNickname(name)
-                            .setDescription(name + " created by a live test run; safe to delete"))
+                            .setDescription(name + LiveLeftovers.NOTE))
                     .build()).getGroup();
         } catch (StatusRuntimeException e) {
             throw directoryWriteNotGranted(e);
@@ -1744,7 +1744,7 @@ final class WriteScenarios {
         String name = entraGroupName() + "-member";
         memberGroupId = stub().createGroup(ai.pipestream.microsoft.v1.CreateGroupRequest.newBuilder()
                 .setGroup(GraphGroup.newBuilder().setDisplayName(name).setMailNickname(name)
-                        .setDescription(name + " created by a live test run; safe to delete"))
+                        .setDescription(name + LiveLeftovers.NOTE))
                 .build()).getGroup().getId();
         return "security group " + name + " created and added on try " + onceKnown(() -> stub().addGroupMember(
                 ai.pipestream.microsoft.v1.AddGroupMemberRequest.newBuilder()

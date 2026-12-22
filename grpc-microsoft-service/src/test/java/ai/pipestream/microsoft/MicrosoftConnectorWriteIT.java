@@ -73,6 +73,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  */
 class MicrosoftConnectorWriteIT {
 
+    /** The start of the name of every folder the test makes in the library. */
+    private static final String FOLDER_PREFIX = "pipestream-connector-";
+
     private ConnectorServiceGrpc.ConnectorServiceBlockingStub blocking;
     private ManagedChannel channel;
     private ConnectionContext connection;
@@ -106,6 +109,8 @@ class MicrosoftConnectorWriteIT {
                 listItems(containers);
                 actions(containers);
             } finally {
+                LiveLeftovers.folders(siteId.trim(), FOLDER_PREFIX)
+                        .forEach(folder -> report("a folder that was left behind", folder + " deleted"));
                 channel.shutdownNow();
                 server.shutdownNow();
             }
@@ -118,7 +123,7 @@ class MicrosoftConnectorWriteIT {
                 .filter(entity -> !unpack(entity, Drive.class).getIsSystem())
                 .min(Comparator.comparing(entity -> !unpack(entity, Drive.class).getName().equals("Documents")))
                 .orElseThrow();
-        String folderName = "pipestream-connector-write-" + System.currentTimeMillis();
+        String folderName = FOLDER_PREFIX + "write-" + System.currentTimeMillis();
         byte[] first = "first bytes".getBytes(StandardCharsets.UTF_8);
         List<WriteRequest> frames = new ArrayList<>();
         frames.add(frame(header("folder", WriteOperation.WRITE_OPERATION_CREATE, DriveItemCreate.newBuilder()
@@ -194,19 +199,19 @@ class MicrosoftConnectorWriteIT {
                 .filter(entity -> !unpack(entity, Drive.class).getIsSystem())
                 .min(Comparator.comparing(entity -> !unpack(entity, Drive.class).getName().equals("Documents")))
                 .orElseThrow().getRef().getNativeId();
-        String name = "pipestream-connector-action-" + System.currentTimeMillis();
+        String name = FOLDER_PREFIX + "action-" + System.currentTimeMillis();
         List<InvokeActionResponse> created = invoke("create_folder", CreateFolderRequest.newBuilder()
                 .setDriveId(driveId).setParentId("root").setName(name).build(), "create-" + name);
         WriteReceipt folder = created.getLast().getReceipt();
-        DriveItem item = created.getFirst().getResult().unpack(CreateFolderResponse.class).getItem();
-        String itemId = item.getId();
+        String itemId = created.getFirst().getResult().unpack(CreateFolderResponse.class).getItem().getId();
         assertThat(folder.getEntity().getNativeId()).isEqualTo(driveId + "/" + itemId);
-        assertThat(fetched(folder.getEntity(), null).getRevisionId()).isEqualTo(folder.getRevisionId());
+        Entity made = fetched(folder.getEntity(), null);
+        assertThat(made.getRevisionId()).isEqualTo(folder.getRevisionId());
         report("InvokeAction create_folder", folder.getEntity().getNativeId() + " at " + folder.getRevisionId());
 
         WriteReceipt renamed = invoke("update_drive_item", UpdateDriveItemRequest.newBuilder()
                 .setItem(DriveItemRef.newBuilder().setDriveId(driveId).setItemId(itemId))
-                .setExpectedEtag(item.getEtag()).setName(name + "-renamed").build(), "")
+                .setExpectedEtag(unpack(made, DriveItem.class).getEtag()).setName(name + "-renamed").build(), "")
                 .getLast().getReceipt();
         Entity read = fetched(renamed.getEntity(), null);
         assertThat(read.getRevisionId()).isEqualTo(renamed.getRevisionId());
