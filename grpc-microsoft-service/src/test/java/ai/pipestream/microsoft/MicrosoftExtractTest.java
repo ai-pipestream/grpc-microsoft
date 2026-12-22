@@ -277,6 +277,63 @@ class MicrosoftExtractTest {
     }
 
     @Test
+    void aPassUsesTheCursorsOfWhatItReadsAndIgnoresTheOthersOfItsConnection() {
+        stubSiteA("drive-1", "drive-2");
+        graph.stub("/drives/drive-1/root/delta?token=d1", MicrosoftFixtures.deltaJson(link("drive-1", "d2")));
+        graph.stub("/drives/drive-2/root/delta", MicrosoftFixtures.deltaJson(link("drive-2", "n1"),
+                MicrosoftFixtures.fileJson("file-2", "new.txt", "drive-2")));
+        String otherList = CrawlCursors.listKey("site-b", "list-b");
+        List<ScopeCursor> others = List.of(driveCursor("drive-b", "b1"),
+                ScopeCursor.newBuilder().setScope(ref("list", otherList)).setCursor(CrawlCursors.encode(
+                        CrawlCursor.newBuilder().putListDeltaLinks(otherList,
+                                graph.baseUrl() + "/sites/site-b/lists/list-b/items/delta?token=b1").build())).build(),
+                ScopeCursor.newBuilder().setCursor(CrawlCursors.encode(CrawlCursor.newBuilder()
+                        .setUsersDeltaLink(graph.baseUrl() + "/users/delta?token=u1").build())).build());
+        ExtractRequest request = ExtractRequest.newBuilder()
+                .setConnection(connection(settings -> settings.addSiteIds("site-a").addSiteIds("site-b")))
+                .addScope(ref("site", "site-a")).addAllSince(others).build();
+
+        List<ExtractEvent> resumed = extract(request.toBuilder().addSince(driveCursor("drive-1", "d1")).build());
+
+        assertThat(graph.requestsTo("/drives/drive-1/root/delta")).extracting(r -> r.query())
+                .containsExactly("token=d1");
+        assertThat(pass(resumed).getFull()).isFalse();
+        assertThat(marker(resumed, "drive", "drive-1").getEnumeratedKindsList()).isEmpty();
+        assertThat(marker(resumed, "drive", "drive-2").getEnumeratedKindsList()).containsExactly("drive_item");
+        assertThat(PassCursors.of(resumed)).containsExactly(driveCursor("drive-1", "d2"),
+                driveCursor("drive-2", "n1"));
+
+        graph.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(link("drive-1", "n1")));
+        List<ExtractEvent> full = extract(request);
+
+        assertThat(pass(full).getFull()).isTrue();
+        assertThat(changes(full)).extracting(Change::getSource).containsOnly(ChangeSource.CHANGE_SOURCE_CRAWL);
+        assertThat(marker(full, "site", "site-a").getEnumeratedKindsList()).containsExactly("drive");
+        assertThat(PassCursors.of(full)).containsExactly(driveCursor("drive-1", "n1"), driveCursor("drive-2", "n1"));
+        assertThat(graph.requestsTo("/sites/site-b")).isEmpty();
+        assertThat(graph.requestsTo("/drives/drive-b/root/delta")).isEmpty();
+        assertThat(graph.requestsTo("/users/delta")).isEmpty();
+    }
+
+    @Test
+    void aDirectoryPassWithCursorsOfDrivesAloneIsAFullOne() {
+        graph.stub("/users/delta", "{\"value\":[],\"@odata.deltaLink\":\"" + graph.baseUrl()
+                + "/users/delta?token=u1\"}");
+        graph.stub("/users/delta?token=u1", "{\"value\":[],\"@odata.deltaLink\":\"" + graph.baseUrl()
+                + "/users/delta?token=u2\"}");
+        ExtractRequest request = ExtractRequest.newBuilder().setConnection(siteA()).addKinds("user")
+                .addSince(driveCursor("drive-1", "d1")).build();
+
+        List<ExtractEvent> first = extract(request);
+        List<ExtractEvent> second = extract(request.toBuilder().addAllSince(PassCursors.of(first)).build());
+
+        assertThat(pass(first).getFull()).isTrue();
+        assertThat(connectionMarker(first).getEnumeratedKindsList()).containsExactly("user");
+        assertThat(pass(second).getFull()).isFalse();
+        assertThat(connectionMarker(second).getEnumeratedKindsList()).isEmpty();
+    }
+
+    @Test
     void anExpiredCursorFailsThePassUnlessItAsksForAResweep() throws Exception {
         stubSiteA("drive-1");
         graph.stub("/drives/drive-1/root/delta?token=stale", FakeGraphServer.error(410,

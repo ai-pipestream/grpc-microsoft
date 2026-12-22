@@ -153,8 +153,6 @@ public final class MicrosoftCrawler {
     /** Drives and lists of the current pass whose delta link Graph no longer accepted. */
     private final Set<SweepScope> resynced = new HashSet<>();
     private String runId = "";
-    /** The source of what the current pass reads outside of a sweep. */
-    private ChangeSource passSource = ChangeSource.CHANGE_SOURCE_CRAWL;
     /** Where the next pass resumes, as far as the current one got. */
     private CrawlCursor.Builder cursor = CrawlCursor.newBuilder();
 
@@ -257,8 +255,6 @@ public final class MicrosoftCrawler {
     public Result crawl() throws IOException, InterruptedException {
         runId = UUID.randomUUID().toString();
         cursor = options.since().toBuilder();
-        passSource = options.since().getDriveDeltaLinksCount() > 0 || options.since().getListDeltaLinksCount() > 0
-                ? ChangeSource.CHANGE_SOURCE_DELTA : ChangeSource.CHANGE_SOURCE_CRAWL;
         security.clear();
         resynced.clear();
         GraphClient.Usage usage = files.client().measure();
@@ -463,7 +459,7 @@ public final class MicrosoftCrawler {
         count(snapshot, "site_acl", acls.acls().size());
         for (SiteSecurable gone : moves.gone(siteId, listId, acls)) {
             emit(acl(SiteAcl.newBuilder().setSecurable(gone).build()), ChangeOperation.CHANGE_OPERATION_DELETE,
-                    passSource, runId);
+                    ChangeSource.CHANGE_SOURCE_DELTA, runId);
         }
         return acls;
     }
@@ -511,8 +507,9 @@ public final class MicrosoftCrawler {
         snapshot.putEntityCounts(key, snapshot.getEntityCountsOrDefault(key, 0L) + more);
     }
 
+    /** Emits a record that every pass lists: a site, its security, a drive or a list. */
     private void upsert(MicrosoftEntity record) {
-        emit(record, ChangeOperation.CHANGE_OPERATION_UPSERT, passSource, runId);
+        emit(record, ChangeOperation.CHANGE_OPERATION_UPSERT, ChangeSource.CHANGE_SOURCE_CRAWL, runId);
     }
 
     private void emit(MicrosoftEntity record, ChangeOperation operation, ChangeSource source, String readUnder) {

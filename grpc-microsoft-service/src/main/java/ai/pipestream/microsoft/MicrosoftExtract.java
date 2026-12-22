@@ -179,7 +179,7 @@ final class MicrosoftExtract {
                 .addAllCursors(sink.startingOver())
                 .putAllEntityCounts(sink.totals())
                 .setErrors(sink.errors())
-                .setFull(result == null ? request.getSinceCount() == 0 : result.fullSweep())
+                .setFull((result == null || result.fullSweep()) && (read == null || read.full()))
                 .setCompletedAt(timestamp(clock.instant()))).build());
     }
 

@@ -76,9 +76,10 @@ final class DirectoryPass {
      *
      * @param listed {@code user} and {@code group}, where it enumerated them in full
      * @param reswept whether one of them was because Graph no longer accepted its link
+     * @param full whether it enumerated every kind it read in full
      * @param cursor the directory links the next pass resumes from
      */
-    record Result(List<String> listed, boolean reswept, CrawlCursor cursor) {
+    record Result(List<String> listed, boolean reswept, boolean full, CrawlCursor cursor) {
     }
 
     private final MicrosoftSessions.Session session;
@@ -123,12 +124,14 @@ final class DirectoryPass {
         CrawlCursor.Builder cursor = CrawlCursor.newBuilder();
         List<String> listed = new ArrayList<>();
         boolean reswept = false;
+        boolean full = true;
         for (String kind : ORDER) {
             ItemSweep.Position position = CrawlCursors.position(since, kind);
             if (kinds.contains(kind)) {
                 DirectorySweep.Outcome outcome = new DirectorySweep(session.graph(), kind.equals(GROUP_MEMBER)
                         ? new GroupMembers(session.pager(), this) : new Principals(kind)).run(position);
                 position = outcome.next();
+                full &= outcome.full();
                 if (outcome.full() && !kind.equals(GROUP_MEMBER)) {
                     listed.add(kind);
                     reswept |= outcome.resynced();
@@ -136,7 +139,7 @@ final class DirectoryPass {
             }
             CrawlCursors.resume(cursor, kind, position);
         }
-        return new Result(List.copyOf(listed), reswept, cursor.build());
+        return new Result(List.copyOf(listed), reswept, full, cursor.build());
     }
 
     /** The users or the groups. */
