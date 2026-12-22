@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Runs the core, the OKF sink and this connector in the core's docker compose
+# stack, and MicrosoftLiveStackIT against them: Extract passes over the test
+# site and the OKF bundle they leave. Reads the tenant only. Removes the
+# stack, its volumes and its directory at the end.
+#   CORE_IMAGE=... SINKS_IMAGE=... CONNECTOR_IMAGE=... scripts/live-stack.sh
+# INTEGRATION_DIR is the core checkout (default ../grpc-integration). Needs
+# the MICROSOFT_ credentials and MICROSOFT_SITE_ID in the environment.
+set -euo pipefail
+: "${CORE_IMAGE:?CORE_IMAGE is not set}" "${SINKS_IMAGE:?SINKS_IMAGE is not set}"
+: "${CONNECTOR_IMAGE:?CONNECTOR_IMAGE is not set}" "${MICROSOFT_SITE_ID:?MICROSOFT_SITE_ID is not set}"
+root=$(cd "$(dirname "$0")/.." && pwd)
+core=$(cd "${INTEGRATION_DIR:-$root/../grpc-integration}" && pwd)
+cd "$root"
+stack=$(mktemp -d)
+export CORE_IMAGE SINKS_IMAGE CONNECTOR_IMAGE
+export OKF_RULES_DIR="$root/grpc-microsoft-output/build/okf"
+compose() {
+  docker compose --project-name "microsoft-live-stack-$$" --env-file "$stack/stack.env" \
+    -f "$core/compose/compose.yml" -f "$root/compose/connector.yml" "$@"
+}
+cleanup() {
+  result=$?
+  trap - EXIT
+  if [[ -e "$stack/stack.env" ]]; then
+    if (( result != 0 )); then compose logs --no-color --tail 100 >&2 || true; fi
+    compose down --volumes --timeout 10 || result=1
+  fi
+  # The keys and the bundles belong to the user of the images.
+  docker run --rm --network none --user 0:0 -v "$stack:/stack" --entrypoint find "$CORE_IMAGE" \
+    /stack -mindepth 1 -delete || result=1
+  rmdir "$stack" || result=1
+  exit "$result"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+./gradlew --no-daemon -PintegrationDir="$core" :grpc-microsoft-output:okfPlugin
+"$core/compose/new-stack.sh" "$stack"
+compose up --detach --wait --wait-timeout 180
+STACK_DIR="$stack" OPERATOR_TOKEN=$(sed -n 's/^OPERATOR_TOKEN=//p' "$stack/stack.env") \
+  ./gradlew --no-daemon -PintegrationDir="$core" :grpc-microsoft-service:liveStackTest

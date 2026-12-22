@@ -191,7 +191,8 @@ class RequestBudgetRpcTest {
             return null;
         });
         MicrosoftConnectorGrpcService connector = new MicrosoftConnectorGrpcService(
-                MicrosoftLimits.DEFAULTS.withMaxInFlight(1), MicrosoftSessions.newHttpClient(), InstantSource.system());
+                MicrosoftLimits.DEFAULTS.withMaxInFlight(1), TestTransport.PLAINTEXT,
+                MicrosoftSessions.newHttpClient(), InstantSource.system());
         String name = InProcessServerBuilder.generateName();
         Server connectorServer = InProcessServerBuilder.forName(name)
                 .executor(Executors.newVirtualThreadPerTaskExecutor()).addService(connector).build().start();

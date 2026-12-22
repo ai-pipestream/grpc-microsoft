@@ -104,7 +104,8 @@ class SharePointTokenSessionTest {
         server = InProcessServerBuilder.forName(name).executor(executor).addService(service).build().start();
         channel = InProcessChannelBuilder.forName(name).build();
         stub = MicrosoftServiceGrpc.newBlockingStub(channel);
-        connector = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS, MicrosoftSessions.newHttpClient(),
+        connector = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
+                TestTransport.PLAINTEXT, MicrosoftSessions.newHttpClient(),
                 InstantSource.system());
         String connectorName = InProcessServerBuilder.generateName();
         connectorServer = InProcessServerBuilder.forName(connectorName).executor(executor).addService(connector)

@@ -1,0 +1,67 @@
+{
+  "request" : {
+    "method" : "POST",
+    "url" : "https://graph.microsoft.com/v1.0/groups",
+    "authorized" : true,
+    "headers" : {
+      "content-type" : "application/json"
+    },
+    "body" : {
+      "json" : {
+        "displayName" : "pipestream-live-write-20261222-204608-203c5e6b-entra-member",
+        "mailNickname" : "pipestream-live-write-20261222-204608-203c5e6b-entra-member",
+        "mailEnabled" : false,
+        "securityEnabled" : true,
+        "description" : "pipestream-live-write-20261222-204608-203c5e6b-entra-member created by a live test run; safe to delete",
+        "groupTypes" : [ ]
+      }
+    }
+  },
+  "response" : {
+    "status" : 201,
+    "headers" : {
+      "location" : "https://graph.microsoft.com/v1.0/00000000-0000-4000-8000-000000000010/directoryObjects/00000000-0000-4000-8000-000000000105/Microsoft.DirectoryServices.Group",
+      "content-type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8"
+    },
+    "body" : {
+      "json" : {
+        "@odata.context" : "Directory value 29",
+        "id" : "00000000-0000-4000-8000-000000000105",
+        "deletedDateTime" : null,
+        "classification" : null,
+        "createdDateTime" : "2026-12-22T20:47:01Z",
+        "creationOptions" : [ ],
+        "description" : "pipestream-live-write-20261222-204608-203c5e6b-entra-member created by a live test run; safe to delete",
+        "displayName" : "pipestream-live-write-20261222-204608-203c5e6b-entra-member",
+        "expirationDateTime" : null,
+        "groupTypes" : [ ],
+        "infoCatalogs" : [ ],
+        "isAssignableToRole" : null,
+        "mail" : null,
+        "mailEnabled" : false,
+        "mailNickname" : "pipestream-live-write-20261222-204608-203c5e6b-entra-member",
+        "membershipRule" : null,
+        "membershipRuleProcessingState" : null,
+        "onPremisesDomainName" : null,
+        "onPremisesLastSyncDateTime" : null,
+        "onPremisesNetBiosName" : null,
+        "onPremisesSamAccountName" : null,
+        "onPremisesSecurityIdentifier" : null,
+        "onPremisesSyncEnabled" : null,
+        "preferredDataLocation" : null,
+        "preferredLanguage" : null,
+        "proxyAddresses" : [ ],
+        "renewedDateTime" : "2026-12-22T20:47:01Z",
+        "resourceBehaviorOptions" : [ ],
+        "resourceProvisioningOptions" : [ ],
+        "securityEnabled" : true,
+        "securityIdentifier" : "Directory value 32",
+        "theme" : null,
+        "uniqueName" : null,
+        "visibility" : null,
+        "onPremisesProvisioningErrors" : [ ],
+        "serviceProvisioningErrors" : [ ]
+      }
+    }
+  }
+}

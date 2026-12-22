@@ -60,7 +60,7 @@ class SecurityReadsRecordingTest {
                 .graphBaseUrl(graphBaseUrl).authority(graphBaseUrl).build();
         MicrosoftGrpcService service = new MicrosoftGrpcService(config, new GraphFiles(
                 new GraphClient(graphBaseUrl, () -> "graph-token", AuthMode.AUTH_MODE_APPLICATION,
-                        transport)));
+                        transport, ReplayTransport.LIMITS)));
         service.sharePointTokens((session, resource) -> () -> "sharepoint-token");
         String name = InProcessServerBuilder.generateName();
         servers.add(InProcessServerBuilder.forName(name).executor(executor).addService(service).build()

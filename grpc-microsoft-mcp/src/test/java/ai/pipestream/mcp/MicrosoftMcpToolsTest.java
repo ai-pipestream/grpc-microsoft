@@ -4,6 +4,7 @@ import ai.pipestream.microsoft.v1.GetMeRequest;
 import ai.pipestream.microsoft.v1.GetMeResponse;
 import ai.pipestream.microsoft.v1.GraphUser;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
+import ai.pipestream.server.GrpcTransport;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
@@ -72,7 +73,9 @@ class MicrosoftMcpToolsTest {
                 .build()
                 .start();
         channel = InProcessChannelBuilder.forName(name).directExecutor().build();
-        mcp = McpHttpServer.start(0, "test-mcp", new MicrosoftMcpToolProvider().tools(channel));
+        Map<String, String> env = Map.of(GrpcTransport.ENV_SECURITY, "plaintext", McpHttpSettings.ENV_PORT, "0");
+        mcp = McpHttpServer.start(McpHttpSettings.from(env, GrpcTransport.from(env)), "test-mcp",
+                new MicrosoftMcpToolProvider().tools(channel));
 
         HttpClientStreamableHttpTransport transport = HttpClientStreamableHttpTransport
                 .builder("http://127.0.0.1:" + mcp.port())

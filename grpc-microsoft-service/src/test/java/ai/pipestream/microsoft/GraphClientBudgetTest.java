@@ -71,7 +71,7 @@ class GraphClientBudgetTest {
 
     private static GraphClient client(GraphTransport transport, int maxInFlight) {
         return new GraphClient(GRAPH, () -> "graph-token", AuthMode.AUTH_MODE_APPLICATION, transport,
-                MicrosoftLimits.DEFAULTS.withMaxInFlight(maxInFlight));
+                MicrosoftLimits.DEFAULTS.withMaxInFlight(maxInFlight).withReadRetries(0, Duration.ZERO));
     }
 
     /** Waits until {@code condition} holds; fails when it does not within 30 seconds. */

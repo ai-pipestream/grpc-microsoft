@@ -64,7 +64,8 @@ class MicrosoftFetchTest {
     void start() throws Exception {
         graph = FakeGraphServer.start();
         graph.stub(TOKEN, "{\"access_token\":\"tok-1\",\"expires_in\":3600}");
-        service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS, MicrosoftSessions.newHttpClient(),
+        service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
+                TestTransport.PLAINTEXT, MicrosoftSessions.newHttpClient(),
                 InstantSource.fixed(NOW));
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(Executors.newVirtualThreadPerTaskExecutor())

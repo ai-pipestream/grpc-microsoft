@@ -75,7 +75,16 @@ MICROSOFT_UPLOAD_MAX_SPOOL_BYTES=0  # optional; most bytes one UploadItem withou
 MICROSOFT_MAX_CONCURRENT_UPLOADS=16 # optional; most UploadItem calls in progress at once, 0 = no limit
 MICROSOFT_MAX_IN_FLIGHT=8           # optional; most requests in flight per connection
 MICROSOFT_MAX_THROTTLE_WAIT_SECONDS=300  # optional; longest wait of one request on 429 / 503
+MICROSOFT_READ_RETRIES=4            # optional; how often a failed read is sent again
+MICROSOFT_READ_BACKOFF_MILLIS=500   # optional; wait before the first of them, doubling after that
+GRPC_MAX_MESSAGE_BYTES=2147483647   # optional; the largest gRPC message accepted
+GRPC_TLS_CERT_FILE=tls/connector.pem     # required, with the key (see Transport security)
+GRPC_TLS_KEY_FILE=tls/connector.key
+GRPC_AUTH_TOKENS=<token>,<token>         # required; the callers: the core, the MCP server
 ```
+
+On one machine, `GRPC_SECURITY=plaintext` takes the place of the certificate
+and the tokens.
 
 ```
 ./gradlew :grpc-microsoft-service:run
@@ -111,6 +120,38 @@ answer is a 429 or 503 too the rpc fails with `RESOURCE_EXHAUSTED` or
 fails the rpc. The server does not start when the variable is not a whole
 number of at least 0.
 
+A read that is answered 500, 502 or 504, or whose connection fails, is sent
+again up to `MICROSOFT_READ_RETRIES` times (default 4; 0 = never). The first
+wait is `MICROSOFT_READ_BACKOFF_MILLIS` (default 500) and each further one
+twice as long, with up to half of it added at random, or the answer's
+`Retry-After` when that is longer. Only the failed read waits, and a write is
+never sent again. The server does not start when either variable is not a
+whole number of at least 0.
+
+`GRPC_MAX_MESSAGE_BYTES` is the largest gRPC message the proxy, the admin
+service and the Copilot connector accept, on their servers and on the channel
+to the core; unset it is 2147483647, the largest gRPC carries. A process does
+not start when it is not a whole number from 1 to that. An entity larger than
+the smaller of the proxy's limit and the one its caller sends (header
+`pipestream-max-message-bytes`) is an `EntityError` with reason
+`ENTITY_TOO_LARGE` in an Extract or watch pass, and the pass goes on. See
+[Message size](https://github.com/ai-pipestream/grpc-integration#message-size)
+in grpc-integration.
+
+### Transport security
+
+The core sends the proxy the secrets of its connections, so the proxy, the
+admin service and the MCP server use TLS and check who calls them unless
+`GRPC_SECURITY=plaintext` says otherwise. They read the settings of
+[Transport security](https://github.com/ai-pipestream/grpc-integration#transport-security)
+in grpc-integration: `GRPC_TLS_CERT_FILE`, `GRPC_TLS_KEY_FILE`,
+`GRPC_TLS_TRUST_FILE`, `GRPC_TLS_CLIENT_AUTH`, `GRPC_AUTH_TOKENS` and
+`GRPC_CALL_TOKEN`. A server does not start without a certificate, nor without
+accepted tokens or `GRPC_TLS_CLIENT_AUTH=require`. A call without an accepted
+token ends with `UNAUTHENTICATED` before its handler runs; only the health
+service answers without one. The notification receiver serves HTTPS with the
+same certificate, and plain HTTP under `GRPC_SECURITY=plaintext`.
+
 Write RPCs (need a `Sites.Selected` site grant of `write` or higher, see
 [Permissions](#permissions)): `UploadItem` (bidi stream; upload sessions
 for large files, resumable), `CreateFolder`, `UpdateDriveItem`,
@@ -142,7 +183,7 @@ site's groups with their members (`site_group`), the role assignments of the
 site and of every list and item that has its own (`site_acl`), and on every
 drive, list and item the id of the `site_acl` that applies to it
 (`acl_owner_id`). A pass resumed from a cursor also reads the site's change
-log: a list item that stopped inheriting, or inherits again, is emitted
+log from where each drive and list last read it: a list item that stopped inheriting, or inherits again, is emitted
 again with everything below it even when no delta reports it, and role
 assignments that are gone are emitted as deletes. `SetSiteRoleInheritance` makes a list or list item stop
 inheriting, or inherit again. `CreateSiteGroup` and `DeleteSiteGroup`,
@@ -195,15 +236,41 @@ core (grpc-integration). An Extract pass is delta-driven: a pass without
 cursors sweeps the connection's sites, drives and (with
 `ExtractOptions.include_lists`) lists in full and marks each swept scope
 complete, so the core reconciles what it no longer lists; a pass from the
-cursors of the one before reads only what changed, deletes included. A
+cursors of the one before reads only what changed, deletes included. The
+marker of a drive or list carries its cursor, and the connection-level marker
+that of users and groups, so a pass that fails or is cancelled is resumed
+after the scopes it finished; a drive or list without a cursor is swept in
+full. A site has no cursor: its drives, lists, groups and admins are listed on
+every pass. A
 drive whose delta link Graph rejects with `410 Gone` is swept again in full.
-Entra users and groups (with their direct members) are read only when the
-pass's `kinds` name `user` or `group`: by Graph delta from the
-connection-wide cursor, in full without one (the connection-level marker
-then lists the kind, so the core reconciles it), else what changed since
-it, removals as deletes. A changed user and every group are read again in
-full. A pass whose kinds name only these reads no site. They need the
-Entra permissions of `DeltaUsers` and `DeltaGroups`.
+What a pass cannot read (a 403, a 404, a server error that outlasts the
+retries, a record that cannot be mapped) is an `EntityError`, and the pass goes
+on. An item is kept in its drive's or list's cursor and read again by the next
+pass; above 200 such items the scope resumes from where it started instead. A
+site, drive or list gets no marker and no new cursor. Refused credentials, a
+401, throttling past its longest wait and an unreachable server end the pass.
+The items of a delta page are read at the same time, within
+`MICROSOFT_MAX_IN_FLIGHT`, and sent in the order of the page.
+Entra users, groups and the direct members of groups are read only when the
+pass's `kinds` name `user`, `group` or `group_member`: each kind by its own
+Graph delta from the connection-wide cursor, in full without one (the
+connection-level marker then lists `user` and `group`, so the core reconciles
+them), else what changed since it. Only what the delta marks as removed is
+deleted: Entra answers 404 for a new user or group for some seconds, so one the
+delta names is read again after `MICROSOFT_READ_BACKOFF_MILLIS`, twice that and
+so on, up to `MICROSOFT_READ_RETRIES` times, and after that it is an
+`EntityError`, kept in the cursor and read again by every pass until it is read
+or removed. A member of a group is an entity of its own with the group as its
+scope and parent. When the delta names a group its members are listed in full,
+page by page, and the group gets a marker, so the core can delete the members
+the list left out; a member the delta marks as removed is sent as a delete. A
+list that does not hold a user or group the delta names as a new member is read
+again like a 404, and a group whose members cannot be listed is an
+`EntityError` without a marker. Graph's list leaves out service principals, and
+its delta says nothing of a member whose own object was deleted: that member
+goes with the next pass that lists the group. A pass whose kinds name only
+these reads no site. They need the Entra permissions of `DeltaUsers` and
+`DeltaGroups`.
 File bytes are not on the entity: the core reads them through `Fetch` when a
 sink or hook asks for them (`EntityService.ReadContent`), so there is no
 inline content limit in this process. Ledger, outputs and OKF bundles
@@ -281,6 +348,10 @@ those grants and is the only process that signs in with an identity holding
 | `MICROSOFT_ADMIN_GRPC_PORT` | no (default 9097) |
 | `MICROSOFT_MAX_IN_FLIGHT` | no (most Graph requests in flight at a time, default 8) |
 | `MICROSOFT_MAX_THROTTLE_WAIT_SECONDS` | no (longest wait of one request on 429 and 503 answers, default 300) |
+| `MICROSOFT_READ_RETRIES` | no (how often a failed read is sent again, default 4) |
+| `MICROSOFT_READ_BACKOFF_MILLIS` | no (wait before the first of them, default 500) |
+| `GRPC_MAX_MESSAGE_BYTES` | no (the largest gRPC message accepted, default 2147483647) |
+| `GRPC_TLS_CERT_FILE`, `GRPC_TLS_KEY_FILE`, `GRPC_AUTH_TOKENS` | yes, unless `GRPC_SECURITY=plaintext` (see [Transport security](#transport-security)) |
 
 ```
 ./gradlew :grpc-microsoft-admin:run
@@ -311,7 +382,6 @@ Custom configuration JSON (GCA does not interpret this string):
 ```json
 {
   "target": "localhost:9098",
-  "plaintext": true,
   "connectionId": "sharepoint-main",
   "folderPath": "/",
   "includeContent": false
@@ -332,7 +402,10 @@ back as `StartExtractRequest.since`, so it is a delta pass: only what
 changed since then, with each delete as a `DeletedItem`. With no stored
 marker it is a full enumeration, which reports no deletes. A full crawl
 never sends cursors. A run that does not end completed fails the crawl
-with `DatasourceError` and no new checkpoint.
+with `DatasourceError` and no new checkpoint. When a completed run could not
+read some entities, an incremental crawl ends with `PartialSuccess` and a full
+crawl with `DatasourceError`, both with the run's cursors: GCA deletes what a
+successful full crawl did not return, and retries after that error.
 
 Item ids: an item is indexed as `<drive id>/<item id>`, and a `DeletedItem`
 is sent under that same id, the native id of the deleted entity. A
@@ -358,9 +431,23 @@ and what was found. The last bit of the crawl counts those items. With
 
 ```
 INTEGRATION_GRPC_TARGET=localhost:9098
+CONNECTOR_GRPC_HOST=127.0.0.1       # default 127.0.0.1: this computer alone reaches it
 CONNECTOR_GRPC_PORT=30303
+GRPC_MAX_MESSAGE_BYTES=2147483647   # optional
+GRPC_TLS_TRUST_FILE=tls/ca.pem      # signs the core's certificate
+GRPC_CALL_TOKEN=<the connector's token>
 ./gradlew :grpc-microsoft-connector:run
 ```
+
+The channel to the core follows the
+[transport settings](#transport-security): TLS and the process's call token,
+or plaintext under `GRPC_SECURITY=plaintext`. The port the agent calls is the
+one exception to them. The agent's gRPC client
+[runs on the same computer](https://learn.microsoft.com/en-us/graph/custom-connector-sdk-sample-overview)
+as the connector and is given a port and nothing to authenticate with, so the
+port has no TLS and asks for no token, and listens on the loopback address
+only. In a container, set `CONNECTOR_GRPC_HOST=0.0.0.0` and publish the port
+on the host's loopback address (`-p 127.0.0.1:30303:30303`).
 
 ## MCP tools
 
@@ -382,6 +469,11 @@ run that server with the Microsoft tools from this repo (plus the core's
 MCP_PORT=8090
 MICROSOFT_GRPC_TARGET=localhost:9096
 INTEGRATION_GRPC_TARGET=localhost:9098
+GRPC_TLS_CERT_FILE=tls/mcp.pem      # the endpoint is HTTPS with it
+GRPC_TLS_KEY_FILE=tls/mcp.key
+GRPC_TLS_TRUST_FILE=tls/ca.pem      # signs the certificates of the proxy and the core
+GRPC_CALL_TOKEN=<the MCP server's token>
+MCP_AUTH_TOKENS=<token>             # the clients of the endpoint
 ./gradlew :grpc-microsoft-mcp:run
 ```
 
@@ -426,6 +518,21 @@ the credentials:
 ```
 MICROSOFT_LIVE_WRITE=1 ./gradlew :grpc-microsoft-service:liveWriteTest
 ```
+
+`scripts/live-stack.sh` runs the images of the core, the OKF sink and this
+connector in the core's compose stack (`compose/compose.yml` of
+grpc-integration, with `compose/connector.yml` of this repository), under TLS
+and with caller tokens, and runs Extract passes over the site through them. It
+checks that every row reaches the OKF bundle with the bytes Graph serves for
+its files, and that a pass from the stored cursors and a second full pass
+deliver nothing. It reads the tenant only, and removes the stack at the end:
+
+```
+CORE_IMAGE=grpc-integration SINKS_IMAGE=grpc-integration-sinks CONNECTOR_IMAGE=grpc-microsoft \
+  MICROSOFT_SITE_ID=... scripts/live-stack.sh
+```
+
+With `MICROSOFT_CLIENT_CERT_PEM` set the passes read site security too.
 
 ### GitHub Actions secrets
 

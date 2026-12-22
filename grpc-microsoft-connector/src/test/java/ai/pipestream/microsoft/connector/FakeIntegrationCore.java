@@ -27,16 +27,15 @@ import ai.pipestream.integration.v1.WatchRunResponse;
 import ai.pipestream.microsoft.v1.Deleted;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.FileFacet;
+import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.Timestamp;
 import io.grpc.Server;
 import io.grpc.Status;
-import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import io.grpc.stub.StreamObserver;
 
 import java.io.IOException;
-import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -59,8 +58,13 @@ final class FakeIntegrationCore {
     final List<Change> changes = new ArrayList<>();
     /** Cursors every run ends with. */
     final List<ScopeCursor> cursors = new ArrayList<>(List.of(cursor("cursor-1")));
+    /** The transport of the tests' servers and channels: no TLS and no caller check. */
+    static final GrpcTransport PLAINTEXT = GrpcTransport.from(Map.of(GrpcTransport.ENV_SECURITY, "plaintext"));
+
     /** State every run ends in. */
     RunState endState = RunState.RUN_STATE_COMPLETED;
+    /** How many entities every run could not read. */
+    int errors;
     /** Whether a run sends its terminal frame. */
     boolean completes = true;
     /** Refuses StartExtract when set. */
@@ -79,12 +83,21 @@ final class FakeIntegrationCore {
     private final Server server;
 
     /**
-     * Starts the core on a free loopback port.
+     * Starts the core on a free port.
      *
      * @throws IOException when the port cannot be bound
      */
     FakeIntegrationCore() throws IOException {
-        server = NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1", 0))
+        this(PLAINTEXT);
+    }
+
+    /**
+     * Starts the core on a free port of a transport.
+     *
+     * @throws IOException when the port cannot be bound
+     */
+    FakeIntegrationCore(GrpcTransport transport) throws IOException {
+        server = transport.server(0)
                 .addService(new Entities())
                 .addService(new Catalog())
                 .build()
@@ -103,7 +116,7 @@ final class FakeIntegrationCore {
      * @return the JSON
      */
     String config(boolean includeContent) {
-        return "{\"target\":\"" + target() + "\",\"plaintext\":true,\"connectionId\":\"" + CONNECTION
+        return "{\"target\":\"" + target() + "\",\"connectionId\":\"" + CONNECTION
                 + "\",\"includeContent\":" + includeContent + "}";
     }
 
@@ -201,6 +214,7 @@ final class FakeIntegrationCore {
                 observer.onNext(WatchRunResponse.newBuilder().setSequence(++sequence)
                         .setCompleted(ExtractCompleted.newBuilder().setRunId(request.getRunId())
                                 .addAllCursors(endState == RunState.RUN_STATE_COMPLETED ? cursors : List.of())
+                                .setErrors(errors)
                                 .setState(endState))
                         .build());
             }

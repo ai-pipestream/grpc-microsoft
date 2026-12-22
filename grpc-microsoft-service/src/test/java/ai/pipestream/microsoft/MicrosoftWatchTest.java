@@ -80,7 +80,8 @@ class MicrosoftWatchTest {
     void start() throws Exception {
         graph = FakeGraphServer.start();
         graph.stub(TOKEN, "{\"access_token\":\"tok-1\",\"expires_in\":3600}");
-        service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS, MicrosoftSessions.newHttpClient(),
+        service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
+                TestTransport.PLAINTEXT, MicrosoftSessions.newHttpClient(),
                 InstantSource.system());
         service.notifications(bus, "process-tenant");
         String name = InProcessServerBuilder.generateName();

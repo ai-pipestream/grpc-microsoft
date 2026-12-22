@@ -105,6 +105,21 @@ class RecordingScrubberTest {
     }
 
     @Test
+    void aLinkWhoseIdIsTheIdOfItsItemKeepsTheNameOfTheItem() throws Exception {
+        JsonNode item = scrubber.json(Recordings.JSON.readTree("""
+                {"sharepointIds":{"listItemUniqueId":"%s"}}""".formatted(GUID_A)));
+        JsonNode links = scrubber.json(Recordings.JSON.readTree("""
+                {"value":[{"id":"%s","roles":["read"],"shareId":"%s","link":{"scope":"existingAccess"}}]}"""
+                .formatted(GUID_A, GUID_A)));
+
+        String name = item.path("sharepointIds").path("listItemUniqueId").asText();
+        assertThat(links.path("value").path(0).path("id").asText()).isEqualTo(name);
+        assertThat(links.path("value").path(0).path("shareId").asText()).isEqualTo(name);
+        assertThat(scrubber.json(Recordings.JSON.readTree("""
+                {"sharepointIds":{"listItemUniqueId":"%s"}}""".formatted(GUID_A)))).isEqualTo(item);
+    }
+
+    @Test
     void aShareIdIsReplacedAndTheLeakCheckSeesOne() throws Exception {
         String share = "u!aHR0cHM6Ly9jb250b3NvLnNoYXJlcG9pbnQuY29tLzp0Oi9zL1RlYW0vYWJj";
         JsonNode scrubbed = scrubber.json(Recordings.JSON.readTree("""

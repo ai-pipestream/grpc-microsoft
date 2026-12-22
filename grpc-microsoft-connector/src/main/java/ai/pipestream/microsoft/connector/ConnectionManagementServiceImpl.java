@@ -4,8 +4,10 @@ import ai.pipestream.integration.v1.ConnectorRegistration;
 import ai.pipestream.integration.v1.ListConnectorsRequest;
 import ai.pipestream.integration.v1.ProbeConnectionRequest;
 import ai.pipestream.integration.v1.ProbeResponse;
+import ai.pipestream.server.GrpcTransport;
 import io.grpc.ManagedChannel;
 import io.grpc.stub.StreamObserver;
+import java.util.Objects;
 import java.util.function.Function;
 import microsoft.graph.connectors.contracts.grpc.AuthenticationData;
 import microsoft.graph.connectors.contracts.grpc.ConnectionManagementServiceGrpc;
@@ -31,8 +33,15 @@ public final class ConnectionManagementServiceImpl
     /** The connector id the core registers the Microsoft connector under. */
     static final String MICROSOFT = "microsoft";
 
-    /** Creates the GCA service implementation. */
-    public ConnectionManagementServiceImpl() {
+    private final GrpcTransport transport;
+
+    /**
+     * Creates the GCA service implementation.
+     *
+     * @param transport builds the channels to the core
+     */
+    public ConnectionManagementServiceImpl(GrpcTransport transport) {
+        this.transport = Objects.requireNonNull(transport, "transport");
     }
 
     @Override
@@ -109,8 +118,8 @@ public final class ConnectionManagementServiceImpl
         return ConnectorCustomConfig.parse(json, datasourceUrl);
     }
 
-    private static <T> T withChannel(ConnectorCustomConfig config, Function<ManagedChannel, T> call) {
-        ManagedChannel channel = IntegrationClients.channel(config);
+    private <T> T withChannel(ConnectorCustomConfig config, Function<ManagedChannel, T> call) {
+        ManagedChannel channel = IntegrationClients.channel(transport, config);
         try {
             return call.apply(channel);
         } finally {

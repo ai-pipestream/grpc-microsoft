@@ -39,31 +39,31 @@
           "status" : 204,
           "headers" : {
             "Cache-Control" : "no-store, no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000294"
+            "SPLogId" : "00000000-0000-4000-8000-000000000317"
           },
           "body" : null
         }, {
           "id" : "0",
           "status" : 201,
           "headers" : {
-            "Location" : "https://redacted.example/url/236",
+            "Location" : "https://redacted.example/url/243",
             "Cache-Control" : "no-store, no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000295",
-            "SPRequestDuration" : "220",
+            "SPLogId" : "00000000-0000-4000-8000-000000000318",
+            "SPRequestDuration" : "186",
             "OData-Version" : "4.0",
             "Content-Type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8",
-            "ETag" : "\"{00000000-0000-4000-8000-000000000296},1\""
+            "ETag" : "\"{00000000-0000-4000-8000-000000000319},1\""
           },
           "body" : {
             "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0001')/children/$entity",
-            "@odata.etag" : "\"{00000000-0000-4000-8000-000000000296},1\"",
-            "eTag" : "\"{00000000-0000-4000-8000-000000000296},1\"",
-            "lastModifiedDateTime" : "2026-12-01T02:07:33Z",
-            "createdDateTime" : "2026-12-01T02:07:33Z",
+            "@odata.etag" : "\"{00000000-0000-4000-8000-000000000319},1\"",
+            "eTag" : "\"{00000000-0000-4000-8000-000000000319},1\"",
+            "lastModifiedDateTime" : "2026-12-22T20:48:32Z",
+            "createdDateTime" : "2026-12-22T20:48:32Z",
             "id" : "item-0012",
             "name" : "batch-b",
             "size" : 0,
-            "webUrl" : "https://redacted.example/url/237",
+            "webUrl" : "https://redacted.example/url/244",
             "commentSettings" : {
               "commentingDisabled" : {
                 "isDisabled" : false
@@ -91,7 +91,7 @@
               "driveId" : "b!drive-0001",
               "driveType" : "documentLibrary",
               "id" : "item-0001",
-              "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261201-020534-ddfa05e0",
+              "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261222-204608-203c5e6b",
               "sharepointIds" : {
                 "listId" : "00000000-0000-4000-8000-000000000008",
                 "listItemUniqueId" : "00000000-0000-4000-8000-000000000006",
@@ -102,8 +102,8 @@
               }
             },
             "fileSystemInfo" : {
-              "createdDateTime" : "2026-12-01T02:07:33Z",
-              "lastModifiedDateTime" : "2026-12-01T02:07:33Z"
+              "createdDateTime" : "2026-12-22T20:48:32Z",
+              "lastModifiedDateTime" : "2026-12-22T20:48:32Z"
             },
             "folder" : {
               "childCount" : 0

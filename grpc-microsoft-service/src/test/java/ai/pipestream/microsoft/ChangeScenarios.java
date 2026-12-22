@@ -541,7 +541,7 @@ final class ChangeScenarios {
             entraGroupId = microsoft.createGroup(ai.pipestream.microsoft.v1.CreateGroupRequest.newBuilder()
                     .setGroup(ai.pipestream.microsoft.v1.GraphGroup.newBuilder().setDisplayName(name)
                             .setMailNickname(name)
-                            .setDescription(name + " created by a live test run; safe to delete"))
+                            .setDescription(name + LiveLeftovers.NOTE))
                     .build()).getGroup().getId();
         } catch (StatusRuntimeException e) {
             if (e.getStatus().getCode() == Status.Code.PERMISSION_DENIED) {

@@ -10,6 +10,7 @@ import io.grpc.MethodDescriptor;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -143,7 +144,7 @@ class MicrosoftLiveChangeIT {
         RecordingScrubber scrubber = new RecordingScrubber(graphBaseUrl);
         RecordingTransport recorder = RecordingTransport.overHttp(scrubber, blobs, graphBaseUrl);
         GraphClient client = new GraphClient(graphBaseUrl, bearer, AuthMode.AUTH_MODE_APPLICATION,
-                recorder);
+                recorder, Recordings.IN_ORDER);
         blobs.put(Recordings.sha256(ChangeRecordings.content(suffix)), ChangeRecordings.content(suffix));
 
         NotificationBus receiverBus = new NotificationBus();
@@ -161,7 +162,7 @@ class MicrosoftLiveChangeIT {
         ManagedChannel channel = InProcessChannelBuilder.forName(name).build();
         Instant started = Instant.now();
         try (NotificationReceiver receiver = NotificationReceiver.start(port, backend.clientState(),
-                receiverBus, Clock.systemUTC())) {
+                receiverBus, Clock.systemUTC(), Optional.empty())) {
             receiver.tap(envelope -> {
                 synchronized (pending) {
                     if (lifecycle(envelope)) {

@@ -105,6 +105,16 @@
             }
           },
           "inheritedFrom" : { }
+        }, {
+          "id" : "00000000-0000-4000-8000-000000000006",
+          "roles" : [ "read" ],
+          "grantedToIdentitiesV2" : [ ],
+          "grantedToIdentities" : [ ],
+          "link" : {
+            "scope" : "existingAccess",
+            "type" : "unknown",
+            "webUrl" : "https://redacted.example/url/26"
+          }
         } ]
       }
     }

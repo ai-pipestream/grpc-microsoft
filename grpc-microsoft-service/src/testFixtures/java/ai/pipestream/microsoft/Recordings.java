@@ -40,6 +40,8 @@ final class Recordings {
     static final String RUN_FILE = "run.json";
 
     static final ObjectMapper JSON = new ObjectMapper();
+    /** Limits of a recorded run: one request at a time, so a replay finds the exchanges in order. */
+    static final MicrosoftLimits IN_ORDER = MicrosoftLimits.DEFAULTS.withMaxInFlight(1);
 
     /** Request headers that are recorded and must match on replay. */
     private static final List<String> REQUEST_HEADERS = List.of("if-match", "content-range",

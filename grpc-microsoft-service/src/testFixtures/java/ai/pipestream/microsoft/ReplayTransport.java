@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,9 @@ import java.util.Map;
  * next recorded one.
  */
 final class ReplayTransport implements GraphTransport {
+
+    /** Limits of a client on this transport: the recorded order, and a mismatch is not asked again. */
+    static final MicrosoftLimits LIMITS = Recordings.IN_ORDER.withReadRetries(0, Duration.ZERO);
 
     private final Map<String, byte[]> blobs;
     private final List<String> problems = new ArrayList<>();

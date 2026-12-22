@@ -675,8 +675,13 @@ behaviour.
   its in-flight slot.
 - A `Retry-After` in HTTP-date form is measured against the local clock, and
   reaches `RetryInfo` as the seconds left when the answer was read.
-- `Sync` has no intermediate resume cursors: a pass that fails after
-  `maxThrottleWait` starts again from the cursor it was given.
+- A read answered 500, 502 or 504, or whose connection fails, is sent again
+  up to `MicrosoftLimits.readRetries` times (`MICROSOFT_READ_RETRIES`, default
+  4), after `readBackoff` (`MICROSOFT_READ_BACKOFF_MILLIS`, default 500), twice
+  that and so on, plus up to half at random, or after the answer's
+  `Retry-After` when that is longer. The wait holds back no other request and
+  no slot. A write is not sent again. A 500 whose SharePoint error code names
+  `System.FormatException` or `System.Argument…` is an answer, not a fault.
 
 ### Robustness without a tenant (fallbacks)
 

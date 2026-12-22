@@ -54,8 +54,8 @@ class ConnectorServicesTest {
         connectorServer = InProcessServerBuilder.forName(connectorName)
                 .directExecutor()
                 .addService(new ConnectorInfoServiceImpl())
-                .addService(new ConnectionManagementServiceImpl())
-                .addService(new ConnectorCrawlerServiceImpl())
+                .addService(new ConnectionManagementServiceImpl(FakeIntegrationCore.PLAINTEXT))
+                .addService(new ConnectorCrawlerServiceImpl(FakeIntegrationCore.PLAINTEXT))
                 .addService(new ConnectorOAuthServiceImpl())
                 .build()
                 .start();
@@ -247,6 +247,27 @@ class ConnectorServicesTest {
         assertThat(full.get(full.size() - 1).getStatus().getResult()).isEqualTo(OperationResult.DatasourceError);
         assertThat(full.get(full.size() - 1).getStatus().getStatusMessage())
                 .contains(ConnectorCrawlerServiceImpl.NO_COMPLETION);
+    }
+
+    @Test
+    void aRunThatCouldNotReadEverythingIsNoSuccessfulFullCrawl() {
+        core.errors = 2;
+
+        List<CrawlStreamBit> full = fullCrawl(CrawlCheckpoint.getDefaultInstance());
+
+        // GCA deletes what a successful full crawl did not return.
+        assertThat(full).hasSize(2);
+        assertThat(full.getFirst().getStatus().getResult()).isEqualTo(OperationResult.Success);
+        assertThat(full.getLast().getStatus().getResult()).isEqualTo(OperationResult.DatasourceError);
+        assertThat(full.getLast().getStatus().getStatusMessage()).contains("emitted 1", "2 could not be read");
+        assertThat(cursorsOf(full.getLast().getCrawlProgressMarker())).isEqualTo(core.cursors);
+
+        List<IncrementalCrawlStreamBit> changed = incremental(GetIncrementalCrawlStreamRequest.newBuilder()
+                .setCustomConfiguration(config()).build());
+
+        assertThat(changed.getLast().getStatus().getResult()).isEqualTo(OperationResult.PartialSuccess);
+        assertThat(changed.getLast().getStatus().getStatusMessage()).contains("2 could not be read");
+        assertThat(cursorsOf(changed.getLast().getCrawlProgressMarker())).isEqualTo(core.cursors);
     }
 
     @Test

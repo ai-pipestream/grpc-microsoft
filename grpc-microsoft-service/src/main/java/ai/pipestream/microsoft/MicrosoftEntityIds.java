@@ -37,6 +37,17 @@ public final class MicrosoftEntityIds {
     }
 
     /**
+     * The entity id of a direct member of an Entra group.
+     *
+     * @param groupId the group
+     * @param memberId the member
+     * @return {@code group_member/{group}/{member}}
+     */
+    public static String groupMember(String groupId, String memberId) {
+        return "group_member/" + groupId + "/" + memberId;
+    }
+
+    /**
      * The entity id of the site collection administrators of a site.
      *
      * @param siteId the site id

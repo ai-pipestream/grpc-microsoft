@@ -13,7 +13,7 @@
     "body" : {
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#Collection(driveItem)/$entity",
-        "@odata.etag" : "\"{00000000-0000-4000-8000-000000000094},1\"",
+        "@odata.etag" : "\"{00000000-0000-4000-8000-000000000113},1\"",
         "createdBy" : {
           "application" : {
             "id" : "00000000-0000-4000-8000-000000000007",
@@ -23,8 +23,8 @@
             "displayName" : "Identity 2"
           }
         },
-        "createdDateTime" : "2026-12-01T02:06:46Z",
-        "eTag" : "\"{00000000-0000-4000-8000-000000000094},1\"",
+        "createdDateTime" : "2026-12-22T20:47:46Z",
+        "eTag" : "\"{00000000-0000-4000-8000-000000000113},1\"",
         "id" : "item-0009",
         "lastModifiedBy" : {
           "application" : {
@@ -35,14 +35,14 @@
             "displayName" : "Identity 2"
           }
         },
-        "lastModifiedDateTime" : "2026-12-01T02:06:46Z",
+        "lastModifiedDateTime" : "2026-12-22T20:47:46Z",
         "name" : "shared.txt",
         "parentReference" : {
           "driveType" : "documentLibrary",
           "driveId" : "b!drive-0001",
           "id" : "item-0001",
-          "name" : "pipestream-live-write-20261201-020534-ddfa05e0",
-          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261201-020534-ddfa05e0",
+          "name" : "pipestream-live-write-20261222-204608-203c5e6b",
+          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261222-204608-203c5e6b",
           "sharepointIds" : {
             "listId" : "00000000-0000-4000-8000-000000000008",
             "listItemUniqueId" : "00000000-0000-4000-8000-000000000006",
@@ -52,33 +52,33 @@
           },
           "siteId" : "00000000-0000-4000-8000-000000000001"
         },
-        "webUrl" : "https://redacted.example/url/49",
-        "cTag" : "\"c:{00000000-0000-4000-8000-000000000094},1\"",
+        "webUrl" : "https://redacted.example/url/51",
+        "cTag" : "\"c:{00000000-0000-4000-8000-000000000113},1\"",
         "file" : {
           "fileExtension" : ".txt",
           "hashes" : {
-            "quickXorHash" : "m45c5hLPNN4mL/Ofe3RX1fUM5f4="
+            "quickXorHash" : "m453trPFNvYiC1W/djRX0e3M5eY="
           },
           "mimeType" : "text/plain"
         },
         "fileSystemInfo" : {
-          "createdDateTime" : "2026-12-01T02:06:46Z",
-          "lastModifiedDateTime" : "2026-12-01T02:06:46Z"
+          "createdDateTime" : "2026-12-22T20:47:46Z",
+          "lastModifiedDateTime" : "2026-12-22T20:47:46Z"
         },
         "shared" : {
           "scope" : "users"
         },
         "sharepointIds" : {
           "listId" : "00000000-0000-4000-8000-000000000008",
-          "listItemId" : "447",
-          "listItemUniqueId" : "00000000-0000-4000-8000-000000000094",
+          "listItemId" : "536",
+          "listItemUniqueId" : "00000000-0000-4000-8000-000000000113",
           "siteId" : "00000000-0000-4000-8000-000000000001",
           "siteUrl" : "https://redacted.example/url/3",
           "tenantId" : "00000000-0000-4000-8000-000000000010",
           "webId" : "00000000-0000-4000-8000-000000000002"
         },
         "size" : 54,
-        "webDavUrl" : "https://redacted.example/url/49"
+        "webDavUrl" : "https://redacted.example/url/51"
       }
     }
   }

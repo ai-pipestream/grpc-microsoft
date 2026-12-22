@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import ai.pipestream.integration.v1.AclCompleteness;
 import ai.pipestream.microsoft.v1.ChangeOperation;
+import ai.pipestream.microsoft.v1.CrawlCursor;
 import ai.pipestream.microsoft.v1.DriveItemInclude;
 import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.GetSiteRoleInheritanceRequest;
@@ -489,7 +490,7 @@ class SiteSecurityRpcTest {
                 .containsExactly("file-2");
         assertThat(fake.requestsTo("/drives/drive-1/root/delta").getLast().query()).doesNotContain("token=d1");
         assertThat(CrawlCursors.decode(resumed.cursor(), fake.baseUrl())
-                .getSecurityChangeTokensMap()).containsExactly(Map.entry("s1", "t9"));
+                .getSecurityChangeTokensMap()).containsExactly(Map.entry("drive-1", "t9"));
     }
 
     @Test
@@ -508,6 +509,56 @@ class SiteSecurityRpcTest {
                 .containsExactly("file-2");
         assertThat(CrawlCursors.decode(pass.cursor(), fake.baseUrl())
                 .getSecurityChangeTokensMap()).isEmpty();
+    }
+
+    @Test
+    void aDriveLastSweptWithoutItsSecurityIsSweptInFullByAPassThatReadsIt() {
+        securedLibrary(false);
+        fake.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(
+                fake.baseUrl() + "/drives/drive-1/root/delta?token=d1", driveItem("file-2", "3", false)));
+        String secured = CrawlPasses.run(service, secured()).cursor();
+        String plain = CrawlPasses.run(service, CrawlPasses.request().sites("s1")
+                .include(DriveItemInclude.getDefaultInstance()).since(secured)).cursor();
+        assertThat(CrawlCursors.decode(plain, fake.baseUrl()).getSecurityChangeTokensMap()).isEmpty();
+        assertThat(fake.requestsTo("/drives/drive-1/root/delta").getLast().query()).contains("token=d1");
+
+        CrawlPasses.Pass pass = CrawlPasses.run(service, secured().since(plain));
+
+        assertThat(fake.requestsTo("/drives/drive-1/root/delta").getLast().query()).doesNotContain("token=d1");
+        assertThat(pass.changes()).map(MicrosoftChange::getEntity).filteredOn(MicrosoftEntity::hasDriveItem)
+                .extracting(e -> e.getDriveItem().getAclOwnerId()).containsExactly("site_acl/site/s1");
+        assertThat(CrawlCursors.decode(pass.cursor(), fake.baseUrl()).getSecurityChangeTokensMap())
+                .containsExactly(Map.entry("drive-1", "t1"));
+    }
+
+    @Test
+    void eachDriveReadsTheChangeLogFromItsOwnToken() {
+        String other = "9b2f6d6e-7f3a-4c57-8a2e-0d6c1a1f0b11";
+        securedLibrary(false);
+        fake.stub("/sites/s1/drives", """
+                {"value":[{"id":"drive-1","name":"Docs","driveType":"documentLibrary",
+                  "sharePointIds":{"listId":"%s"}},
+                 {"id":"drive-2","name":"Plans","driveType":"documentLibrary",
+                  "sharePointIds":{"listId":"%s"}}]}""".formatted(LIST_ID, other));
+        fake.stub(WEB + "/web/lists(guid'" + other + "')", "{\"HasUniqueRoleAssignments\":false}");
+        fake.stub(WEB + "/web/lists(guid'" + other + "')/items", "{\"value\":[]}");
+        for (String drive : List.of("drive-1", "drive-2")) {
+            fake.stub("/drives/" + drive + "/root/delta", MicrosoftFixtures.deltaJson(
+                    fake.baseUrl() + "/drives/" + drive + "/root/delta?token=d1"));
+        }
+        fake.respond(WEB + "/web/getchanges", r -> FakeGraphServer.Stub.json("{\"value\":[]}"));
+        CrawlCursor since = CrawlCursors.decode(CrawlPasses.run(service, secured()).cursor(), fake.baseUrl());
+        assertThat(since.getSecurityChangeTokensMap()).containsOnlyKeys("drive-1", "drive-2").containsValue("t1");
+
+        // A pass that ended early left drive-2 where an earlier one had read it.
+        CrawlPasses.run(service, secured().since(CrawlCursors.encode(since.toBuilder()
+                .putSecurityChangeTokens("drive-2", "t0").build())));
+        CrawlPasses.run(service, secured().since(CrawlCursors.encode(since)));
+
+        assertThat(fake.requestsTo(WEB + "/web/getchanges")).extracting(FakeGraphServer.RecordedRequest::body)
+                .satisfiesExactly(body -> assertThat(body).contains("\"t1\""),
+                        body -> assertThat(body).contains("\"t0\""),
+                        body -> assertThat(body).contains("\"t1\""));
     }
 
     /** A pass over site s1 that reads its security. */

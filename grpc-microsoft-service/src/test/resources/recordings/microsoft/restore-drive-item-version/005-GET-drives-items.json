@@ -23,7 +23,7 @@
             "displayName" : "Identity 2"
           }
         },
-        "createdDateTime" : "2026-12-01T02:05:56Z",
+        "createdDateTime" : "2026-12-22T20:46:33Z",
         "eTag" : "\"{00000000-0000-4000-8000-000000000022},3\"",
         "id" : "item-0008",
         "lastModifiedBy" : {
@@ -35,14 +35,14 @@
             "displayName" : "Identity 2"
           }
         },
-        "lastModifiedDateTime" : "2026-12-01T02:05:57Z",
+        "lastModifiedDateTime" : "2026-12-22T20:46:33Z",
         "name" : "versioned.txt",
         "parentReference" : {
           "driveType" : "documentLibrary",
           "driveId" : "b!drive-0001",
           "id" : "item-0001",
-          "name" : "pipestream-live-write-20261201-020534-ddfa05e0",
-          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261201-020534-ddfa05e0",
+          "name" : "pipestream-live-write-20261222-204608-203c5e6b",
+          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261222-204608-203c5e6b",
           "sharepointIds" : {
             "listId" : "00000000-0000-4000-8000-000000000008",
             "listItemUniqueId" : "00000000-0000-4000-8000-000000000006",
@@ -52,7 +52,7 @@
           },
           "siteId" : "00000000-0000-4000-8000-000000000001"
         },
-        "webUrl" : "https://redacted.example/url/34",
+        "webUrl" : "https://redacted.example/url/36",
         "cTag" : "\"c:{00000000-0000-4000-8000-000000000022},0\"",
         "file" : {
           "fileExtension" : ".txt",
@@ -62,15 +62,15 @@
           "mimeType" : "text/plain"
         },
         "fileSystemInfo" : {
-          "createdDateTime" : "2026-12-01T02:05:56Z",
-          "lastModifiedDateTime" : "2026-12-01T02:05:57Z"
+          "createdDateTime" : "2026-12-22T20:46:33Z",
+          "lastModifiedDateTime" : "2026-12-22T20:46:33Z"
         },
         "shared" : {
           "scope" : "users"
         },
         "sharepointIds" : {
           "listId" : "00000000-0000-4000-8000-000000000008",
-          "listItemId" : "446",
+          "listItemId" : "535",
           "listItemUniqueId" : "00000000-0000-4000-8000-000000000022",
           "siteId" : "00000000-0000-4000-8000-000000000001",
           "siteUrl" : "https://redacted.example/url/3",
@@ -78,7 +78,7 @@
           "webId" : "00000000-0000-4000-8000-000000000002"
         },
         "size" : 12,
-        "webDavUrl" : "https://redacted.example/url/34"
+        "webDavUrl" : "https://redacted.example/url/36"
       }
     }
   }

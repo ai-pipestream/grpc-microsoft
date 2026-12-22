@@ -27,7 +27,7 @@
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#Collection(microsoft.graph.permission)",
         "value" : [ {
-          "id" : "permission-0007",
+          "id" : "permission-0005",
           "roles" : [ "read" ],
           "grantedToV2" : {
             "user" : {

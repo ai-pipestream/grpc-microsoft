@@ -116,7 +116,7 @@ class MicrosoftWriteReplayTest {
                 .siteId(backend.siteId()).graphBaseUrl(graphBaseUrl).authority(graphBaseUrl)
                 .build();
         GraphClient client = new GraphClient(graphBaseUrl, () -> "replay-token",
-                AuthMode.AUTH_MODE_APPLICATION, transport);
+                AuthMode.AUTH_MODE_APPLICATION, transport, ReplayTransport.LIMITS);
         MicrosoftGrpcService service = new MicrosoftGrpcService(config, new GraphFiles(client));
         service.mutateLingerMillis(WriteScenarios.MUTATE_LINGER_MILLIS);
         service.sharePointTokens((session, resource) -> () -> "replay-token");

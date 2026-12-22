@@ -15,16 +15,17 @@ import ai.pipestream.integration.v1.Entity;
 import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.integration.v1.SinkServiceGrpc;
 import ai.pipestream.okf.OkfPluginWriter;
+import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.protobuf.Duration;
 import io.grpc.ManagedChannel;
-import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder;
 import io.grpc.stub.StreamObserver;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -55,9 +56,13 @@ class MicrosoftOkfSinkTest {
         Path plugins = Files.createDirectories(root.resolve("plugins"));
         OkfPluginWriter.write(Path.of("src/main/okf/microsoft.okf.txtpb"), MicrosoftEntity.getDescriptor().getFile(),
                 plugins);
-        try (SinkServer server = SinkServer.start(Map.of(SinkServer.ENV_SINK_ID, "okf",
-                SinkServer.ENV_GRPC_PORT, "0", SinkServer.ENV_PLUGIN_DIR, plugins.toString()))) {
-            ManagedChannel channel = NettyChannelBuilder.forAddress("localhost", server.port()).usePlaintext().build();
+        try (SinkServer server = SinkServer.start(Map.of(GrpcTransport.ENV_SECURITY, "plaintext",
+                SinkServer.ENV_SINK_ID, "okf",
+                SinkServer.ENV_GRPC_PORT, "0", SinkServer.ENV_PLUGIN_DIR, plugins.toString(),
+                SinkServer.ENV_STATE_JDBC_URL, "jdbc:sqlite:" + root.resolve("okf.db"),
+                SinkServer.ENV_SECRET_KEY, Base64.getEncoder().encodeToString(new byte[32])))) {
+            ManagedChannel channel = GrpcTransport.from(Map.of(GrpcTransport.ENV_SECURITY, "plaintext"))
+                    .channel("localhost:" + server.port()).build();
             try {
                 CompletableFuture<DeliverResponse> answer = new CompletableFuture<>();
                 StreamObserver<DeliverRequest> stream = SinkServiceGrpc.newStub(channel).deliver(

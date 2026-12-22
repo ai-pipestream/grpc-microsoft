@@ -13,14 +13,14 @@
     "body" : {
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#Collection(driveItem)/$entity",
-        "@microsoft.graph.downloadUrl" : "https://redacted.example/url/29",
-        "@microsoft.graph.downloadUrlNoAuth" : "https://redacted.example/url/30",
+        "@microsoft.graph.downloadUrl" : "https://redacted.example/url/31",
+        "@microsoft.graph.downloadUrlNoAuth" : "https://redacted.example/url/32",
         "createdBy" : {
           "user" : {
             "displayName" : "Identity 2"
           }
         },
-        "createdDateTime" : "2026-12-01T02:05:36Z",
+        "createdDateTime" : "2026-12-22T20:46:11Z",
         "eTag" : "\"{00000000-0000-4000-8000-000000000021},1\"",
         "id" : "item-0007",
         "lastModifiedBy" : {
@@ -28,28 +28,28 @@
             "displayName" : "Identity 2"
           }
         },
-        "lastModifiedDateTime" : "2026-12-01T02:05:55Z",
+        "lastModifiedDateTime" : "2026-12-22T20:46:31Z",
         "name" : "copy.txt",
         "parentReference" : {
           "driveType" : "documentLibrary",
           "driveId" : "b!drive-0001",
           "id" : "item-0001",
-          "name" : "pipestream-live-write-20261201-020534-ddfa05e0",
-          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261201-020534-ddfa05e0",
+          "name" : "pipestream-live-write-20261222-204608-203c5e6b",
+          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261222-204608-203c5e6b",
           "siteId" : "00000000-0000-4000-8000-000000000001"
         },
-        "webUrl" : "https://redacted.example/url/31",
+        "webUrl" : "https://redacted.example/url/33",
         "cTag" : "\"c:{00000000-0000-4000-8000-000000000021},1\"",
         "file" : {
           "fileExtension" : ".txt",
           "hashes" : {
-            "quickXorHash" : "ORVMTSSPbMcpTvJd0W3yMv/ZRHc="
+            "quickXorHash" : "eZVNQaSObHcrW1h9US+yUPULRHM="
           },
           "mimeType" : "text/plain"
         },
         "fileSystemInfo" : {
-          "createdDateTime" : "2026-12-01T02:05:36Z",
-          "lastModifiedDateTime" : "2026-12-01T02:05:55Z"
+          "createdDateTime" : "2026-12-22T20:46:11Z",
+          "lastModifiedDateTime" : "2026-12-22T20:46:31Z"
         },
         "isAuthoritative" : false,
         "shared" : {

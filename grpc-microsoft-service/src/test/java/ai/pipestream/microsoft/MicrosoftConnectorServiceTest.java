@@ -38,6 +38,7 @@ import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.protobuf.StatusProto;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
@@ -70,7 +71,12 @@ class MicrosoftConnectorServiceTest {
     void start() throws Exception {
         graph = FakeGraphServer.start();
         graph.stub(TOKEN, "{\"access_token\":\"tok-1\",\"expires_in\":3600}");
-        service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS, MicrosoftSessions.newHttpClient(),
+        serve(MicrosoftLimits.DEFAULTS);
+    }
+
+    private void serve(MicrosoftLimits limits) throws Exception {
+        service = new MicrosoftConnectorGrpcService(limits,
+                TestTransport.PLAINTEXT, MicrosoftSessions.newHttpClient(),
                 InstantSource.fixed(NOW));
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(Executors.newVirtualThreadPerTaskExecutor())
@@ -81,10 +87,14 @@ class MicrosoftConnectorServiceTest {
 
     @AfterEach
     void stop() {
+        stopServing();
+        graph.close();
+    }
+
+    private void stopServing() {
         channel.shutdownNow();
         server.shutdownNow();
         service.close();
-        graph.close();
     }
 
     private ConnectionContext connection(Function<ConnectorSettings.Builder, ConnectorSettings.Builder> settings,
@@ -227,7 +237,7 @@ class MicrosoftConnectorServiceTest {
         assertThat(sites).singleElement().satisfies(entity -> {
             assertThat(entity.getRef().getKind()).isEqualTo("site");
             assertThat(entity.getRef().getNativeId()).isEqualTo(SITE_A);
-            assertThat(entity.getRevisionId()).isEqualTo("etag-a");
+            assertThat(entity.getRevisionId()).startsWith("etag-a#");
             assertThat(entity.getTitle()).isEqualTo("a site");
             assertThat(entity.getSourceUri()).isEqualTo("https://contoso.sharepoint.com/sites/a");
             assertThat(entity.getObservedAt().getSeconds()).isEqualTo(NOW.getEpochSecond());
@@ -350,7 +360,9 @@ class MicrosoftConnectorServiceTest {
     }
 
     @Test
-    void aThrottledDiscoverIsRateLimitedWithTheWaitGraphNamed() {
+    void aThrottledDiscoverIsRateLimitedWithTheWaitGraphNamed() throws Exception {
+        stopServing();
+        serve(MicrosoftLimits.DEFAULTS.withMaxThrottleWait(Duration.ZERO));
         graph.stub("/sites/getAllSites", FakeGraphServer.error(429, "tooManyRequests",
                 Map.of("Retry-After", "7")));
 

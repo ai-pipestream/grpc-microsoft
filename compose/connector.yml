@@ -1,0 +1,19 @@
+# What the connector needs beyond the transport in the core's compose stack
+# (grpc-integration, compose/compose.yml); given to docker compose as its
+# second -f file. The MICROSOFT_ variables come from the caller's environment.
+services:
+  connector:
+    environment:
+      MICROSOFT_TENANT_ID:
+      MICROSOFT_CLIENT_ID:
+      MICROSOFT_CLIENT_SECRET:
+      MICROSOFT_CLIENT_CERT_PEM:
+      MICROSOFT_SITE_ID:
+      MICROSOFT_DRIVE_IDS:
+      MICROSOFT_GRAPH_BASE_URL:
+      MICROSOFT_AUTHORITY:
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9096"]
+      interval: 2s
+      timeout: 2s
+      retries: 30

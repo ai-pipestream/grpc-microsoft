@@ -98,9 +98,11 @@ final class CrawlPasses {
      *
      * @param changes the changes, in order
      * @param snapshots the sweep snapshots, in order
+     * @param failures what could not be read, in order
      * @param result what the pass produced
      */
-    record Pass(List<MicrosoftChange> changes, List<MicrosoftSnapshot> snapshots, MicrosoftCrawler.Result result) {
+    record Pass(List<MicrosoftChange> changes, List<MicrosoftSnapshot> snapshots,
+            List<InMemoryMicrosoftChangeSink.Failure> failures, MicrosoftCrawler.Result result) {
 
         /** The encoded cursor the next pass resumes from. */
         String cursor() {
@@ -114,19 +116,38 @@ final class CrawlPasses {
     }
 
     /**
-     * Runs one pass.
+     * Runs one pass that must read everything it covers.
      *
      * @param service the service whose process connection and SharePoint tokens are used
      * @param request what the pass covers
      * @return the pass's output
      */
     static Pass run(MicrosoftGrpcService service, Request request) {
+        Pass pass = runAsFarAsReadable(service, request);
+        for (InMemoryMicrosoftChangeSink.Failure failure : pass.failures()) {
+            String unread = "the pass could not read " + failure.record();
+            if (failure.cause() instanceof IOException cause) {
+                throw new UncheckedIOException(unread, cause);
+            }
+            throw new AssertionError(unread, failure.cause());
+        }
+        return pass;
+    }
+
+    /**
+     * Runs one pass whatever it cannot read.
+     *
+     * @param service the service whose process connection and SharePoint tokens are used
+     * @param request what the pass covers
+     * @return the pass's output
+     */
+    static Pass runAsFarAsReadable(MicrosoftGrpcService service, Request request) {
         MicrosoftSessions.Session session = service.sessions().session();
         InMemoryMicrosoftChangeSink sink = new InMemoryMicrosoftChangeSink();
         try {
             MicrosoftCrawler.Result result = new MicrosoftCrawler(session.config(), session.files(), sink,
                     request.options(session), service.siteWebs(session)).crawl();
-            return new Pass(sink.changes(), sink.snapshots(), result);
+            return new Pass(sink.changes(), sink.snapshots(), sink.failures(), result);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } catch (InterruptedException e) {

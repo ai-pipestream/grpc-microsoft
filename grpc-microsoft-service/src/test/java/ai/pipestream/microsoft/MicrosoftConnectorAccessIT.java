@@ -76,7 +76,8 @@ class MicrosoftConnectorAccessIT {
                 .setSecrets(Any.pack(ConnectorSecrets.newBuilder().setClientCertificatePem(pem).build()))
                 .build();
         String name = InProcessServerBuilder.generateName();
-        try (MicrosoftConnectorGrpcService connector = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS)) {
+        try (MicrosoftConnectorGrpcService connector = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
+                TestTransport.PLAINTEXT)) {
             Server server = InProcessServerBuilder.forName(name).executor(Executors.newVirtualThreadPerTaskExecutor())
                     .addService(connector).build().start();
             ManagedChannel channel = InProcessChannelBuilder.forName(name).build();

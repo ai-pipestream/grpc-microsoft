@@ -6,9 +6,10 @@ import ai.pipestream.integration.v1.Content;
 import ai.pipestream.integration.v1.Entity;
 import ai.pipestream.integration.v1.EntityAccess;
 import ai.pipestream.integration.v1.EntityRef;
+import ai.pipestream.microsoft.v1.DirectoryMember;
 import ai.pipestream.microsoft.v1.Drive;
 import ai.pipestream.microsoft.v1.DriveItem;
-import ai.pipestream.microsoft.v1.GraphGroupMembers;
+import ai.pipestream.microsoft.v1.GraphGroupMember;
 import ai.pipestream.microsoft.v1.GraphUser;
 import ai.pipestream.microsoft.v1.ListItem;
 import ai.pipestream.microsoft.v1.ListItemRef;
@@ -118,7 +119,8 @@ final class MicrosoftEntities {
             case SITE_GROUP -> siteGroup(entity, connectionId, record.getSiteGroup());
             case SITE_ACL -> siteAcl(entity, connectionId, record.getSiteAcl());
             case SITE_ADMINS -> siteAdmins(entity, connectionId, record.getSiteAdmins());
-            case GROUP -> group(entity, record.getGroup());
+            case GROUP -> common(entity, record.getGroup(), "", record.getGroup().getDisplayName(), "", null);
+            case GROUP_MEMBER -> groupMember(entity, connectionId, record.getGroupMember());
             case ENTITY_NOT_SET -> throw new IllegalStateException("record " + record.getEntityId() + " has no entity");
         }
         return entity.build();
@@ -245,8 +247,10 @@ final class MicrosoftEntities {
         entity.addParents(item.getIsRoot() || item.getParentId().isBlank() ? drive
                 : ref(connectionId, "drive_item", driveItemId(item.getDriveId(), item.getParentId())));
         String owner = item.getAclOwnerId();
-        common(entity, item.toBuilder().clearAclOwnerId().build(), item.getEtag(), item.getName(), item.getWebUrl(),
+        DriveItem payload = payload(item);
+        common(entity, payload, item.getEtag(), item.getName(), item.getWebUrl(),
                 item.hasLastModifiedAt() ? item.getLastModifiedAt() : null);
+        entity.setRevisionId(MicrosoftRevisions.of(item.getEtag(), unexpanded(payload)));
         entity.setContentRevisionId(item.getCtag());
         if (item.hasFile()) {
             entity.setContent(Content.newBuilder()
@@ -265,11 +269,51 @@ final class MicrosoftEntities {
         EntityRef list = ref(connectionId, MicrosoftKinds.LIST, listId(item.getSiteId(), item.getListId()));
         entity.setScope(list).addParents(list);
         String owner = item.getAclOwnerId();
-        common(entity, item.toBuilder().clearAclOwnerId().build(), item.getEtag(), item.getName(), item.getWebUrl(),
+        ListItem payload = payload(item);
+        common(entity, payload, item.getEtag(), item.getName(), item.getWebUrl(),
                 item.hasLastModifiedAt() ? item.getLastModifiedAt() : null);
+        entity.setRevisionId(MicrosoftRevisions.of(item.getEtag(),
+                payload.toBuilder().clearPermissions().clearDriveItem().build()));
         if (security) {
             entity.setAccess(access(connectionId, owner));
         }
+    }
+
+    /**
+     * A drive item as its entity carries it: without its ACL owner, which is
+     * in {@code Entity.access}, and without what differs between two reads
+     * of one state of the item. Those are the short-lived download URL, the
+     * mark of a delta that lists an item for its sharing, and what an item
+     * read returns and a delta does not: the ids of the applications that
+     * created and changed the item, and the name of its folder.
+     */
+    private static DriveItem payload(DriveItem item) {
+        DriveItem.Builder payload = item.toBuilder().clearAclOwnerId().clearDownloadUrl().clearSharingChanged();
+        if (item.getCreatedBy().hasApplication()) {
+            payload.getCreatedByBuilder().getApplicationBuilder().clearId();
+        }
+        if (item.getLastModifiedBy().hasApplication()) {
+            payload.getLastModifiedByBuilder().getApplicationBuilder().clearId();
+        }
+        if (item.hasParentReference()) {
+            payload.getParentReferenceBuilder().clearName();
+        }
+        return payload.build();
+    }
+
+    /** A list item as its entity carries it: without its ACL owner, its drive item as {@link #payload} has it. */
+    private static ListItem payload(ListItem item) {
+        ListItem.Builder payload = item.toBuilder().clearAclOwnerId();
+        if (item.hasDriveItem()) {
+            payload.setDriveItem(payload(item.getDriveItem()));
+        }
+        return payload.build();
+    }
+
+    /** A drive item without what only the options of the request that read it add. */
+    private static DriveItem unexpanded(DriveItem payload) {
+        return payload.toBuilder().clearListColumns().clearContentType().clearListItemId().clearPermissions()
+                .clearRetentionLabel().clearPublication().build();
     }
 
     private static void user(Entity.Builder entity, GraphUser user) {
@@ -306,9 +350,16 @@ final class MicrosoftEntities {
         entity.setAccess(EntityAccess.newBuilder().setCompleteness(group.getCompleteness()));
     }
 
-    private static void group(Entity.Builder entity, GraphGroupMembers group) {
-        common(entity, group, "", group.getGroup().getDisplayName(), "", null);
-        entity.setAccess(EntityAccess.newBuilder().setCompleteness(group.getCompleteness()));
+    private static void groupMember(Entity.Builder entity, String connectionId, GraphGroupMember member) {
+        require(member.getGroupId(), entity, "group");
+        EntityRef group = ref(connectionId, DirectoryPass.GROUP, member.getGroupId());
+        entity.setScope(group).addParents(group);
+        DirectoryMember who = member.getMember();
+        common(entity, member, "", switch (who.getMemberCase()) {
+            case USER -> who.getUser().getDisplayName();
+            case GROUP -> who.getGroup().getDisplayName();
+            case OTHER, MEMBER_NOT_SET -> who.getOther().getDisplayName();
+        }, "", null);
     }
 
     private static void siteAdmins(Entity.Builder entity, String connectionId, SiteAdmins admins) {
@@ -354,7 +405,8 @@ final class MicrosoftEntities {
 
     private static void common(Entity.Builder entity, Message payload, String etag, String title, String webUrl,
             Timestamp modified) {
-        entity.setRevisionId(etag).setTitle(title).setSourceUri(webUrl).setPayload(Any.pack(payload));
+        entity.setRevisionId(MicrosoftRevisions.of(etag, payload)).setTitle(title).setSourceUri(webUrl)
+                .setPayload(Any.pack(payload));
         if (modified != null) {
             entity.setModifiedAt(modified);
         }

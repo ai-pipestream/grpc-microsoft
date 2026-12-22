@@ -9,8 +9,7 @@ import ai.pipestream.microsoft.v1.ListColumn;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.Site;
 import ai.pipestream.okf.CatalogEntry;
-import ai.pipestream.okf.KnowledgeBundle;
-import ai.pipestream.okf.OkfConformance;
+import ai.pipestream.okf.WrittenBundle;
 import ai.pipestream.okf.warc.WarcArchive;
 import ai.pipestream.okf.warc.WarcParse;
 import com.google.protobuf.ByteString;
@@ -22,7 +21,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.GZIPInputStream;
@@ -76,25 +74,19 @@ class MicrosoftOkfWarcPresentationTest {
                                 .setStringValue("Notes")))
                 .setIngestedAt(ts()).build(), ByteString.copyFrom(notes)));
 
-        KnowledgeBundle bundle = KnowledgeBundle.assemble(
-                "Engineering library",
-                "OKF v0.2 capture of a Microsoft connection.",
-                MicrosoftOkfTestRules.rules().mapping().getActor(),
-                Instant.parse("2026-08-23T12:00:00Z"),
-                "grpc-microsoft/okf-producer",
-                entries);
-        Map<String, byte[]> written = new HashMap<>();
-        bundle.write(object -> written.put(object.key(), object.content()), "eng");
+        WrittenBundle bundle = WrittenBundle.of(MicrosoftOkfTestRules.rules().mapping().getBundle(),
+                MicrosoftOkfTestRules.rules().mapping().getActor(), Instant.parse("2026-08-23T12:00:00Z"), entries);
+        Map<String, byte[]> written = bundle.files();
 
-        assertThat(OkfConformance.check(bundle.okf())).isEmpty();
-        assertThat(text(written, "eng/okf/index.md")).contains("okf_version: \"0.2\"");
-        assertThat(written).containsKeys("eng/okf/sites/site-1.md", "eng/okf/drives/drive-1.md",
-                "eng/okf/items/drive-1/folder-1.md", "eng/okf/items/drive-1/file-1.md");
-        String fileMd = text(written, "eng/okf/items/drive-1/file-1.md");
+        assertThat(bundle.violations()).isEmpty();
+        assertThat(text(written, "okf/index.md")).contains("okf_version: \"0.2\"");
+        assertThat(written).containsKeys("okf/sites/site-1.md", "okf/drives/drive-1.md",
+                "okf/items/drive-1/folder-1.md", "okf/items/drive-1/file-1.md");
+        String fileMd = text(written, "okf/items/drive-1/file-1.md");
         assertThat(fileMd).contains("| Title | Notes |").contains("SHA-256: `abc`");
         assertThat(fileMd).doesNotContain("\"Title\": \"Notes\"");
 
-        String collection = text(written, "eng/okf/collection.html");
+        String collection = text(written, "okf/collection.html");
         assertThat(collection).contains("href=\"https://contoso.sharepoint.com/sites/ENG/notes.txt\"");
         // The folder has no bytes: it is linked, and has no resource record.
         assertThat(collection).contains("href=\"https://contoso.sharepoint.com/sites/ENG/Shared\"");
@@ -102,11 +94,11 @@ class MicrosoftOkfWarcPresentationTest {
         assertThat(collection).contains("href=\"https://contoso.sharepoint.com/sites/ENG\"");
         assertThat(collection).doesNotContain("href=\"items/drive-1/file-1.md\"");
 
-        byte[] zip = written.get("eng/bundle.zip");
+        byte[] zip = written.get("bundle.zip");
         assertThat(zipEntries(zip)).contains("items/drive-1/file-1.md", "collection.html");
 
         byte[] warcBytes;
-        try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(written.get("eng/bundle.warc.gz")))) {
+        try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(written.get("bundle.warc.gz")))) {
             warcBytes = in.readAllBytes();
         }
         List<WarcParse.Record> records = WarcParse.parse(warcBytes);

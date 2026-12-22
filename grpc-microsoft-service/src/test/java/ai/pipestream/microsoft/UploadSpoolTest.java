@@ -7,7 +7,6 @@ import ai.pipestream.microsoft.v1.UploadItemRequest;
 import ai.pipestream.microsoft.v1.UploadItemResponse;
 import com.google.protobuf.ByteString;
 import io.grpc.ManagedChannel;
-import io.grpc.ManagedChannelBuilder;
 import io.grpc.Server;
 import io.grpc.Status;
 import io.grpc.inprocess.InProcessChannelBuilder;
@@ -240,10 +239,9 @@ class UploadSpoolTest {
 
     @Test
     void aClientWhoseConnectionIsLostMidStreamLeavesNoFile() throws Exception {
-        Server netty = MicrosoftServer.startNetty(0, service);
+        Server netty = MicrosoftServer.start(TestTransport.PLAINTEXT, 0, service);
         try (Relay relay = Relay.to(netty.getPort())) {
-            ManagedChannel remote = ManagedChannelBuilder.forAddress("127.0.0.1", relay.port())
-                    .usePlaintext().build();
+            ManagedChannel remote = TestTransport.PLAINTEXT.channel("127.0.0.1:" + relay.port()).build();
             try {
                 Collector responses = new Collector();
                 StreamObserver<UploadItemRequest> requests =

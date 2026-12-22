@@ -277,6 +277,7 @@ final class WriteScenarios {
     private final GraphClient client;
     private final MicrosoftGrpcService service;
     private final Backend backend;
+    private final GroupMemberScenarios groupMembers;
     private final String siteId;
     private final String driveId;
     private final String folderName;
@@ -308,6 +309,8 @@ final class WriteScenarios {
     private Integer createdGroupId;
     /** The Entra group this run created and has not deleted yet. */
     private String entraGroupId;
+    /** The second Entra group of this run, a member of the first; null when it is gone. */
+    private String memberGroupId;
     private Long readRoleId;
     /** The file this run shares. */
     private DriveItem shared;
@@ -342,6 +345,7 @@ final class WriteScenarios {
         this.client = client;
         this.service = service;
         this.backend = backend;
+        this.groupMembers = new GroupMemberScenarios(client, betweenDirectoryReads(backend));
         this.siteId = backend.siteId();
         this.driveId = backend.driveId();
         this.folderName = NAME_PREFIX + backend.suffix();
@@ -434,8 +438,19 @@ final class WriteScenarios {
                         this::updateGroup),
                 new Scenario("add-group-member", "AddGroupMember", "AddGroupMember [a directory user]",
                         this::addGroupMember),
+                new Scenario("add-group-member-group", "AddGroupMember",
+                        "CreateGroup, AddGroupMember [a second security group]", this::addGroupAsMember),
+                new Scenario("group-members-pages", "Extract", "Members of the new group [one on each page]",
+                        () -> groupMembers.pages(need(entraGroupId, "the Entra group this run created"),
+                                entraMembers())),
+                new Scenario("group-members-delta", "Extract", "Delta of the new group's members [full]",
+                        () -> groupMembers.delta(need(entraGroupId, "the Entra group this run created"),
+                                entraMembers())),
                 new Scenario("remove-group-member", "RemoveGroupMember", "RemoveGroupMember",
                         this::removeGroupMember),
+                new Scenario("group-members-delta-removed", "Extract",
+                        "Delta of the new group's members [from its link, one removed]",
+                        () -> groupMembers.removed(need(entraGroupId, "the Entra group this run created"), userId)),
                 new Scenario("delete-group", "DeleteGroup", "DeleteGroup", this::deleteGroup),
                 new Scenario("list-site-groups", "ListSiteGroups", "ListSiteGroups",
                         this::siteGroups),
@@ -1591,8 +1606,11 @@ final class WriteScenarios {
 
     /** Waits between two reads of the directory. */
     private void pause() throws InterruptedException {
-        Thread.sleep(backend.copyPollInterval() == null ? Duration.ofSeconds(2)
-                : backend.copyPollInterval());
+        Thread.sleep(betweenDirectoryReads(backend));
+    }
+
+    private static Duration betweenDirectoryReads(Backend backend) {
+        return backend.copyPollInterval() == null ? Duration.ofSeconds(2) : backend.copyPollInterval();
     }
 
     /** A skip when Graph refuses directory writes to this app; any other error as it is. */
@@ -1610,7 +1628,7 @@ final class WriteScenarios {
         try {
             created = stub().createGroup(ai.pipestream.microsoft.v1.CreateGroupRequest.newBuilder()
                     .setGroup(GraphGroup.newBuilder().setDisplayName(name).setMailNickname(name)
-                            .setDescription(name + " created by a live test run; safe to delete"))
+                            .setDescription(name + LiveLeftovers.NOTE))
                     .build()).getGroup();
         } catch (StatusRuntimeException e) {
             throw directoryWriteNotGranted(e);
@@ -1721,6 +1739,23 @@ final class WriteScenarios {
                 + awaitMembership(true);
     }
 
+    private String addGroupAsMember() throws InterruptedException {
+        need(entraGroupId, "the Entra group this run created");
+        String name = entraGroupName() + "-member";
+        memberGroupId = stub().createGroup(ai.pipestream.microsoft.v1.CreateGroupRequest.newBuilder()
+                .setGroup(GraphGroup.newBuilder().setDisplayName(name).setMailNickname(name)
+                        .setDescription(name + LiveLeftovers.NOTE))
+                .build()).getGroup().getId();
+        return "security group " + name + " created and added on try " + onceKnown(() -> stub().addGroupMember(
+                ai.pipestream.microsoft.v1.AddGroupMemberRequest.newBuilder()
+                        .setGroupId(entraGroupId).setMemberId(memberGroupId).build()));
+    }
+
+    /** The members the run gave its Entra group. */
+    private Set<String> entraMembers() {
+        return Set.of(need(userId, "a directory user"), need(memberGroupId, "the second group this run created"));
+    }
+
     private String removeGroupMember() throws InterruptedException {
         need(entraGroupId, "the Entra group this run created");
         need(userId, "a directory user");
@@ -1731,10 +1766,18 @@ final class WriteScenarios {
                 + awaitMembership(false);
     }
 
+    private int deleteEntraGroup(String id) throws InterruptedException {
+        return onceKnown(() -> stub().deleteGroup(ai.pipestream.microsoft.v1.DeleteGroupRequest.newBuilder()
+                .setGroupId(id).build()));
+    }
+
     private String deleteGroup() throws InterruptedException {
         need(entraGroupId, "the Entra group this run created");
-        int tries = onceKnown(() -> stub().deleteGroup(ai.pipestream.microsoft.v1.DeleteGroupRequest.newBuilder()
-                .setGroupId(entraGroupId).build()));
+        if (memberGroupId != null) {
+            deleteEntraGroup(memberGroupId);
+            memberGroupId = null;
+        }
+        int tries = deleteEntraGroup(entraGroupId);
         int[] reads = new int[1];
         awaitGroup(java.util.Objects::isNull, reads);
         entraGroupId = null;
@@ -2875,14 +2918,17 @@ final class WriteScenarios {
     private String cleanUp() throws InterruptedException {
         List<String> lines = new ArrayList<>();
         boolean clean = true;
-        if (entraGroupId != null) {
+        Map<String, String> entraGroups = new TreeMap<>();
+        entraGroups.put(entraGroupName(), entraGroupId);
+        entraGroups.put(entraGroupName() + "-member", memberGroupId);
+        entraGroups.values().removeIf(java.util.Objects::isNull);
+        for (Map.Entry<String, String> group : entraGroups.entrySet()) {
             try {
-                onceKnown(() -> stub().deleteGroup(ai.pipestream.microsoft.v1.DeleteGroupRequest.newBuilder()
-                        .setGroupId(entraGroupId).build()));
-                lines.add("Entra group " + entraGroupName() + " deleted");
+                deleteEntraGroup(group.getValue());
+                lines.add("Entra group " + group.getKey() + " deleted");
             } catch (StatusRuntimeException e) {
                 clean = false;
-                lines.add("Entra group " + entraGroupName() + " NOT CLEANED UP, " + e.getStatus());
+                lines.add("Entra group " + group.getKey() + " NOT CLEANED UP, " + e.getStatus());
             }
         }
         if (ownGroupId != null) {

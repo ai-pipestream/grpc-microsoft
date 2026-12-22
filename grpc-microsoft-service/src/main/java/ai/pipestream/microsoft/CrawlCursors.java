@@ -1,6 +1,9 @@
 package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.CrawlCursor;
+import ai.pipestream.microsoft.v1.CrawlCursorOrBuilder;
+import ai.pipestream.microsoft.v1.MicrosoftEntity;
+import ai.pipestream.microsoft.v1.UnreadItems;
 import com.google.protobuf.InvalidProtocolBufferException;
 
 import java.util.Base64;
@@ -60,6 +63,14 @@ public final class CrawlCursors {
             GraphLinks.requireDeltaLink(graphBaseUrl, entry.getValue(), "sites",
                     key.substring(0, slash), "lists", key.substring(slash + 1), "items");
         }
+        if (!cursor.getDriveDeltaLinksMap().keySet().containsAll(cursor.getUnreadDriveItemsMap().keySet())
+                || !cursor.getListDeltaLinksMap().keySet().containsAll(cursor.getUnreadListItemsMap().keySet())) {
+            throw new IllegalArgumentException("the cursor names items of a drive or list it holds no link of");
+        }
+        if (cursor.getSecurityChangeTokensMap().keySet().stream().anyMatch(scope ->
+                !cursor.containsDriveDeltaLinks(scope) && !cursor.containsListDeltaLinks(scope))) {
+            throw new IllegalArgumentException("the cursor holds a change token of a drive or list it holds no link of");
+        }
         if (!cursor.getSitesDeltaLink().isEmpty()) {
             GraphLinks.requireDeltaLink(graphBaseUrl, cursor.getSitesDeltaLink(), "sites");
         }
@@ -69,7 +80,101 @@ public final class CrawlCursors {
         if (!cursor.getGroupsDeltaLink().isEmpty()) {
             GraphLinks.requireDeltaLink(graphBaseUrl, cursor.getGroupsDeltaLink(), "groups");
         }
+        if (!cursor.getGroupMembersDeltaLink().isEmpty()) {
+            GraphLinks.requireDeltaLink(graphBaseUrl, cursor.getGroupMembersDeltaLink(), "groups");
+        }
+        if (cursor.getUsersDeltaLink().isEmpty() && cursor.getUnreadUsersCount() > 0
+                || cursor.getGroupsDeltaLink().isEmpty() && cursor.getUnreadGroupsCount() > 0
+                || cursor.getGroupMembersDeltaLink().isEmpty() && cursor.getUnreadGroupMembersCount() > 0) {
+            throw new IllegalArgumentException("the cursor names users or groups of a kind it holds no link of");
+        }
         return cursor;
+    }
+
+    /**
+     * Where a sweep of a drive or list resumes.
+     *
+     * @param cursor the cursor of the last pass
+     * @param scope the drive or list
+     * @return its link, unread items and change token; the start when the cursor holds no link of it
+     */
+    static ItemSweep.Position position(CrawlCursorOrBuilder cursor, SweepScope scope) {
+        boolean drive = scope.kind() == MicrosoftEntity.EntityCase.DRIVE_ITEM;
+        String link = drive ? cursor.getDriveDeltaLinksOrDefault(scope.id(), "")
+                : cursor.getListDeltaLinksOrDefault(scope.id(), "");
+        UnreadItems unread = drive
+                ? cursor.getUnreadDriveItemsOrDefault(scope.id(), UnreadItems.getDefaultInstance())
+                : cursor.getUnreadListItemsOrDefault(scope.id(), UnreadItems.getDefaultInstance());
+        return link.isEmpty() ? ItemSweep.Position.START : new ItemSweep.Position(link, unread.getItemIdsList(),
+                cursor.getSecurityChangeTokensOrDefault(scope.id(), ""));
+    }
+
+    /**
+     * Replaces where the next sweep of a drive or list resumes.
+     *
+     * @param cursor the cursor to change
+     * @param scope the drive or list
+     * @param position where it resumes
+     */
+    static void resume(CrawlCursor.Builder cursor, SweepScope scope, ItemSweep.Position position) {
+        UnreadItems unread = UnreadItems.newBuilder().addAllItemIds(position.unread()).build();
+        cursor.removeSecurityChangeTokens(scope.id());
+        if (!position.changeToken().isEmpty()) {
+            cursor.putSecurityChangeTokens(scope.id(), position.changeToken());
+        }
+        if (scope.kind() == MicrosoftEntity.EntityCase.DRIVE_ITEM) {
+            cursor.removeDriveDeltaLinks(scope.id()).removeUnreadDriveItems(scope.id());
+            if (!position.link().isEmpty()) {
+                cursor.putDriveDeltaLinks(scope.id(), position.link());
+            }
+            if (unread.getItemIdsCount() > 0) {
+                cursor.putUnreadDriveItems(scope.id(), unread);
+            }
+        } else {
+            cursor.removeListDeltaLinks(scope.id()).removeUnreadListItems(scope.id());
+            if (!position.link().isEmpty()) {
+                cursor.putListDeltaLinks(scope.id(), position.link());
+            }
+            if (unread.getItemIdsCount() > 0) {
+                cursor.putUnreadListItems(scope.id(), unread);
+            }
+        }
+    }
+
+    /**
+     * Where a sweep of a directory kind resumes.
+     *
+     * @param cursor the cursor of the last pass
+     * @param kind one of {@link DirectoryPass#KINDS}
+     * @return its link and unread objects; the start when the cursor holds no link of it
+     */
+    static ItemSweep.Position position(CrawlCursorOrBuilder cursor, String kind) {
+        return switch (kind) {
+            case DirectoryPass.USER -> new ItemSweep.Position(cursor.getUsersDeltaLink(),
+                    cursor.getUnreadUsersList());
+            case DirectoryPass.GROUP -> new ItemSweep.Position(cursor.getGroupsDeltaLink(),
+                    cursor.getUnreadGroupsList());
+            default -> new ItemSweep.Position(cursor.getGroupMembersDeltaLink(),
+                    cursor.getUnreadGroupMembersList());
+        };
+    }
+
+    /**
+     * Replaces where the next sweep of a directory kind resumes.
+     *
+     * @param cursor the cursor to change
+     * @param kind one of {@link DirectoryPass#KINDS}
+     * @param position where it resumes
+     */
+    static void resume(CrawlCursor.Builder cursor, String kind, ItemSweep.Position position) {
+        switch (kind) {
+            case DirectoryPass.USER -> cursor.setUsersDeltaLink(position.link()).clearUnreadUsers()
+                    .addAllUnreadUsers(position.unread());
+            case DirectoryPass.GROUP -> cursor.setGroupsDeltaLink(position.link()).clearUnreadGroups()
+                    .addAllUnreadGroups(position.unread());
+            default -> cursor.setGroupMembersDeltaLink(position.link()).clearUnreadGroupMembers()
+                    .addAllUnreadGroupMembers(position.unread());
+        }
     }
 
     /**

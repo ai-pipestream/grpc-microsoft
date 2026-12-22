@@ -25,6 +25,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
@@ -52,6 +53,12 @@ import java.util.function.Supplier;
  * {@link MicrosoftLimits#maxThrottleWait()}. The throttled request is sent again after the
  * pause, with the access token the supplier gives at that time. A request that has waited
  * on pauses for that long in total gets its next 429 or 503 answer back.
+ *
+ * <p>A read (every GET, and {@link #read}) that is answered 500, 502 or 504 or whose
+ * connection fails is sent again up to {@link MicrosoftLimits#readRetries()} times, after
+ * {@link MicrosoftLimits#readBackoff()}, twice that, and so on, or after the
+ * {@code Retry-After} of the answer when that is longer. A 500 with which SharePoint
+ * refuses an argument of the request is returned at once.
  */
 public final class GraphClient implements AutoCloseable {
 
@@ -866,6 +873,23 @@ public final class GraphClient implements AutoCloseable {
      * @throws InterruptedException if the HTTP call is interrupted
      */
     public Reply execute(Call call) throws IOException, InterruptedException {
+        return reply(send(request(call), HttpResponse.BodyHandlers.ofString()));
+    }
+
+    /**
+     * Sends one request that changes nothing whatever its method, so a
+     * failed one is sent again as a GET is.
+     *
+     * @param call the request
+     * @return the response
+     * @throws IOException if Graph returns an error
+     * @throws InterruptedException if the HTTP call is interrupted
+     */
+    public Reply read(Call call) throws IOException, InterruptedException {
+        return reply(send(request(call), HttpResponse.BodyHandlers.ofString(), true));
+    }
+
+    private HttpRequest request(Call call) {
         HttpRequest.Builder builder = request(call.path());
         if (call.body() == null) {
             builder.method(call.method(), HttpRequest.BodyPublishers.noBody());
@@ -874,7 +898,7 @@ public final class GraphClient implements AutoCloseable {
                     .method(call.method(), HttpRequest.BodyPublishers.ofString(call.body().toString()));
         }
         call.headers().forEach(builder::header);
-        return reply(send(builder.build(), HttpResponse.BodyHandlers.ofString()));
+        return builder.build();
     }
 
     /**
@@ -1075,23 +1099,88 @@ public final class GraphClient implements AutoCloseable {
         }
     }
 
+    /** {@link #send(HttpRequest, HttpResponse.BodyHandler, boolean)}, with a GET as the only read. */
+    private <T> HttpResponse<T> send(HttpRequest req, HttpResponse.BodyHandler<T> handler)
+            throws IOException, InterruptedException {
+        return send(req, handler, req.method().equals("GET"));
+    }
+
     /**
      * Sends within the request budget and with Graph's throttling contract: a 429 or
      * 503 answer is sent again after the pause it set, until the request has waited
-     * on throttling for {@link MicrosoftLimits#maxThrottleWait()}. The body of a
-     * response that is retried is closed first.
+     * on throttling for {@link MicrosoftLimits#maxThrottleWait()}. A failed read is
+     * sent again after a wait of its own, which pauses no other request. The body of
+     * a response that is retried is closed first.
      */
-    private <T> HttpResponse<T> send(HttpRequest req, HttpResponse.BodyHandler<T> handler)
+    private <T> HttpResponse<T> send(HttpRequest req, HttpResponse.BodyHandler<T> handler, boolean read)
             throws IOException, InterruptedException {
         Patience patience = new Patience(budget.maxThrottleWaitNanos);
+        int retries = read ? budget.limits.readRetries() : 0;
+        int failed = 0;
         while (true) {
-            HttpResponse<T> response = sendOnce(req, handler, patience);
-            if (!throttled(response.statusCode()) || patience.leftNanos <= 0) {
+            HttpResponse<T> response;
+            try {
+                response = sendOnce(req, handler, patience);
+            } catch (IOException e) {
+                if (failed == retries) {
+                    throw e;
+                }
+                backOff(failed++, -1L);
+                continue;
+            }
+            boolean throttled = throttled(response.statusCode());
+            if (throttled ? patience.leftNanos <= 0 : failed == retries || !passingFault(response)) {
                 return response;
             }
             if (response.body() instanceof java.io.Closeable streamed) {
                 streamed.close();
             }
+            if (!throttled) {
+                backOff(failed++, retryAfter(response.headers()));
+            }
+        }
+    }
+
+    /** Whether an answer is a fault of the server that the same request may not meet again. */
+    private static boolean passingFault(HttpResponse<?> response) {
+        return switch (response.statusCode()) {
+            case 502, 504 -> true;
+            case 500 -> !(response.body() instanceof String body && refusesArgument(error(500, body, "", -1L).code()));
+            default -> false;
+        };
+    }
+
+    /** Whether SharePoint's error code names the exception .NET throws for a value it cannot take. */
+    private static boolean refusesArgument(String code) {
+        return code.contains("System.FormatException") || code.contains("System.Argument");
+    }
+
+    /**
+     * Waits as before a failed read is sent again, for a caller that reads
+     * again what an answer does not hold yet.
+     *
+     * @param failed how often it read again before
+     * @throws InterruptedException if the calling thread is interrupted
+     */
+    void awaitRetry(int failed) throws InterruptedException {
+        backOff(failed, -1L);
+    }
+
+    /**
+     * Waits before a failed read is sent again.
+     *
+     * @param failed how often the read was sent again before
+     * @param retryAfterSeconds the wait the answer asked for; -1 for none
+     */
+    private void backOff(int failed, long retryAfterSeconds) throws InterruptedException {
+        long backoff = nanos(budget.limits.readBackoff().multipliedBy(1L << Math.min(failed, 20)));
+        long wait = backoff + ThreadLocalRandom.current().nextLong(backoff / 2 + 1);
+        long asked = Math.min(nanos(Duration.ofSeconds(Math.max(0L, retryAfterSeconds))),
+                budget.maxThrottleWaitNanos);
+        wait = Math.max(wait, asked);
+        if (wait > 0) {
+            budget.clock.sleep(Duration.ofNanos(wait));
+            budget.waited(wait);
         }
     }
 

@@ -33,6 +33,9 @@ final class DriveItemExpander {
     record Flags(boolean listColumns, boolean permissions, boolean retentionLabel,
             boolean publication) {
 
+        /** What a canonical drive item entity holds: the list columns and no other expansion. */
+        static final Flags CANONICAL = new Flags(true, false, false, false);
+
         /**
          * The flags of a request.
          *

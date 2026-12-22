@@ -19,6 +19,7 @@ dependencies {
     compileOnly(libs.tomcat.annotations)
     runtimeOnly(libs.log4j.core)
 
+    testImplementation(testFixtures(libs.integration.server.support))
     testImplementation(libs.grpc.inprocess)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj)

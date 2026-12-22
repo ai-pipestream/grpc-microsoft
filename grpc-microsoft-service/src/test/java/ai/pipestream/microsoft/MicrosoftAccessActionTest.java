@@ -19,6 +19,7 @@ import ai.pipestream.microsoft.v1.DeletePermissionRequest;
 import ai.pipestream.microsoft.v1.DriveItemRef;
 import ai.pipestream.microsoft.v1.ListRef;
 import ai.pipestream.microsoft.v1.PermissionTarget;
+import ai.pipestream.microsoft.v1.RemoveGroupMemberRequest;
 import ai.pipestream.microsoft.v1.SetSiteRoleInheritanceRequest;
 import ai.pipestream.microsoft.v1.SiteSecurable;
 import com.google.protobuf.Any;
@@ -64,7 +65,8 @@ class MicrosoftAccessActionTest {
         graph.stub(TOKEN, "{\"access_token\":\"tok-1\",\"expires_in\":3600}");
         graph.stub("/sites/" + SITE, "{\"id\":\"" + SITE + "\",\"name\":\"a\",\"webUrl\":\"" + graph.baseUrl()
                 + "/sites/a\"}");
-        service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS, MicrosoftSessions.newHttpClient(),
+        service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
+                TestTransport.PLAINTEXT, MicrosoftSessions.newHttpClient(),
                 InstantSource.fixed(Instant.parse("2026-12-15T12:00:00Z")));
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(Executors.newVirtualThreadPerTaskExecutor())
@@ -178,18 +180,30 @@ class MicrosoftAccessActionTest {
     }
 
     @Test
-    void aNewGroupMemberIsReceiptedAsTheGroupReadBack() {
+    void aNewGroupMemberIsReceiptedOnceTheGroupsListHoldsIt() {
         graph.stub("POST", "/groups/g-1/members/$ref", FakeGraphServer.empty(204, Map.of()));
-        graph.stub("GET", "/groups/g-1", FakeGraphServer.Stub.json("{\"id\":\"g-1\",\"displayName\":\"Engineers\"}"));
+        graph.stubOnce("/groups/g-1/members", FakeGraphServer.Stub.json("{\"value\":[]}"));
         graph.stub("GET", "/groups/g-1/members", FakeGraphServer.Stub.json("""
                 {"value":[{"@odata.type":"#microsoft.graph.user","id":"u1","displayName":"Ada"}]}"""));
 
         List<InvokeActionResponse> frames = invoke("add_group_member", AddGroupMemberRequest.newBuilder()
                 .setGroupId("g-1").setMemberId("u1").build(), false);
 
-        assertThat(frames.get(1).getReceipt().getEntity()).isEqualTo(ref("group", "g-1"));
+        assertThat(frames.get(1).getReceipt().getEntity()).isEqualTo(ref("group_member", "group_member/g-1/u1"));
         assertThat(frames.get(1).getReceipt().getWarningsList()).isEmpty();
         assertThat(graph.requestsTo("/groups/g-1/members/$ref")).hasSize(1);
+        assertThat(graph.requestsTo("/groups/g-1/members")).hasSize(2);
+    }
+
+    @Test
+    void aRemovedGroupMemberIsReceiptedWithoutAReadBack() {
+        graph.stub("DELETE", "/groups/g-1/members/u1/$ref", FakeGraphServer.empty(204, Map.of()));
+
+        List<InvokeActionResponse> frames = invoke("remove_group_member", RemoveGroupMemberRequest.newBuilder()
+                .setGroupId("g-1").setMemberId("u1").build(), false);
+
+        assertThat(frames.get(1).getReceipt().getEntity()).isEqualTo(ref("group_member", "group_member/g-1/u1"));
+        assertThat(graph.requestsTo("/groups/g-1/members")).isEmpty();
     }
 
     @Test

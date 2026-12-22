@@ -34,7 +34,9 @@ import ai.pipestream.microsoft.v1.ExtractOptions;
 import ai.pipestream.microsoft.v1.SharePointList;
 import ai.pipestream.microsoft.v1.Site;
 import ai.pipestream.microsoft.v1.CrawlCursor;
+import ai.pipestream.server.EntitySizeGuard;
 import ai.pipestream.server.FlowControlInterceptor;
+import ai.pipestream.server.GrpcTransport;
 import ai.pipestream.server.WatchStream;
 import ai.pipestream.server.WriteDedupe;
 import ai.pipestream.server.WriteRefused;
@@ -94,6 +96,7 @@ public final class MicrosoftConnectorGrpcService
 
     private final ConnectorDescriptor descriptor;
     private final MicrosoftLimits limits;
+    private final GrpcTransport transport;
     private final HttpClient http;
     private final InstantSource clock;
     private final MicrosoftMapper mapper = new MicrosoftMapper();
@@ -121,20 +124,24 @@ public final class MicrosoftConnectorGrpcService
      * Creates the service.
      *
      * @param limits the request budget of each connection's Graph client
+     * @param transport the process's transport, whose message limit bounds an entity
      */
-    public MicrosoftConnectorGrpcService(MicrosoftLimits limits) {
-        this(limits, MicrosoftSessions.newHttpClient(), InstantSource.system());
+    public MicrosoftConnectorGrpcService(MicrosoftLimits limits, GrpcTransport transport) {
+        this(limits, transport, MicrosoftSessions.newHttpClient(), InstantSource.system());
     }
 
     /**
      * Creates the service on a given HTTP client and clock.
      *
      * @param limits the request budget of each connection's Graph client
+     * @param transport the process's transport, whose message limit bounds an entity
      * @param http the HTTP client every Entra and Graph call sends through; {@link #close()} shuts it down
      * @param clock the time source of {@code Entity.observed_at}
      */
-    MicrosoftConnectorGrpcService(MicrosoftLimits limits, HttpClient http, InstantSource clock) {
+    MicrosoftConnectorGrpcService(MicrosoftLimits limits, GrpcTransport transport, HttpClient http,
+            InstantSource clock) {
         this.limits = Objects.requireNonNull(limits, "limits");
+        this.transport = Objects.requireNonNull(transport, "transport");
         this.http = Objects.requireNonNull(http, "http");
         this.clock = Objects.requireNonNull(clock, "clock");
         String version = MicrosoftConnectorGrpcService.class.getPackage().getImplementationVersion();
@@ -142,8 +149,9 @@ public final class MicrosoftConnectorGrpcService
     }
 
     /**
-     * The service definition, with every server-streaming rpc behind
-     * {@link FlowControlInterceptor}, and every rpc reporting the reads
+     * The service definition, with a change too large for the caller sent as
+     * an entity error ({@link EntitySizeGuard}), every server-streaming rpc
+     * behind {@link FlowControlInterceptor}, and every rpc reporting the reads
      * Graph answered from its default properties in its trailing metadata
      * ({@link ProjectionReport}).
      *
@@ -151,8 +159,8 @@ public final class MicrosoftConnectorGrpcService
      */
     @Override
     public ServerServiceDefinition bindService() {
-        return ServerInterceptors.intercept(ConnectorServiceGrpc.bindService(this), new FlowControlInterceptor(),
-                ProjectionReport.interceptor());
+        return ServerInterceptors.intercept(ConnectorServiceGrpc.bindService(this), new EntitySizeGuard(transport),
+                new FlowControlInterceptor(), ProjectionReport.interceptor());
     }
 
     /**

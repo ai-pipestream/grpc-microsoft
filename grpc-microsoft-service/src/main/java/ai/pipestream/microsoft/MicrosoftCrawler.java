@@ -3,41 +3,28 @@ package ai.pipestream.microsoft;
 import ai.pipestream.microsoft.v1.ChangeOperation;
 import ai.pipestream.microsoft.v1.ChangeSource;
 import ai.pipestream.microsoft.v1.DeltaPreferences;
-import ai.pipestream.microsoft.v1.DeltaResync;
 import ai.pipestream.microsoft.v1.Drive;
-import ai.pipestream.microsoft.v1.DriveItem;
-import ai.pipestream.microsoft.v1.ListItem;
-import ai.pipestream.microsoft.v1.ListItemRef;
-import ai.pipestream.microsoft.v1.ListRef;
-import ai.pipestream.microsoft.v1.ListSiteChangesRequest;
 import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.MicrosoftSnapshot;
 import ai.pipestream.microsoft.v1.SharePointList;
 import ai.pipestream.microsoft.v1.Site;
 import ai.pipestream.microsoft.v1.SiteAcl;
-import ai.pipestream.microsoft.v1.SiteChangeObject;
-import ai.pipestream.microsoft.v1.SiteChangeScope;
-import ai.pipestream.microsoft.v1.SiteChangeType;
 import ai.pipestream.microsoft.v1.SiteGroupMembers;
 import ai.pipestream.microsoft.v1.SiteSecurable;
 import ai.pipestream.microsoft.v1.CrawlCursor;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.google.protobuf.Timestamp;
+import io.grpc.StatusRuntimeException;
 
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.UUID;
 
 /**
@@ -52,11 +39,13 @@ import java.util.UUID;
  * {@code CHANGE_SOURCE_CRAWL}. Each sweep ends with one {@link MicrosoftSnapshot}
  * carrying its new delta link and whether it was a full enumeration;
  * {@link Result#cursor()} gathers every link for the next pass.
+ *
+ * <p>The sites are read one after the other, each with its drives and lists.
+ * What cannot be read is reported to the sink ({@link MicrosoftChangeSink#failed})
+ * and left out: an item is read again by the next pass, and a site, drive or
+ * list keeps the place it resumed from.
  */
 public final class MicrosoftCrawler {
-
-    /** Count key for the drive root item a delta enumeration returns. */
-    static final String COUNT_ROOT = "root";
 
     private static final System.Logger LOG = System.getLogger(MicrosoftCrawler.class.getName());
 
@@ -134,49 +123,6 @@ public final class MicrosoftCrawler {
      */
     static final int MOVED_READ_LIMIT = 200;
 
-    /**
-     * What a site's change log says happened to role assignments since the
-     * last pass.
-     *
-     * @param items list id to the ids of its items that got or lost their own
-     *        role assignments
-     * @param dropped list id to the ids of its items that lost their own
-     * @param lists ids of the lists that got or lost their own
-     * @param droppedLists ids of the lists that lost their own
-     * @param everything whether the log could not be read from the last
-     *        pass's token, so any item may have moved
-     */
-    record Rescoped(Map<String, Set<String>> items, Map<String, Set<String>> dropped,
-            Set<String> lists, Set<String> droppedLists, boolean everything) {
-
-        /** Nothing moved. */
-        static final Rescoped NONE = new Rescoped(Map.of(), Map.of(), Set.of(), Set.of(), false);
-
-        /** Ids of the list's items that got or lost their own role assignments. */
-        Set<String> items(String listId) {
-            return items.getOrDefault(key(listId), Set.of());
-        }
-
-        /** Ids of the list's items that lost their own role assignments. */
-        Set<String> dropped(String listId) {
-            return dropped.getOrDefault(key(listId), Set.of());
-        }
-
-        /** Whether every item of the list may point at other role assignments. */
-        boolean wholeList(String listId) {
-            return everything || lists.contains(key(listId));
-        }
-
-        /** Whether the list lost its own role assignments. */
-        boolean droppedList(String listId) {
-            return droppedLists.contains(key(listId));
-        }
-
-        static String key(String listId) {
-            return listId.toLowerCase(Locale.ROOT);
-        }
-    }
-
     /** Gives the crawler the SharePoint REST API of a site. */
     @FunctionalInterface
     interface SiteWebs {
@@ -200,14 +146,15 @@ public final class MicrosoftCrawler {
     private final DriveItemExpander expander;
     private final MicrosoftValidator validator = MicrosoftValidator.create();
     private final SiteWebs webs;
-    private final Map<String, SiteSecurityReader> security = new HashMap<>();
-    private final Map<String, SharePointRest.Web> sites = new HashMap<>();
-    /** Site id to what its change log says of this pass. */
-    private final Map<String, Rescoped> rescoped = new HashMap<>();
+    /** Site id to its SharePoint security. */
+    private final Map<String, SiteSecurity> security = new HashMap<>();
     /** Whether a delta link Graph no longer accepts fails the pass instead of starting its scope again. */
     private boolean failOnExpiredLink;
     /** Drives and lists of the current pass whose delta link Graph no longer accepted. */
     private final Set<SweepScope> resynced = new HashSet<>();
+    private String runId = "";
+    /** Where the next pass resumes, as far as the current one got. */
+    private CrawlCursor.Builder cursor = CrawlCursor.newBuilder();
 
     /**
      * Creates a crawler with the first-revision defaults.
@@ -295,18 +242,24 @@ public final class MicrosoftCrawler {
     }
 
     /**
-     * Runs the pass. The request budget the connection's clients used while
-     * it ran is logged when it ends.
+     * Runs the pass. A site, drive or list that cannot be read, and an item
+     * that cannot, is reported to the sink, and the pass goes on with the
+     * next one. The request budget the connection's clients used while it ran
+     * is logged when it ends.
      *
-     * @return the run id, whether it was a full sweep, and the next cursor
-     * @throws IOException if a Graph call fails
+     * @return whether it was a full sweep, and the next cursor
+     * @throws IOException if a Graph call fails for a reason every other call meets too
+     *         ({@link ReadFailures#endsPass})
      * @throws InterruptedException if the calling thread is interrupted while waiting
      */
     public Result crawl() throws IOException, InterruptedException {
-        String runId = UUID.randomUUID().toString();
+        runId = UUID.randomUUID().toString();
+        cursor = options.since().toBuilder();
+        security.clear();
+        resynced.clear();
         GraphClient.Usage usage = files.client().measure();
         try {
-            return pass(runId);
+            return new Result(pass(), cursor.build());
         } finally {
             usage.close();
             LOG.log(System.Logger.Level.INFO, "crawl pass {0}: {1} requests, at most {2} in "
@@ -317,46 +270,57 @@ public final class MicrosoftCrawler {
         }
     }
 
-    /** The pass {@link #crawl} measures. */
-    private Result pass(String runId) throws IOException, InterruptedException {
-        CrawlCursor.Builder cursor = options.since().toBuilder();
-        boolean incrementalPass = options.since().getDriveDeltaLinksCount() > 0
-                || options.since().getListDeltaLinksCount() > 0;
-        ChangeSource passSource = incrementalPass ? ChangeSource.CHANGE_SOURCE_DELTA
-                : ChangeSource.CHANGE_SOURCE_CRAWL;
-        boolean fullSweep = true;
-        rescoped.clear();
-        resynced.clear();
+    /** The reads of one drive or list. */
+    @FunctionalInterface
+    private interface Read {
+        /** Returns whether everything it holds was enumerated. */
+        boolean run() throws IOException, InterruptedException;
+    }
 
-        List<Site> sites = new ArrayList<>();
-        for (String siteId : scopeSites()) {
-            Site site = mapper.toSite(pager.get(List.of(
-                    "/sites/" + GraphPaths.site(siteId) + "?$select=" + GraphPaths.SITE_SELECT,
-                    "/sites/" + GraphPaths.site(siteId)), Map.of()));
-            sites.add(site);
-            emit(entity(site.getId()).setSite(site).build(), ChangeOperation.CHANGE_OPERATION_UPSERT,
-                    passSource, runId);
-            if (options.security()) {
-                SiteSecurityReader reader = securityOf(site.getId());
-                for (SiteGroupMembers group : reader.groups()) {
-                    emit(entity(MicrosoftEntityIds.siteGroup(site.getId(), group.getGroup().getId()))
-                            .setSiteGroup(group).build(), ChangeOperation.CHANGE_OPERATION_UPSERT,
-                            passSource, runId);
-                }
-                emit(entity(MicrosoftEntityIds.siteAdmins(site.getId())).setSiteAdmins(reader.admins()).build(),
-                        ChangeOperation.CHANGE_OPERATION_UPSERT, passSource, runId);
-                emitAcl(reader.site(), passSource, runId);
+    /** The pass {@link #crawl} measures; returns whether every sweep was a full enumeration. */
+    private boolean pass() throws IOException, InterruptedException {
+        boolean full = true;
+        Set<String> swept = new HashSet<>();
+        List<String> sites = scopeSites();
+        for (String siteId : sites) {
+            full &= crawlSite(siteId, swept);
+        }
+        List<String> explicit = options.driveIds().isEmpty() && options.siteIds().isEmpty()
+                ? config.driveIds() : options.driveIds();
+        for (String driveId : explicit) {
+            if (swept.add(driveId)) {
+                full &= attempt(drive(Drive.newBuilder().setId(driveId).build()), () -> sweepDrive(
+                        mapper.toDrive(pager.get(List.of(
+                                GraphPaths.drive(driveId) + "?$select=" + GraphPaths.DRIVE_SELECT,
+                                GraphPaths.drive(driveId)), Map.of()))));
             }
         }
-        for (Drive drive : scopeDrives(sites)) {
-            fullSweep &= sweepDrive(drive, runId, passSource, cursor);
+        if (sites.isEmpty() && explicit.isEmpty()) {
+            full &= sweepDrive(mapper.toDrive(files.meDrive()));
         }
-        if (options.includeLists()) {
-            for (Site site : sites) {
-                fullSweep &= sweepLists(site, runId, passSource, cursor);
+        return full;
+    }
+
+    /**
+     * Runs the reads of one drive or list; one that cannot be read is reported to the sink, and the
+     * next pass starts it from where this one did.
+     */
+    private boolean attempt(MicrosoftEntity container, Read read) throws IOException, InterruptedException {
+        try {
+            return read.run();
+        } catch (IOException | RuntimeException e) {
+            if (ReadFailures.endsPass(e)) {
+                throw e;
             }
+            failed(container, e);
+            return false;
         }
-        return new Result(fullSweep, cursor.build());
+    }
+
+    private void failed(MicrosoftEntity record, Exception cause) {
+        LOG.log(System.Logger.Level.WARNING, "crawl pass {0}: {1} {2} could not be read: {3}", runId,
+                MicrosoftEntities.kind(record), MicrosoftEntities.nativeId(record), cause.getMessage());
+        sink.failed(record, cause);
     }
 
     private List<String> scopeSites() {
@@ -369,155 +333,66 @@ public final class MicrosoftCrawler {
         return List.of();
     }
 
-    private List<Drive> scopeDrives(List<Site> sites) throws IOException, InterruptedException {
-        Map<String, Drive> drives = new LinkedHashMap<>();
-        List<String> explicit = options.driveIds().isEmpty() && options.siteIds().isEmpty()
-                ? config.driveIds() : options.driveIds();
-        for (String driveId : explicit) {
-            Drive drive = mapper.toDrive(pager.get(List.of(
-                    GraphPaths.drive(driveId) + "?$select=" + GraphPaths.DRIVE_SELECT,
-                    GraphPaths.drive(driveId)), Map.of()));
-            drives.putIfAbsent(drive.getId(), drive);
-        }
-        for (Site site : sites) {
-            String base = "/sites/" + GraphPaths.site(site.getId()) + "/drives";
-            pager.forEach(List.of(base + "?$select=" + GraphPaths.DRIVE_SELECT, base), Map.of(), node -> {
-                Drive drive = mapper.toDrive(node, site.getId());
-                boolean allowed = !config.hasDriveAllowlist() || config.driveIds().contains(drive.getId());
-                if (allowed && (options.includeSystem() || !drive.getIsSystem())) {
-                    drives.putIfAbsent(drive.getId(), drive);
-                }
-                return true;
-            });
-        }
-        if (drives.isEmpty() && explicit.isEmpty() && sites.isEmpty()) {
-            Drive me = mapper.toDrive(files.meDrive());
-            drives.put(me.getId(), me);
-        }
-        return new ArrayList<>(drives.values());
-    }
-
-    /** Returns whether the sweep was a full enumeration. */
-    private boolean sweepDrive(Drive found, String runId, ChangeSource passSource,
-            CrawlCursor.Builder cursor) throws IOException, InterruptedException {
+    /** Reads one site, its drives and its lists; returns whether all of it was enumerated in full. */
+    private boolean crawlSite(String siteId, Set<String> swept) throws IOException, InterruptedException {
         Instant started = Instant.now();
-        Map<String, Long> counts = new TreeMap<>();
-        boolean secured = options.security() && !found.getSiteId().isEmpty()
-                && !found.getListId().isEmpty();
-        Rescoped moves = secured ? rescopedOf(found.getSiteId(), cursor) : Rescoped.NONE;
-        SiteSecurityReader.ListSecurity acls = secured ? securityOf(found.getSiteId())
-                .list(found.getListId(), moves.items(found.getListId())) : null;
-        if (acls != null) {
-            for (SiteAcl acl : acls.acls()) {
-                emitAcl(acl, passSource, runId);
-            }
-            counts.merge("site_acl", (long) acls.acls().size(), Long::sum);
-            dropAcls(found.getSiteId(), found.getListId(), acls, moves, passSource, runId);
-        }
-        Drive drive = acls == null ? found : found.toBuilder().setAclOwnerId(acls.listOwner()).build();
-        emit(entity(drive.getId()).setDrive(drive).build(), ChangeOperation.CHANGE_OPERATION_UPSERT,
-                passSource, runId);
-        counts.merge("drive", 1L, Long::sum);
-        String link = acls != null && sweepAgain(acls, moves, found.getListId()) ? ""
-                : cursor.getDriveDeltaLinksOrDefault(drive.getId(), "");
-        Set<String> moved = new LinkedHashSet<>(acls == null ? Set.of() : acls.moved());
-        ChangeSource[] source = {link.isEmpty() ? ChangeSource.CHANGE_SOURCE_CRAWL
-                : ChangeSource.CHANGE_SOURCE_DELTA};
-        String changeCursor = link.isEmpty() ? runId : link;
-        String[] readUnder = {changeCursor};
-        FolderScope scope = FolderScope.of(pager, drive.getId(), options.folderPath());
-        String base = GraphPaths.drive(drive.getId()) + "/root/delta";
-        GraphPager.DeltaOutcome outcome = pager.delta(
-                List.of(base + "?$select=" + GraphPaths.driveItemSelect(options.publication()), base),
-                link, DeltaHeaders.prefer(options.preferences()), new GraphPager.DeltaVisitor() {
-                    @Override
-                    public void resync(DeltaResync resync) throws ExpiredDeltaLinkException {
-                        if (failOnExpiredLink) {
-                            throw new ExpiredDeltaLinkException(SweepScope.drive(drive.getId()));
-                        }
-                        resynced.add(SweepScope.drive(drive.getId()));
-                        source[0] = ChangeSource.CHANGE_SOURCE_CRAWL;
-                        readUnder[0] = runId;
-                    }
-
-                    @Override
-                    public void item(JsonNode node) throws IOException, InterruptedException {
-                        DriveItem item = mapper.toDriveItem(node, drive.getId());
-                        if (item.getId().isEmpty()) {
-                            return;
-                        }
-                        moved.remove(item.getSharepointIds().getListItemId());
-                        if (item.hasDeleted()) {
-                            if (scope.containsDeleted(item)) {
-                                emit(entity(item.getId()).setDriveItem(item).build(),
-                                        ChangeOperation.CHANGE_OPERATION_DELETE, source[0], readUnder[0]);
-                                counts.merge("deleted", 1L, Long::sum);
-                            }
-                            return;
-                        }
-                        if (scope.contains(item)) {
-                            upsert(item, acls, source[0], readUnder[0], counts);
-                        }
-                    }
-                });
-        if (source[0] == ChangeSource.CHANGE_SOURCE_DELTA) {
-            String select = GraphPaths.driveItemSelect(options.publication());
-            for (String listItemId : moved) {
-                String path = GraphPaths.listItem(drive.getSiteId(), drive.getListId(), listItemId)
-                        + "/driveItem";
-                JsonNode node = existing(List.of(path + "?$select=" + select, path));
-                if (node != null) {
-                    DriveItem item = mapper.toDriveItem(node, drive.getId());
-                    if (!item.getId().isEmpty() && !item.hasDeleted() && scope.contains(item)) {
-                        upsert(item, acls, source[0], readUnder[0], counts);
-                    }
-                }
-            }
-        }
-        cursor.putDriveDeltaLinks(drive.getId(), outcome.deltaLink());
-        snapshot(MicrosoftSnapshot.newBuilder()
-                .setSnapshotId(runId + "-" + drive.getId())
-                .setDriveId(drive.getId())
-                .setSiteId(drive.getSiteId())
-                .putAllEntityCounts(counts)
-                .setCursor(outcome.deltaLink())
-                .setStartedAt(timestamp(started))
-                .setCompletedAt(timestamp(Instant.now()))
-                .setSource(source[0])
-                .build());
-        return source[0] == ChangeSource.CHANGE_SOURCE_CRAWL;
-    }
-
-    /** Emits a drive item with everything the pass adds to it. */
-    private void upsert(DriveItem found, SiteSecurityReader.ListSecurity acls, ChangeSource source,
-            String readUnder, Map<String, Long> counts) throws IOException, InterruptedException {
-        DriveItem item = expander.expand(found);
-        if (acls != null) {
-            item = item.toBuilder().setAclOwnerId(item.getIsRoot() ? acls.listOwner()
-                    : acls.owner(item.getSharepointIds().getListItemId())).build();
-        }
-        MicrosoftChange change = change(entity(item.getId()).setDriveItem(item).build(),
-                ChangeOperation.CHANGE_OPERATION_UPSERT, source, readUnder);
-        emit(change);
-        counts.merge(item.getIsRoot() ? COUNT_ROOT : item.hasFolder() ? "folder" : "file",
-                1L, Long::sum);
-    }
-
-    /** GET one object; null when it is gone. */
-    private JsonNode existing(List<String> candidates) throws IOException, InterruptedException {
+        Site[] site = {Site.newBuilder().setId(siteId).build()};
         try {
-            return pager.get(candidates, Map.of());
-        } catch (GraphClient.GraphApiException e) {
-            if (e.status() == 404) {
-                return null;
+            site[0] = mapper.toSite(pager.get(List.of(
+                    "/sites/" + GraphPaths.site(siteId) + "?$select=" + GraphPaths.SITE_SELECT,
+                    "/sites/" + GraphPaths.site(siteId)), Map.of()));
+            return crawlSite(site[0], swept, started);
+        } catch (IOException | RuntimeException e) {
+            if (ReadFailures.endsPass(e)) {
+                throw e;
             }
-            throw e;
+            failed(entity(site[0].getId()).setSite(site[0]).build(), e);
+            return false;
         }
     }
 
-    /** Returns whether every list sweep of the site was a full enumeration. */
-    private boolean sweepLists(Site site, String runId, ChangeSource passSource,
-            CrawlCursor.Builder cursor) throws IOException, InterruptedException {
+    private boolean crawlSite(Site site, Set<String> swept, Instant started)
+            throws IOException, InterruptedException {
+        upsert(entity(site.getId()).setSite(site).build());
+        if (options.security()) {
+            SiteSecurityReader reader = securityOf(site.getId()).reader();
+            for (SiteGroupMembers group : reader.groups()) {
+                upsert(entity(MicrosoftEntityIds.siteGroup(site.getId(), group.getGroup().getId()))
+                        .setSiteGroup(group).build());
+            }
+            upsert(entity(MicrosoftEntityIds.siteAdmins(site.getId())).setSiteAdmins(reader.admins()).build());
+            upsert(acl(reader.site()));
+        }
+        boolean full = true;
+        for (Drive drive : drives(site)) {
+            if (swept.add(drive.getId())) {
+                full &= attempt(drive(drive), () -> sweepDrive(drive));
+            }
+        }
+        if (options.includeLists()) {
+            for (SharePointList list : lists(site)) {
+                full &= attempt(entity(list.getId()).setList(list).build(), () -> sweepList(site.getId(), list));
+            }
+        }
+        sink.site(site.getId(), full, timestamp(started));
+        return full;
+    }
+
+    private List<Drive> drives(Site site) throws IOException, InterruptedException {
+        List<Drive> drives = new ArrayList<>();
+        String base = "/sites/" + GraphPaths.site(site.getId()) + "/drives";
+        pager.forEach(List.of(base + "?$select=" + GraphPaths.DRIVE_SELECT, base), Map.of(), node -> {
+            Drive drive = mapper.toDrive(node, site.getId());
+            boolean allowed = !config.hasDriveAllowlist() || config.driveIds().contains(drive.getId());
+            if (allowed && (options.includeSystem() || !drive.getIsSystem())) {
+                drives.add(drive);
+            }
+            return true;
+        });
+        return drives;
+    }
+
+    private List<SharePointList> lists(Site site) throws IOException, InterruptedException {
         List<SharePointList> lists = new ArrayList<>();
         String base = "/sites/" + GraphPaths.site(site.getId()) + "/lists";
         pager.forEach(List.of(base + "?$select=" + GraphPaths.LIST_SELECT, base), Map.of(), node -> {
@@ -529,277 +404,188 @@ public final class MicrosoftCrawler {
             }
             return true;
         });
-        boolean full = true;
-        for (SharePointList list : lists) {
-            full &= sweepList(site.getId(), list, runId, passSource, cursor);
-        }
-        return full;
+        return lists;
     }
 
-    private boolean sweepList(String siteId, SharePointList found, String runId,
-            ChangeSource passSource, CrawlCursor.Builder cursor) throws IOException, InterruptedException {
-        Instant started = Instant.now();
-        Map<String, Long> counts = new TreeMap<>();
-        Rescoped moves = options.security() ? rescopedOf(siteId, cursor) : Rescoped.NONE;
-        SiteSecurityReader.ListSecurity acls = options.security()
-                ? securityOf(siteId).list(found.getId(), moves.items(found.getId())) : null;
-        if (acls != null) {
-            for (SiteAcl acl : acls.acls()) {
-                emitAcl(acl, passSource, runId);
-            }
-            counts.merge("site_acl", (long) acls.acls().size(), Long::sum);
-            dropAcls(siteId, found.getId(), acls, moves, passSource, runId);
-        }
+    private boolean sweepDrive(Drive found) throws IOException, InterruptedException {
+        MicrosoftSnapshot.Builder snapshot = MicrosoftSnapshot.newBuilder()
+                .setSnapshotId(runId + "-" + found.getId())
+                .setDriveId(found.getId())
+                .setSiteId(found.getSiteId())
+                .setStartedAt(timestamp(Instant.now()));
+        SiteSecurityReader.ListSecurity acls = found.getSiteId().isEmpty() || found.getListId().isEmpty() ? null
+                : secure(found.getSiteId(), found.getListId(), SweepScope.drive(found.getId()), snapshot);
+        Drive drive = acls == null ? found : found.toBuilder().setAclOwnerId(acls.listOwner()).build();
+        upsert(drive(drive));
+        count(snapshot, "drive", 1);
+        FolderScope folder = FolderScope.of(pager, drive.getId(), options.folderPath());
+        return sweep(new DriveItems(mapper, expander, folder, drive, acls, options.preferences(),
+                options.publication()), acls, drive.getSiteId(), drive.getListId(), snapshot);
+    }
+
+    private boolean sweepList(String siteId, SharePointList found) throws IOException, InterruptedException {
+        MicrosoftSnapshot.Builder snapshot = MicrosoftSnapshot.newBuilder()
+                .setSnapshotId(runId + "-" + found.getId())
+                .setSiteId(siteId)
+                .setListId(found.getId())
+                .setStartedAt(timestamp(Instant.now()));
+        SiteSecurityReader.ListSecurity acls = secure(siteId, found.getId(),
+                SweepScope.list(siteId, found.getId()), snapshot);
         SharePointList list = acls == null ? found
                 : found.toBuilder().setAclOwnerId(acls.listOwner()).build();
-        emit(entity(list.getId()).setList(list).build(), ChangeOperation.CHANGE_OPERATION_UPSERT,
-                passSource, runId);
-        counts.merge("list", 1L, Long::sum);
-        String key = CrawlCursors.listKey(siteId, list.getId());
-        String link = acls != null && sweepAgain(acls, moves, list.getId()) ? ""
-                : cursor.getListDeltaLinksOrDefault(key, "");
-        Set<String> moved = new LinkedHashSet<>(acls == null ? Set.of() : acls.moved());
-        ChangeSource[] source = {link.isEmpty() ? ChangeSource.CHANGE_SOURCE_CRAWL
-                : ChangeSource.CHANGE_SOURCE_DELTA};
-        String[] readUnder = {link.isEmpty() ? runId : link};
+        upsert(entity(list.getId()).setList(list).build());
+        count(snapshot, "list", 1);
         ListItemReader reader = new ListItemReader(pager, mapper, siteId, list.getId(),
                 options.listItemDriveItem(), options.listItemPermissions());
-        GraphPager.DeltaOutcome outcome = pager.delta(reader.deltaCandidates(), link, Map.of(),
-                new GraphPager.DeltaVisitor() {
-                    @Override
-                    public void resync(DeltaResync resync) throws ExpiredDeltaLinkException {
-                        if (failOnExpiredLink) {
-                            throw new ExpiredDeltaLinkException(SweepScope.list(siteId, list.getId()));
-                        }
-                        resynced.add(SweepScope.list(siteId, list.getId()));
-                        source[0] = ChangeSource.CHANGE_SOURCE_CRAWL;
-                        readUnder[0] = runId;
-                    }
+        return sweep(new ListItems(reader, siteId, list.getId(), acls), acls, siteId, list.getId(), snapshot);
+    }
 
-                    @Override
-                    public void item(JsonNode node) throws IOException, InterruptedException {
-                        ListItem item = reader.read(node);
-                        if (item.getId().isEmpty()) {
-                            return;
-                        }
-                        moved.remove(item.getId());
-                        upsert(item, acls, source[0], readUnder[0], counts);
-                    }
-                });
-        if (source[0] == ChangeSource.CHANGE_SOURCE_DELTA) {
-            for (String itemId : moved) {
-                JsonNode node = existing(reader.itemCandidates(itemId));
-                if (node != null) {
-                    ListItem item = reader.read(node);
-                    if (!item.getId().isEmpty()) {
-                        upsert(item, acls, source[0], readUnder[0], counts);
-                    }
-                }
-            }
+    /**
+     * Emits the role assignments of a library or list and of its items that
+     * have their own, and the deletion of those the change log says are gone.
+     *
+     * @return its security; null when the pass reads none
+     */
+    private SiteSecurityReader.ListSecurity secure(String siteId, String listId, SweepScope scope,
+            MicrosoftSnapshot.Builder snapshot) throws IOException, InterruptedException {
+        if (!options.security()) {
+            return null;
         }
-        cursor.putListDeltaLinks(key, outcome.deltaLink());
-        snapshot(MicrosoftSnapshot.newBuilder()
-                .setSnapshotId(runId + "-" + list.getId())
-                .setSiteId(siteId)
-                .setListId(list.getId())
-                .putAllEntityCounts(counts)
+        PermissionMoves moves = securityOf(siteId).moves(scope);
+        SiteSecurityReader.ListSecurity acls = securityOf(siteId).reader().list(listId, moves.items(listId));
+        for (SiteAcl acl : acls.acls()) {
+            upsert(acl(acl));
+        }
+        count(snapshot, "site_acl", acls.acls().size());
+        for (SiteSecurable gone : moves.gone(siteId, listId, acls)) {
+            emit(acl(SiteAcl.newBuilder().setSecurable(gone).build()), ChangeOperation.CHANGE_OPERATION_DELETE,
+                    ChangeSource.CHANGE_SOURCE_DELTA, runId);
+        }
+        return acls;
+    }
+
+    /** Sweeps the items of a drive or list and sends its marker. */
+    private boolean sweep(ItemSweep.Items items, SiteSecurityReader.ListSecurity acls, String siteId, String listId,
+            MicrosoftSnapshot.Builder snapshot) throws IOException, InterruptedException {
+        PermissionMoves moves = acls == null ? null : securityOf(siteId).moves(items.scope());
+        boolean again = moves != null && (moves.wholeList(listId) || acls.moved().size() > MOVED_READ_LIMIT);
+        ItemSweep.Output output = new ItemSweep.Output() {
+            @Override
+            public void item(ItemSweep.Found found, ChangeSource source, String readUnder) {
+                emit(found.entity(), found.deleted() ? ChangeOperation.CHANGE_OPERATION_DELETE
+                        : ChangeOperation.CHANGE_OPERATION_UPSERT, source, readUnder);
+                count(snapshot, found.count(), 1);
+            }
+
+            @Override
+            public void unread(MicrosoftEntity named, Exception cause) {
+                failed(named, cause);
+            }
+        };
+        ItemSweep.Outcome outcome = new ItemSweep(pager, files.client().limits().maxInFlight(), items, output, runId,
+                failOnExpiredLink).run(again ? ItemSweep.Position.START : CrawlCursors.position(cursor, items.scope()),
+                        acls == null ? List.of() : acls.moved());
+        if (outcome.resynced()) {
+            resynced.add(items.scope());
+        }
+        ItemSweep.Position next = outcome.settled() ? outcome.next().at(moves == null ? "" : moves.token())
+                : outcome.next();
+        CrawlCursors.resume(cursor, items.scope(), next);
+        MicrosoftSnapshot marker = snapshot
                 .setCursor(outcome.deltaLink())
-                .setStartedAt(timestamp(started))
                 .setCompletedAt(timestamp(Instant.now()))
-                .setSource(source[0])
-                .build());
-        return source[0] == ChangeSource.CHANGE_SOURCE_CRAWL;
+                .setSource(outcome.full() ? ChangeSource.CHANGE_SOURCE_CRAWL : ChangeSource.CHANGE_SOURCE_DELTA)
+                .build();
+        validator.requireValid(marker);
+        CrawlCursor.Builder resume = CrawlCursor.newBuilder();
+        CrawlCursors.resume(resume, items.scope(), next);
+        sink.snapshot(marker, resume.build());
+        return outcome.full();
     }
 
-    /** Emits a list item, or its deletion, with the role assignments that apply to it. */
-    private void upsert(ListItem found, SiteSecurityReader.ListSecurity acls, ChangeSource source,
-            String readUnder, Map<String, Long> counts) {
-        boolean deleted = found.hasDeleted();
-        ListItem item = acls != null && !deleted
-                ? found.toBuilder().setAclOwnerId(acls.owner(found.getId())).build() : found;
-        emit(entity(MicrosoftEntityIds.listItem(item)).setListItem(item).build(),
-                deleted ? ChangeOperation.CHANGE_OPERATION_DELETE : ChangeOperation.CHANGE_OPERATION_UPSERT,
-                source, readUnder);
-        counts.merge(deleted ? "deleted" : "list_item", 1L, Long::sum);
+    private static void count(MicrosoftSnapshot.Builder snapshot, String key, long more) {
+        snapshot.putEntityCounts(key, snapshot.getEntityCountsOrDefault(key, 0L) + more);
     }
 
-    /**
-     * What the site's change log says happened to role assignments since the
-     * last pass. Read once per pass, before the security of the site's lists,
-     * and leaves the token for the next pass in {@code cursor}.
-     */
-    private Rescoped rescopedOf(String siteId, CrawlCursor.Builder cursor)
-            throws IOException, InterruptedException {
-        Rescoped known = rescoped.get(siteId);
-        if (known != null) {
-            return known;
-        }
-        SharePointRest.Web web = webOf(siteId);
-        ListSiteChangesRequest end = ListSiteChangesRequest.newBuilder().setSiteId(siteId)
-                .setScope(SiteChangeScope.SITE_CHANGE_SCOPE_WEB).setChangeToken(SiteChanges.LATEST).build();
-        String since = options.since().getSecurityChangeTokensOrDefault(siteId, "");
-        Map<String, Set<String>> items = new HashMap<>();
-        Map<String, Set<String>> dropped = new HashMap<>();
-        Set<String> lists = new LinkedHashSet<>();
-        Set<String> droppedLists = new LinkedHashSet<>();
-        boolean everything = false;
-        String token;
-        try {
-            if (since.isEmpty()) {
-                token = SiteChanges.read(web, end, change -> { });
-            } else {
-                String read = null;
-                try {
-                    read = SiteChanges.read(web, end.toBuilder().setChangeToken(since)
-                            .addObjects(SiteChangeObject.SITE_CHANGE_OBJECT_ITEM)
-                            .addObjects(SiteChangeObject.SITE_CHANGE_OBJECT_LIST)
-                            .addTypes(SiteChangeType.SITE_CHANGE_TYPE_SCOPE_ADD)
-                            .addTypes(SiteChangeType.SITE_CHANGE_TYPE_SCOPE_DELETE).build(), change -> {
-                                boolean gone = change.getType() == SiteChangeType.SITE_CHANGE_TYPE_SCOPE_DELETE;
-                                String list = Rescoped.key(change.getListId());
-                                if (change.getObject() == SiteChangeObject.SITE_CHANGE_OBJECT_LIST) {
-                                    lists.add(list);
-                                    if (gone) {
-                                        droppedLists.add(list);
-                                    }
-                                } else if (!change.getItemId().isEmpty()) {
-                                    items.computeIfAbsent(list, k -> new LinkedHashSet<>())
-                                            .add(change.getItemId());
-                                    if (gone) {
-                                        dropped.computeIfAbsent(list, k -> new LinkedHashSet<>())
-                                                .add(change.getItemId());
-                                    }
-                                }
-                            });
-                } catch (IllegalArgumentException e) {
-                    // The token is not one SharePoint can read.
-                } catch (GraphClient.GraphApiException e) {
-                    if (!refusesToken(e)) {
-                        throw e;
-                    }
-                }
-                if (read == null) {
-                    items.clear();
-                    dropped.clear();
-                    lists.clear();
-                    droppedLists.clear();
-                    everything = true;
-                    read = SiteChanges.read(web, end, change -> { });
-                }
-                token = read;
-            }
-        } catch (GraphClient.GraphApiException e) {
-            if (e.status() != 401 && e.status() != 403) {
-                throw e;
-            }
-            // The log is not readable with this grant: the pass goes on without it.
-            items.clear();
-            dropped.clear();
-            lists.clear();
-            droppedLists.clear();
-            everything = false;
-            token = "";
-        }
-        if (token.isEmpty()) {
-            cursor.removeSecurityChangeTokens(siteId);
-        } else {
-            cursor.putSecurityChangeTokens(siteId, token);
-        }
-        Rescoped read = new Rescoped(items, dropped, lists, droppedLists, everything);
-        rescoped.put(siteId, read);
-        return read;
+    /** Emits a record that every pass lists: a site, its security, a drive or a list. */
+    private void upsert(MicrosoftEntity record) {
+        emit(record, ChangeOperation.CHANGE_OPERATION_UPSERT, ChangeSource.CHANGE_SOURCE_CRAWL, runId);
     }
 
-    /**
-     * Whether a failed read of the change log is put down to the token: any
-     * HTTP answer that is not about the caller or the load. The end of the
-     * log is read next, and that fails too when the site itself is down.
-     */
-    private static boolean refusesToken(GraphClient.GraphApiException e) {
-        return e.status() >= 400 && e.status() != 401 && e.status() != 403 && e.status() != 429
-                && e.status() != 503;
-    }
-
-    /** Whether a list's delta link is set aside so every item is read again. */
-    private static boolean sweepAgain(SiteSecurityReader.ListSecurity acls, Rescoped moves, String listId) {
-        return moves.wholeList(listId) || acls.moved().size() > MOVED_READ_LIMIT;
-    }
-
-    /** Emits the deletion of role assignments the change log says are gone. */
-    private void dropAcls(String siteId, String listId, SiteSecurityReader.ListSecurity acls,
-            Rescoped moves, ChangeSource source, String cursor) {
-        if (!acls.available()) {
-            return;
-        }
-        List<SiteSecurable> gone = new ArrayList<>();
-        for (String itemId : moves.dropped(listId)) {
-            gone.add(SiteSecurable.newBuilder().setListItem(ListItemRef.newBuilder()
-                    .setSiteId(siteId).setListId(listId).setItemId(itemId)).build());
-        }
-        if (moves.droppedList(listId)) {
-            gone.add(SiteSecurable.newBuilder().setList(ListRef.newBuilder()
-                    .setSiteId(siteId).setListId(listId)).build());
-        }
-        for (SiteSecurable securable : gone) {
-            String id = MicrosoftEntityIds.siteAcl(securable);
-            if (acls.acls().stream().noneMatch(acl -> acl.getSecurable().equals(securable))) {
-                emit(entity(id).setSiteAcl(SiteAcl.newBuilder().setSecurable(securable)).build(),
-                        ChangeOperation.CHANGE_OPERATION_DELETE, source, cursor);
-            }
-        }
-    }
-
-    private void emit(MicrosoftEntity entity, ChangeOperation operation, ChangeSource source,
-            String cursor) {
-        emit(change(entity, operation, source, cursor));
-    }
-
-    private static MicrosoftChange change(MicrosoftEntity entity, ChangeOperation operation,
-            ChangeSource source, String cursor) {
-        return MicrosoftChange.newBuilder()
+    private void emit(MicrosoftEntity record, ChangeOperation operation, ChangeSource source, String readUnder) {
+        MicrosoftChange change = MicrosoftChange.newBuilder()
                 .setChangeId(UUID.randomUUID().toString())
                 .setOperation(operation)
-                .setEntity(entity)
-                .setCursor(cursor)
+                .setEntity(record)
+                .setCursor(readUnder)
                 .setSource(source)
                 .setOccurredAt(timestamp(Instant.now()))
                 .build();
-    }
-
-    private void emit(MicrosoftChange change) {
-        validator.requireValid(change);
+        try {
+            validator.requireValid(change);
+        } catch (StatusRuntimeException e) {
+            throw new UnmappedRecordException(e);
+        }
         sink.emit(change);
     }
 
-    private SiteSecurityReader securityOf(String siteId) throws IOException, InterruptedException {
-        SiteSecurityReader reader = security.get(siteId);
-        if (reader == null) {
-            reader = new SiteSecurityReader(webOf(siteId), siteId);
-            security.put(siteId, reader);
+    /** The SharePoint security of one site of the pass. */
+    private final class SiteSecurity {
+        private final String siteId;
+        private final SharePointRest.Web web;
+        private final SiteSecurityReader reader;
+        /** Change token to what moved since then. */
+        private final Map<String, PermissionMoves> moves = new HashMap<>();
+
+        SiteSecurity(String siteId, SharePointRest.Web web) {
+            this.siteId = siteId;
+            this.web = web;
+            this.reader = new SiteSecurityReader(web, siteId);
         }
-        return reader;
-    }
 
-    private SharePointRest.Web webOf(String siteId) throws IOException, InterruptedException {
-        SharePointRest.Web web = sites.get(siteId);
-        if (web == null) {
-            web = webs.web(siteId);
-            sites.put(siteId, web);
+        SiteSecurityReader reader() {
+            return reader;
         }
-        return web;
+
+        /**
+         * What moved since the last sweep of a drive or list. The change log is read once for each
+         * token the site's drives and lists resume from, before the first of them is swept.
+         */
+        PermissionMoves moves(SweepScope scope) throws IOException, InterruptedException {
+            String token = CrawlCursors.position(options.since(), scope).changeToken();
+            PermissionMoves known = moves.get(token);
+            if (known == null) {
+                known = PermissionMoves.read(web, siteId, token);
+                moves.put(token, known);
+            }
+            return known;
+        }
     }
 
-    private void emitAcl(SiteAcl acl, ChangeSource source, String cursor) {
-        emit(entity(MicrosoftEntityIds.siteAcl(acl.getSecurable())).setSiteAcl(acl).build(),
-                ChangeOperation.CHANGE_OPERATION_UPSERT, source, cursor);
+    private SiteSecurity securityOf(String siteId) throws IOException, InterruptedException {
+        SiteSecurity known = security.get(siteId);
+        if (known == null) {
+            known = new SiteSecurity(siteId, webs.web(siteId));
+            security.put(siteId, known);
+        }
+        return known;
     }
 
-    private void snapshot(MicrosoftSnapshot snapshot) {
-        validator.requireValid(snapshot);
-        sink.snapshot(snapshot);
+    private static MicrosoftEntity acl(SiteAcl acl) {
+        return entity(MicrosoftEntityIds.siteAcl(acl.getSecurable())).setSiteAcl(acl).build();
     }
 
-    private static MicrosoftEntity.Builder entity(String entityId) {
+    private static MicrosoftEntity drive(Drive drive) {
+        return entity(drive.getId()).setDrive(drive).build();
+    }
+
+    /**
+     * A record without its payload.
+     *
+     * @param entityId its id
+     * @return the record, read now
+     */
+    static MicrosoftEntity.Builder entity(String entityId) {
         return MicrosoftEntity.newBuilder()
                 .setEntityId(entityId)
                 .setIngestedAt(timestamp(Instant.now()));
@@ -810,89 +596,5 @@ public final class MicrosoftCrawler {
                 .setSeconds(instant.getEpochSecond())
                 .setNanos(instant.getNano())
                 .build();
-    }
-
-    /**
-     * Restricts a whole-drive delta feed to one folder subtree. Delta records carry
-     * no parent path, so membership is decided by walking parent ids (each unknown
-     * ancestor costs one {@code GET ?$select=id,parentReference}, cached).
-     */
-    static final class FolderScope {
-        private final GraphPager pager;
-        private final String driveId;
-        private final String folderId;
-        private final Map<String, Boolean> inside = new HashMap<>();
-
-        private FolderScope(GraphPager pager, String driveId, String folderId) {
-            this.pager = pager;
-            this.driveId = driveId;
-            this.folderId = folderId;
-            if (folderId != null) {
-                inside.put(folderId, Boolean.TRUE);
-            }
-        }
-
-        static FolderScope of(GraphPager pager, String driveId, String folderPath)
-                throws IOException, InterruptedException {
-            if (GraphPaths.encodePath(folderPath).isEmpty()) {
-                return new FolderScope(pager, driveId, null);
-            }
-            JsonNode folder = pager.get(List.of(GraphPaths.itemByPath(driveId, folderPath)
-                    + "?$select=id"), Map.of());
-            return new FolderScope(pager, driveId, folder.path("id").asText());
-        }
-
-        boolean contains(DriveItem item) throws IOException, InterruptedException {
-            if (folderId == null) {
-                return true;
-            }
-            if (item.getId().equals(folderId)) {
-                return false;
-            }
-            boolean in = ancestorInside(item.getParentId());
-            if (item.hasFolder()) {
-                inside.put(item.getId(), in);
-            }
-            return in;
-        }
-
-        boolean containsDeleted(DriveItem item) throws IOException, InterruptedException {
-            if (folderId == null) {
-                return true;
-            }
-            if (item.getParentId().isEmpty()) {
-                return true;
-            }
-            try {
-                return ancestorInside(item.getParentId());
-            } catch (GraphClient.GraphApiException e) {
-                if (e.status() == 404) {
-                    return true;
-                }
-                throw e;
-            }
-        }
-
-        private boolean ancestorInside(String parentId) throws IOException, InterruptedException {
-            List<String> chain = new ArrayList<>();
-            String current = parentId;
-            Boolean verdict = null;
-            while (current != null && !current.isEmpty()) {
-                Boolean known = inside.get(current);
-                if (known != null) {
-                    verdict = known;
-                    break;
-                }
-                chain.add(current);
-                JsonNode node = pager.get(List.of(GraphPaths.item(driveId, current)
-                        + "?$select=id,parentReference"), Map.of());
-                current = node.path("parentReference").path("id").asText("");
-            }
-            boolean result = verdict != null && verdict;
-            for (String id : chain) {
-                inside.put(id, result);
-            }
-            return result;
-        }
     }
 }

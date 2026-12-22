@@ -161,7 +161,7 @@ class MicrosoftLiveWriteIT {
         scrubber.joinProof(System.getenv("JOIN_PROOF_EMAIL"));
         RecordingTransport recorder = RecordingTransport.overHttp(scrubber, blobs, graphBaseUrl);
         GraphClient client = new GraphClient(graphBaseUrl, bearer, AuthMode.AUTH_MODE_APPLICATION,
-                recorder);
+                recorder, Recordings.IN_ORDER);
         String suffix = SUFFIX_TIME.format(Instant.now()) + "-"
                 + HexFormat.of().toHexDigits(new SecureRandom().nextInt());
         MicrosoftGrpcService service = new MicrosoftGrpcService(config, new GraphFiles(client));

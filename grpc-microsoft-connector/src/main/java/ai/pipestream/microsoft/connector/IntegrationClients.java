@@ -2,8 +2,8 @@ package ai.pipestream.microsoft.connector;
 
 import ai.pipestream.integration.v1.CatalogServiceGrpc;
 import ai.pipestream.integration.v1.EntityServiceGrpc;
+import ai.pipestream.server.GrpcTransport;
 import io.grpc.ManagedChannel;
-import io.grpc.ManagedChannelBuilder;
 
 import java.util.concurrent.TimeUnit;
 
@@ -19,15 +19,12 @@ public final class IntegrationClients {
     /**
      * Opens a channel to {@code config}'s core target.
      *
-     * @param config target and plaintext flag
+     * @param transport the process's transport
+     * @param config names the target
      * @return a new channel; caller must {@link #shutdown(ManagedChannel)}
      */
-    public static ManagedChannel channel(ConnectorCustomConfig config) {
-        ManagedChannelBuilder<?> builder = ManagedChannelBuilder.forTarget(config.target());
-        if (config.plaintext()) {
-            builder.usePlaintext();
-        }
-        return builder.build();
+    public static ManagedChannel channel(GrpcTransport transport, ConnectorCustomConfig config) {
+        return transport.channel(config.target()).build();
     }
 
     /**

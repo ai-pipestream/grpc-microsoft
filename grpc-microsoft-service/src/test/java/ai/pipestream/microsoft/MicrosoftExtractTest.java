@@ -26,9 +26,9 @@ import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.DegradedProjection;
 import ai.pipestream.microsoft.v1.DegradedProjections;
 import ai.pipestream.microsoft.v1.DriveItem;
+import ai.pipestream.microsoft.v1.DriveItemInclude;
 import ai.pipestream.microsoft.v1.ExtractOptions;
-import ai.pipestream.microsoft.v1.GraphGroupMembers;
-import ai.pipestream.microsoft.v1.GraphUser;
+import ai.pipestream.microsoft.v1.ListItemInclude;
 import ai.pipestream.microsoft.v1.CrawlCursor;
 import com.google.protobuf.Any;
 import com.google.protobuf.InvalidProtocolBufferException;
@@ -46,8 +46,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -71,7 +73,8 @@ class MicrosoftExtractTest {
     void start() throws Exception {
         graph = FakeGraphServer.start();
         graph.stub(TOKEN, "{\"access_token\":\"tok-1\",\"expires_in\":3600}");
-        service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS, MicrosoftSessions.newHttpClient(),
+        service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
+                TestTransport.PLAINTEXT, MicrosoftSessions.newHttpClient(),
                 InstantSource.fixed(NOW));
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(Executors.newVirtualThreadPerTaskExecutor())
@@ -174,7 +177,7 @@ class MicrosoftExtractTest {
         assertThat(kinds).filteredOn(kind -> kind.getCapabilities().getReportsAccess()).extracting(EntityKind::getKind)
                 .containsExactlyInAnyOrder("site", "drive", "drive_item", "list", "list_item");
         assertThat(kinds).filteredOn(kind -> kind.getCapabilities().getIncrementalReportsDeletes())
-                .extracting(EntityKind::getKind).containsExactlyInAnyOrder("drive_item", "list_item", "user", "group");
+                .extracting(EntityKind::getKind).containsExactlyInAnyOrder("drive_item", "list_item", "user", "group", "group_member");
     }
 
     @Test
@@ -215,7 +218,10 @@ class MicrosoftExtractTest {
         assertThat(pass.getFull()).isTrue();
         assertThat(pass.getEntityCountsMap()).containsEntry("site", 1L).containsEntry("drive", 1L)
                 .containsEntry("drive_item", 2L);
-        assertThat(pass.getCursorsList()).containsExactly(driveCursor("drive-1", "d1"));
+        assertThat(drive.getCursor()).isEqualTo(driveCursor("drive-1", "d1").getCursor());
+        assertThat(site.getCursor()).isEmpty();
+        assertThat(connectionMarker(events).getCursor()).isEmpty();
+        assertThat(pass.getCursorsList()).isEmpty();
     }
 
     @Test
@@ -267,7 +273,64 @@ class MicrosoftExtractTest {
         assertThat(marker(events, "drive", "drive-1").getEntityCountsMap())
                 .containsExactly(Map.entry("drive_item", 1L));
         assertThat(pass(events).getFull()).isFalse();
-        assertThat(pass(events).getCursorsList()).containsExactly(driveCursor("drive-1", "d2"));
+        assertThat(PassCursors.of(events)).containsExactly(driveCursor("drive-1", "d2"));
+    }
+
+    @Test
+    void aPassUsesTheCursorsOfWhatItReadsAndIgnoresTheOthersOfItsConnection() {
+        stubSiteA("drive-1", "drive-2");
+        graph.stub("/drives/drive-1/root/delta?token=d1", MicrosoftFixtures.deltaJson(link("drive-1", "d2")));
+        graph.stub("/drives/drive-2/root/delta", MicrosoftFixtures.deltaJson(link("drive-2", "n1"),
+                MicrosoftFixtures.fileJson("file-2", "new.txt", "drive-2")));
+        String otherList = CrawlCursors.listKey("site-b", "list-b");
+        List<ScopeCursor> others = List.of(driveCursor("drive-b", "b1"),
+                ScopeCursor.newBuilder().setScope(ref("list", otherList)).setCursor(CrawlCursors.encode(
+                        CrawlCursor.newBuilder().putListDeltaLinks(otherList,
+                                graph.baseUrl() + "/sites/site-b/lists/list-b/items/delta?token=b1").build())).build(),
+                ScopeCursor.newBuilder().setCursor(CrawlCursors.encode(CrawlCursor.newBuilder()
+                        .setUsersDeltaLink(graph.baseUrl() + "/users/delta?token=u1").build())).build());
+        ExtractRequest request = ExtractRequest.newBuilder()
+                .setConnection(connection(settings -> settings.addSiteIds("site-a").addSiteIds("site-b")))
+                .addScope(ref("site", "site-a")).addAllSince(others).build();
+
+        List<ExtractEvent> resumed = extract(request.toBuilder().addSince(driveCursor("drive-1", "d1")).build());
+
+        assertThat(graph.requestsTo("/drives/drive-1/root/delta")).extracting(r -> r.query())
+                .containsExactly("token=d1");
+        assertThat(pass(resumed).getFull()).isFalse();
+        assertThat(marker(resumed, "drive", "drive-1").getEnumeratedKindsList()).isEmpty();
+        assertThat(marker(resumed, "drive", "drive-2").getEnumeratedKindsList()).containsExactly("drive_item");
+        assertThat(PassCursors.of(resumed)).containsExactly(driveCursor("drive-1", "d2"),
+                driveCursor("drive-2", "n1"));
+
+        graph.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(link("drive-1", "n1")));
+        List<ExtractEvent> full = extract(request);
+
+        assertThat(pass(full).getFull()).isTrue();
+        assertThat(changes(full)).extracting(Change::getSource).containsOnly(ChangeSource.CHANGE_SOURCE_CRAWL);
+        assertThat(marker(full, "site", "site-a").getEnumeratedKindsList()).containsExactly("drive");
+        assertThat(PassCursors.of(full)).containsExactly(driveCursor("drive-1", "n1"), driveCursor("drive-2", "n1"));
+        assertThat(graph.requestsTo("/sites/site-b")).isEmpty();
+        assertThat(graph.requestsTo("/drives/drive-b/root/delta")).isEmpty();
+        assertThat(graph.requestsTo("/users/delta")).isEmpty();
+    }
+
+    @Test
+    void aDirectoryPassWithCursorsOfDrivesAloneIsAFullOne() {
+        graph.stub("/users/delta", "{\"value\":[],\"@odata.deltaLink\":\"" + graph.baseUrl()
+                + "/users/delta?token=u1\"}");
+        graph.stub("/users/delta?token=u1", "{\"value\":[],\"@odata.deltaLink\":\"" + graph.baseUrl()
+                + "/users/delta?token=u2\"}");
+        ExtractRequest request = ExtractRequest.newBuilder().setConnection(siteA()).addKinds("user")
+                .addSince(driveCursor("drive-1", "d1")).build();
+
+        List<ExtractEvent> first = extract(request);
+        List<ExtractEvent> second = extract(request.toBuilder().addAllSince(PassCursors.of(first)).build());
+
+        assertThat(pass(first).getFull()).isTrue();
+        assertThat(connectionMarker(first).getEnumeratedKindsList()).containsExactly("user");
+        assertThat(pass(second).getFull()).isFalse();
+        assertThat(connectionMarker(second).getEnumeratedKindsList()).isEmpty();
     }
 
     @Test
@@ -296,7 +359,7 @@ class MicrosoftExtractTest {
         assertThat(drive.getEnumeratedKindsList()).containsExactly("drive_item");
         assertThat(changes(events)).filteredOn(c -> c.getEntity().getRef().getNativeId().equals("drive-1/file-1"))
                 .extracting(Change::getSource).containsExactly(ChangeSource.CHANGE_SOURCE_CRAWL);
-        assertThat(pass(events).getCursorsList()).containsExactly(driveCursor("drive-1", "d3"));
+        assertThat(PassCursors.of(events)).containsExactly(driveCursor("drive-1", "d3"));
     }
 
     @Test
@@ -312,7 +375,7 @@ class MicrosoftExtractTest {
         assertThat(graph.requestsTo("/drives/drive-1/root/delta")).isEmpty();
         assertThat(changes(events)).extracting(c -> c.getEntity().getRef().getNativeId())
                 .containsExactly("site-a", "drive-2", "drive-2/root");
-        assertThat(pass(events).getCursorsList()).containsExactly(driveCursor("drive-2", "d1"));
+        assertThat(PassCursors.of(events)).containsExactly(driveCursor("drive-2", "d1"));
     }
 
     @Test
@@ -370,6 +433,44 @@ class MicrosoftExtractTest {
     }
 
     @Test
+    void optionsThatChangeAPayloadMakeOnlyThatKindPartial() {
+        stubSiteA("drive-1");
+        graph.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(link("drive-1", "d1"),
+                MicrosoftFixtures.fileJson("file-1", "notes.txt", "drive-1")));
+        graph.stub("/drives/drive-1/items/file-1/permissions", "{\"value\":[]}");
+        graph.stub("/sites/site-a/lists", """
+                {"value":[{"id":"L1","name":"Tasks","list":{"template":"genericList"}}]}
+                """);
+        graph.stub("/sites/site-a/lists/L1/items/delta", MicrosoftFixtures.deltaJson(
+                graph.baseUrl() + "/sites/site-a/lists/L1/items/delta?token=l1",
+                "{\"id\":\"1\",\"fields\":{\"Title\":\"T\"}}"));
+        graph.stub("/sites/site-a/lists/L1/items/1/permissions", "{\"value\":[]}");
+        ExtractOptions plain = ExtractOptions.newBuilder().setIncludeLists(true).build();
+
+        assertThat(partialKinds(plain)).isEmpty();
+        assertThat(partialKinds(plain.toBuilder().setItemInclude(DriveItemInclude.newBuilder()
+                .setListColumns(true)).build())).isEmpty();
+        assertThat(partialKinds(plain.toBuilder().setItemInclude(DriveItemInclude.newBuilder()
+                .setListColumns(true).setPermissions(true)).build())).containsExactly("drive_item");
+        assertThat(partialKinds(plain.toBuilder().setItemInclude(DriveItemInclude.getDefaultInstance()).build()))
+                .containsExactly("drive_item");
+        assertThat(partialKinds(plain.toBuilder().setListItemInclude(ListItemInclude.newBuilder()
+                .setPermissions(true)).build())).containsExactly("list_item");
+    }
+
+    /** The kinds a pass with {@code options} sends as partial envelopes. */
+    private Set<String> partialKinds(ExtractOptions options) {
+        Set<String> partial = new HashSet<>();
+        for (Change change : changes(extract(ExtractRequest.newBuilder().setConnection(siteA())
+                .setOptions(Any.pack(options)).build()))) {
+            if (change.getEntity().getPartial()) {
+                partial.add(change.getEntity().getRef().getKind());
+            }
+        }
+        return partial;
+    }
+
+    @Test
     void aFolderPathListsNoDriveInFull() {
         stubSiteA("drive-1");
         graph.stub("/drives/drive-1/root:/Shared:", "{\"id\":\"folder-1\"}");
@@ -381,6 +482,37 @@ class MicrosoftExtractTest {
 
         assertThat(marker(events, "drive", "drive-1").getEnumeratedKindsList()).isEmpty();
         assertThat(marker(events, "site", "site-a").getEnumeratedKindsList()).containsExactly("drive");
+    }
+
+    @Test
+    void aDriveWithMoreUnreadItemsThanTheCursorNamesIsSweptFromTheSamePlaceAgain() {
+        stubSiteA("drive-1");
+        String[] files = new String[ItemSweep.UNREAD_LIMIT + 2];
+        for (int i = 0; i < files.length; i++) {
+            files[i] = MicrosoftFixtures.fileJson("file-" + i, i + ".txt", "drive-1");
+            if (i > 0) {
+                graph.stub("/drives/drive-1/items/file-" + i + "/listItem", FakeGraphServer.json(403,
+                        "{\"error\":{\"code\":\"accessDenied\",\"message\":\"Access denied\"}}", Map.of()));
+            }
+        }
+        graph.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(link("drive-1", "d1"), files));
+
+        List<ExtractEvent> full = extract(ExtractRequest.newBuilder().setConnection(siteA()).build());
+
+        assertThat(full).filteredOn(ExtractEvent::hasEntityError).hasSize(ItemSweep.UNREAD_LIMIT + 1);
+        assertThat(changes(full)).extracting(c -> c.getEntity().getRef().getNativeId()).contains("drive-1/file-0");
+        assertThat(marker(full, "drive", "drive-1").getEnumeratedKindsList()).containsExactly("drive_item");
+        assertThat(pass(full).getErrors()).isEqualTo(ItemSweep.UNREAD_LIMIT + 1);
+        // An empty cursor: the drive is enumerated in full again.
+        assertThat(marker(full, "drive", "drive-1").getCursor()).isEmpty();
+        assertThat(pass(full).getCursorsList()).containsExactly(
+                ScopeCursor.newBuilder().setScope(ref("drive", "drive-1")).build());
+
+        List<ExtractEvent> changed = extract(ExtractRequest.newBuilder().setConnection(siteA())
+                .addSince(driveCursor("drive-1", "d0")).build());
+
+        assertThat(pass(changed).getErrors()).isEqualTo(ItemSweep.UNREAD_LIMIT + 1);
+        assertThat(PassCursors.of(changed)).containsExactly(driveCursor("drive-1", "d0"));
     }
 
     @Test
@@ -420,118 +552,5 @@ class MicrosoftExtractTest {
                 .isInstanceOfSatisfying(StatusRuntimeException.class,
                         e -> assertThat(e.getStatus().getCode()).isEqualTo(code)));
         assertThat(graph.requestsTo("/sites/site-a")).isEmpty();
-    }
-
-    private String directoryLink(String collection, String token) {
-        return graph.baseUrl() + "/" + collection + "/delta?$deltatoken=" + token;
-    }
-
-    private ScopeCursor directoryCursor(String usersToken, String groupsToken) {
-        CrawlCursor.Builder cursor = CrawlCursor.newBuilder();
-        if (!usersToken.isEmpty()) {
-            cursor.setUsersDeltaLink(directoryLink("users", usersToken));
-        }
-        if (!groupsToken.isEmpty()) {
-            cursor.setGroupsDeltaLink(directoryLink("groups", groupsToken));
-        }
-        return ScopeCursor.newBuilder().setCursor(CrawlCursors.encode(cursor.build())).build();
-    }
-
-    private static String userJson(String id, String name) {
-        return "{\"id\":\"" + id + "\",\"displayName\":\"" + name + "\",\"userPrincipalName\":\"" + id
-                + "@example.invalid\"}";
-    }
-
-    private void stubGroup(String id, String name, String... members) {
-        graph.stub("/groups/" + id, "{\"id\":\"" + id + "\",\"displayName\":\"" + name + "\"}");
-        List<String> json = new ArrayList<>();
-        for (String member : members) {
-            json.add("{\"@odata.type\":\"#microsoft.graph.user\",\"id\":\"" + member + "\"}");
-        }
-        graph.stub("/groups/" + id + "/members", "{\"value\":[" + String.join(",", json) + "]}");
-    }
-
-    private static Change change(List<ExtractEvent> events, String kind, String nativeId) {
-        return changes(events).stream().filter(c -> c.getEntity().getRef().equals(ref(kind, nativeId)))
-                .findFirst().orElseThrow();
-    }
-
-    @Test
-    void aPassThatNamesUsersAndGroupsReadsTheDirectoryInFullAndNoSite() throws Exception {
-        graph.stub("/users/delta", MicrosoftFixtures.deltaJson(directoryLink("users", "u1"),
-                userJson("user-1", "Ada"), userJson("user-2", "Grace")));
-        graph.stub("/groups/delta", MicrosoftFixtures.deltaJson(directoryLink("groups", "g1"),
-                "{\"id\":\"group-1\",\"displayName\":\"Team\",\"members@delta\":[{\"id\":\"user-1\"}]}",
-                "{\"id\":\"group-1\",\"members@delta\":[{\"id\":\"user-2\"}]}"));
-        stubGroup("group-1", "Team", "user-1", "user-2");
-
-        List<ExtractEvent> events = extract(ExtractRequest.newBuilder().setConnection(siteA())
-                .addKinds("user").addKinds("group").build());
-
-        assertThat(graph.requestsTo("/sites/site-a")).isEmpty();
-        assertThat(changes(events)).extracting(c -> c.getEntity().getRef().getKind(),
-                c -> c.getEntity().getRef().getNativeId(), Change::getOperation, Change::getSource)
-                .containsExactly(
-                        tuple("user", "user-1", ChangeOperation.CHANGE_OPERATION_UPSERT,
-                                ChangeSource.CHANGE_SOURCE_CRAWL),
-                        tuple("user", "user-2", ChangeOperation.CHANGE_OPERATION_UPSERT,
-                                ChangeSource.CHANGE_SOURCE_CRAWL),
-                        tuple("group", "group-1", ChangeOperation.CHANGE_OPERATION_UPSERT,
-                                ChangeSource.CHANGE_SOURCE_CRAWL));
-        assertThat(change(events, "user", "user-1").getEntity().getPayload().unpack(GraphUser.class)
-                .getDisplayName()).isEqualTo("Ada");
-        assertThat(change(events, "group", "group-1").getEntity().getPayload().unpack(GraphGroupMembers.class)
-                .getMembersList()).hasSize(2);
-        assertThat(graph.requestsTo("/groups/group-1")).hasSize(1);
-        ScopeCompleted connection = connectionMarker(events);
-        assertThat(connection.getEnumeratedKindsList()).containsExactly("user", "group");
-        assertThat(connection.getEntityCountsMap()).containsExactly(Map.entry("group", 1L), Map.entry("user", 2L));
-        assertThat(pass(events).getCursorsList()).containsExactly(directoryCursor("u1", "g1"));
-    }
-
-    @Test
-    void aPassFromTheConnectionCursorReadsChangedUsersAgainAndSendsRemovalsAsDeletes() {
-        graph.stub("/users/delta?$deltatoken=u1", MicrosoftFixtures.deltaJson(directoryLink("users", "u2"),
-                "{\"id\":\"user-1\",\"displayName\":\"Ada L\"}",
-                "{\"id\":\"user-2\",\"@removed\":{\"reason\":\"changed\"}}",
-                "{\"id\":\"user-3\",\"displayName\":\"Gone\"}"));
-        graph.stub("/users/user-1", userJson("user-1", "Ada Lovelace"));
-        graph.stub("/users/user-3", FakeGraphServer.error(404, "Request_ResourceNotFound", Map.of()));
-
-        List<ExtractEvent> events = extract(ExtractRequest.newBuilder().setConnection(siteA()).addKinds("user")
-                .addSince(directoryCursor("u1", "g1")).build());
-
-        assertThat(graph.requestsTo("/users/delta")).extracting(r -> r.query()).containsExactly("$deltatoken=u1");
-        assertThat(graph.requestsTo("/groups/delta")).isEmpty();
-        assertThat(changes(events)).extracting(c -> c.getEntity().getRef().getNativeId(), Change::getOperation,
-                Change::getSource).containsExactly(
-                        tuple("user-1", ChangeOperation.CHANGE_OPERATION_UPSERT, ChangeSource.CHANGE_SOURCE_INCREMENTAL),
-                        tuple("user-2", ChangeOperation.CHANGE_OPERATION_DELETE, ChangeSource.CHANGE_SOURCE_INCREMENTAL),
-                        tuple("user-3", ChangeOperation.CHANGE_OPERATION_DELETE, ChangeSource.CHANGE_SOURCE_INCREMENTAL));
-        assertThat(change(events, "user", "user-1").getEntity().getTitle()).isEqualTo("Ada Lovelace");
-        assertThat(connectionMarker(events).getEnumeratedKindsList()).isEmpty();
-        assertThat(pass(events).getCursorsList()).containsExactly(directoryCursor("u2", "g1"));
-    }
-
-    @Test
-    void anExpiredDirectoryCursorFailsThePassUnlessItAsksForAResweep() throws Exception {
-        graph.stub("/groups/delta?$deltatoken=stale", FakeGraphServer.error(410, "syncStateNotFound", Map.of()));
-        graph.stub("/groups/delta", MicrosoftFixtures.deltaJson(directoryLink("groups", "g2"),
-                "{\"id\":\"group-1\",\"displayName\":\"Team\"}"));
-        stubGroup("group-1", "Team");
-        ExtractRequest request = ExtractRequest.newBuilder().setConnection(siteA()).addKinds("group")
-                .addSince(directoryCursor("", "stale")).build();
-
-        StatusRuntimeException failed = assertThrows(StatusRuntimeException.class, () -> extract(request));
-        assertThat(failed.getStatus().getCode()).isEqualTo(Status.Code.FAILED_PRECONDITION);
-        assertThat(errorInfo(failed).getReason()).isEqualTo("CURSOR_EXPIRED");
-        assertThat(errorInfo(failed).getMetadataMap()).containsEntry("scope", "microsoft:conn-1");
-
-        List<ExtractEvent> events = extract(request.toBuilder()
-                .setOnExpiredCursor(ExpiredCursorPolicy.EXPIRED_CURSOR_POLICY_RESWEEP).build());
-
-        assertThat(changes(events)).extracting(Change::getSource).containsExactly(ChangeSource.CHANGE_SOURCE_CRAWL);
-        assertThat(connectionMarker(events).getEnumeratedKindsList()).containsExactly("group");
-        assertThat(pass(events).getCursorsList()).containsExactly(directoryCursor("", "g2"));
     }
 }

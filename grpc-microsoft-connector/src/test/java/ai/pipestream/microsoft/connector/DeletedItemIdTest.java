@@ -44,7 +44,7 @@ class DeletedItemIdTest {
         String name = InProcessServerBuilder.generateName();
         connectorServer = InProcessServerBuilder.forName(name)
                 .directExecutor()
-                .addService(new ConnectorCrawlerServiceImpl())
+                .addService(new ConnectorCrawlerServiceImpl(FakeIntegrationCore.PLAINTEXT))
                 .build()
                 .start();
         connectorChannel = InProcessChannelBuilder.forName(name).directExecutor().build();

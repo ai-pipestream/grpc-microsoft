@@ -1,0 +1,21 @@
+path: entities/x-group_member.md
+target_uri: urn:okf:0.2:microsoft:entity:x-group_member
+media_type: text/plain
+kind: entity
+capture: CAPTURED
+resource_body: x-group_member
+---
+---
+type: Entity
+title: x-group_member
+resource: "urn:okf:0.2:microsoft:entity:x-group_member"
+generated: { by: "process:grpc-microsoft/okf-producer", at: "2025-12-06T05:46:40.005Z" }
+sources:
+  - resource: "urn:okf:0.2:microsoft:entity:x-group_member"
+    title: x-group_member
+    author: "process:grpc-microsoft/okf-producer"
+    last_modified: "2025-12-06T05:46:40.005Z"
+graph_id: x-group_member
+---
+
+Captured Graph entity `x-group_member`.

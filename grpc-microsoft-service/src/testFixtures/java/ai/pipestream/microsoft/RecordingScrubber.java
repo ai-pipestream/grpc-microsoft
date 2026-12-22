@@ -113,6 +113,8 @@ final class RecordingScrubber {
             boolean change = node.has("ChangeToken") && node.has("ChangeType");
             for (Map.Entry<String, JsonNode> entry : node.properties()) {
                 JsonNode value = entry.getValue();
+                // A GUID is replaced as one wherever it stands: a link's permission can have its item's.
+                boolean encodedId = value.isTextual() && !guid(value.asText()) && permission(node);
                 if (directory && !DIRECTORY_KEPT.contains(entry.getKey())
                         && !entry.getKey().endsWith("DateTime") && (value.isTextual()
                         || (value.isArray() && !value.isEmpty() && value.get(0).isTextual()))) {
@@ -129,7 +131,7 @@ final class RecordingScrubber {
                         out.put(entry.getKey(), value.asText().startsWith(LIVE_RUN_PREFIX) ? value.asText()
                                 : name("principal", value.asText(), "Principal %d"));
                     }
-                } else if (entry.getKey().equals("shareId") && value.isTextual() && permission(node)) {
+                } else if (entry.getKey().equals("shareId") && encodedId) {
                     // A share id is the sharing URL, base64-encoded.
                     out.put(entry.getKey(), value.asText().equals(node.path("id").asText())
                             ? placeholder("permission", value.asText(), "permission-%04d")
@@ -143,7 +145,7 @@ final class RecordingScrubber {
                 } else if (entry.getKey().equals("displayName") && value.isTextual()
                         && IDENTITIES.contains(parentKey)) {
                     out.put(entry.getKey(), placeholder("name", value.asText(), "Identity %d"));
-                } else if (entry.getKey().equals("id") && value.isTextual() && permission(node)) {
+                } else if (entry.getKey().equals("id") && encodedId) {
                     // A permission id can be the grantee's sign-in name, base64-encoded.
                     String id = placeholder("permission", value.asText(), "permission-%04d");
                     if (value.asText().length() >= ENCODED_ID_LENGTH) {
@@ -395,6 +397,11 @@ final class RecordingScrubber {
     private String placeholder(String kind, String real, String format) {
         return placeholders.computeIfAbsent(kind + "\n" + real,
                 key -> String.format(Locale.ROOT, format, counters.merge(kind, 1, Integer::sum)));
+    }
+
+    /** Whether a value is one GUID and nothing else. */
+    private static boolean guid(String value) {
+        return value.length() == 36 && guidAt(value, 0);
     }
 
     /** Whether a GUID (8-4-4-4-12 hex digits) starts at {@code at}. */
