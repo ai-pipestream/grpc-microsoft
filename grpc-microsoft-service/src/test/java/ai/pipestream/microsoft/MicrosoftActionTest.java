@@ -26,7 +26,6 @@ import ai.pipestream.microsoft.v1.ListItemPatch;
 import ai.pipestream.microsoft.v1.ListItemRef;
 import ai.pipestream.microsoft.v1.ListItemTarget;
 import ai.pipestream.microsoft.v1.UpdateListItemFieldsRequest;
-import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.Duration;
@@ -73,7 +72,7 @@ class MicrosoftActionTest {
         graph = FakeGraphServer.start();
         graph.stub(TOKEN, "{\"access_token\":\"tok-1\",\"expires_in\":3600}");
         service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
-                GrpcTransport.from(Map.of()), MicrosoftSessions.newHttpClient(),
+                TestTransport.PLAINTEXT, MicrosoftSessions.newHttpClient(),
                 InstantSource.fixed(NOW));
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(Executors.newVirtualThreadPerTaskExecutor())

@@ -23,7 +23,6 @@ import ai.pipestream.microsoft.v1.Drive;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.SharePointList;
 import ai.pipestream.microsoft.v1.Site;
-import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.Descriptors.FieldDescriptor;
@@ -77,7 +76,7 @@ class MicrosoftConnectorServiceTest {
 
     private void serve(MicrosoftLimits limits) throws Exception {
         service = new MicrosoftConnectorGrpcService(limits,
-                GrpcTransport.from(Map.of()), MicrosoftSessions.newHttpClient(),
+                TestTransport.PLAINTEXT, MicrosoftSessions.newHttpClient(),
                 InstantSource.fixed(NOW));
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(Executors.newVirtualThreadPerTaskExecutor())

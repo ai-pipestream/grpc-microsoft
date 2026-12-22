@@ -22,7 +22,6 @@ import ai.pipestream.microsoft.v1.PermissionTarget;
 import ai.pipestream.microsoft.v1.RemoveGroupMemberRequest;
 import ai.pipestream.microsoft.v1.SetSiteRoleInheritanceRequest;
 import ai.pipestream.microsoft.v1.SiteSecurable;
-import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.protobuf.Message;
 import io.grpc.ManagedChannel;
@@ -67,7 +66,7 @@ class MicrosoftAccessActionTest {
         graph.stub("/sites/" + SITE, "{\"id\":\"" + SITE + "\",\"name\":\"a\",\"webUrl\":\"" + graph.baseUrl()
                 + "/sites/a\"}");
         service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
-                GrpcTransport.from(Map.of()), MicrosoftSessions.newHttpClient(),
+                TestTransport.PLAINTEXT, MicrosoftSessions.newHttpClient(),
                 InstantSource.fixed(Instant.parse("2026-12-15T12:00:00Z")));
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(Executors.newVirtualThreadPerTaskExecutor())

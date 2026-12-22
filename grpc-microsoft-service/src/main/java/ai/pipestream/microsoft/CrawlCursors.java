@@ -67,6 +67,10 @@ public final class CrawlCursors {
                 || !cursor.getListDeltaLinksMap().keySet().containsAll(cursor.getUnreadListItemsMap().keySet())) {
             throw new IllegalArgumentException("the cursor names items of a drive or list it holds no link of");
         }
+        if (cursor.getSecurityChangeTokensMap().keySet().stream().anyMatch(scope ->
+                !cursor.containsDriveDeltaLinks(scope) && !cursor.containsListDeltaLinks(scope))) {
+            throw new IllegalArgumentException("the cursor holds a change token of a drive or list it holds no link of");
+        }
         if (!cursor.getSitesDeltaLink().isEmpty()) {
             GraphLinks.requireDeltaLink(graphBaseUrl, cursor.getSitesDeltaLink(), "sites");
         }
@@ -92,7 +96,7 @@ public final class CrawlCursors {
      *
      * @param cursor the cursor of the last pass
      * @param scope the drive or list
-     * @return its link and unread items; the start when the cursor holds no link of it
+     * @return its link, unread items and change token; the start when the cursor holds no link of it
      */
     static ItemSweep.Position position(CrawlCursorOrBuilder cursor, SweepScope scope) {
         boolean drive = scope.kind() == MicrosoftEntity.EntityCase.DRIVE_ITEM;
@@ -101,7 +105,8 @@ public final class CrawlCursors {
         UnreadItems unread = drive
                 ? cursor.getUnreadDriveItemsOrDefault(scope.id(), UnreadItems.getDefaultInstance())
                 : cursor.getUnreadListItemsOrDefault(scope.id(), UnreadItems.getDefaultInstance());
-        return link.isEmpty() ? ItemSweep.Position.START : new ItemSweep.Position(link, unread.getItemIdsList());
+        return link.isEmpty() ? ItemSweep.Position.START : new ItemSweep.Position(link, unread.getItemIdsList(),
+                cursor.getSecurityChangeTokensOrDefault(scope.id(), ""));
     }
 
     /**
@@ -113,6 +118,10 @@ public final class CrawlCursors {
      */
     static void resume(CrawlCursor.Builder cursor, SweepScope scope, ItemSweep.Position position) {
         UnreadItems unread = UnreadItems.newBuilder().addAllItemIds(position.unread()).build();
+        cursor.removeSecurityChangeTokens(scope.id());
+        if (!position.changeToken().isEmpty()) {
+            cursor.putSecurityChangeTokens(scope.id(), position.changeToken());
+        }
         if (scope.kind() == MicrosoftEntity.EntityCase.DRIVE_ITEM) {
             cursor.removeDriveDeltaLinks(scope.id()).removeUnreadDriveItems(scope.id());
             if (!position.link().isEmpty()) {

@@ -94,15 +94,27 @@ final class ItemSweep {
      *
      * @param link the delta link; empty to enumerate everything
      * @param unread Graph ids of what the last sweep could not read
+     * @param changeToken the token of the site's change log the security of what the link covers was
+     *        read at; empty when it was not read or the log is not readable
      */
-    record Position(String link, List<String> unread) {
+    record Position(String link, List<String> unread, String changeToken) {
 
         /** Enumerates everything. */
-        static final Position START = new Position("", List.of());
+        static final Position START = new Position("", List.of(), "");
 
         /** Copies the ids. */
         Position {
             unread = List.copyOf(unread);
+        }
+
+        /** A position whose security was not read. */
+        Position(String link, List<String> unread) {
+            this(link, unread, "");
+        }
+
+        /** This position with another change token. */
+        Position at(String token) {
+            return new Position(link, unread, token);
         }
     }
 

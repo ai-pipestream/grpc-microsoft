@@ -29,7 +29,6 @@ import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -125,7 +124,7 @@ final class MicrosoftExtract {
                 continue;
             }
             String id = nativeId(cursor.getScope(), connectionId,
-                    Set.of(MicrosoftKinds.SITE, MicrosoftKinds.DRIVE, MicrosoftKinds.LIST), "since.scope");
+                    Set.of(MicrosoftKinds.DRIVE, MicrosoftKinds.LIST), "since.scope");
             if (!cursor.getCursor().isEmpty()) {
                 merge(since, cursor.getScope().getKind(), id, cursor.getCursor());
             }
@@ -176,11 +175,8 @@ final class MicrosoftExtract {
                         request.getOnExpiredCursor() == ExpiredCursorPolicy.EXPIRED_CURSOR_POLICY_RESWEEP, sink)
                         .run(directory, since);
         sink.completeConnection(request.getScopeCount() == 0, read, started);
-        pass.addAllCursors(sink.cursors());
-        if (read != null) {
-            pass.addCursors(ScopeCursor.newBuilder().setCursor(CrawlCursors.encode(read.cursor())));
-        }
         out.accept(ExtractEvent.newBuilder().setPassCompleted(pass
+                .addAllCursors(sink.startingOver())
                 .putAllEntityCounts(sink.totals())
                 .setErrors(sink.errors())
                 .setFull(result == null ? request.getSinceCount() == 0 : result.fullSweep())
@@ -219,7 +215,7 @@ final class MicrosoftExtract {
                 options.getDeltaPreferences(), options.getIncludeSystem(), request.getIncludeSecurity(), since);
     }
 
-    /** Adds the cursor of one scope to the merged cursor; it must hold that scope's entry alone. */
+    /** Adds the cursor of one drive or list to the merged cursor; it must hold that scope's entries alone. */
     private void merge(CrawlCursor.Builder since, String kind, String nativeId, String encoded) {
         CrawlCursor cursor;
         try {
@@ -228,20 +224,10 @@ final class MicrosoftExtract {
             throw invalid("since holds a cursor this connector did not return: " + e.getMessage());
         }
         CrawlCursor.Builder others = cursor.toBuilder();
-        boolean named = switch (kind) {
-            case MicrosoftKinds.DRIVE -> {
-                others.removeDriveDeltaLinks(nativeId).removeUnreadDriveItems(nativeId);
-                yield cursor.containsDriveDeltaLinks(nativeId);
-            }
-            case MicrosoftKinds.LIST -> {
-                others.removeListDeltaLinks(nativeId).removeUnreadListItems(nativeId);
-                yield cursor.containsListDeltaLinks(nativeId);
-            }
-            default -> {
-                others.removeSecurityChangeTokens(nativeId);
-                yield cursor.containsSecurityChangeTokens(nativeId);
-            }
-        };
+        boolean drive = kind.equals(MicrosoftKinds.DRIVE);
+        CrawlCursors.resume(others, drive ? SweepScope.drive(nativeId)
+                : new SweepScope(MicrosoftEntity.EntityCase.LIST_ITEM, nativeId), ItemSweep.Position.START);
+        boolean named = drive ? cursor.containsDriveDeltaLinks(nativeId) : cursor.containsListDeltaLinks(nativeId);
         if (!named || !others.build().equals(CrawlCursor.getDefaultInstance())) {
             throw invalid("since holds a cursor of " + kind + " " + nativeId + " that names another scope");
         }
@@ -264,12 +250,6 @@ final class MicrosoftExtract {
             throw invalid("since holds a connection-wide cursor that names a drive, list or site");
         }
         since.mergeFrom(cursor);
-    }
-
-    /** The cursor of a site: its change log token; empty when the log could not be read. */
-    private static String siteCursor(String token, String siteId) {
-        return token.isEmpty() ? "" : CrawlCursors.encode(CrawlCursor.newBuilder()
-                .putSecurityChangeTokens(siteId, token).build());
     }
 
     /** The native id a ref names; the ref must be one of these kinds of this connection. */
@@ -318,7 +298,8 @@ final class MicrosoftExtract {
         private final Map<String, String> siteOf = new HashMap<>();
         /** Sites whose security could not be read in full. */
         private final Set<String> securityGaps = new HashSet<>();
-        private final Map<String, ScopeCursor> cursors = new LinkedHashMap<>();
+        /** The empty cursors of the scopes the next pass starts over, which a marker cannot carry. */
+        private final List<ScopeCursor> startingOver = new ArrayList<>();
         /** The entity errors sent. */
         private int errors;
         /** The crawler of the pass, for the scopes it swept again. */
@@ -428,7 +409,7 @@ final class MicrosoftExtract {
                     : siteOf.getOrDefault(scope.getKind() + "/" + scope.getNativeId(), "");
         }
 
-        /** One drive or list sweep ended: its marker and its cursor. */
+        /** One drive or list sweep ended: its marker, with its cursor. */
         @Override
         public void snapshot(MicrosoftSnapshot snapshot, CrawlCursor resume) {
             boolean drive = !snapshot.getDriveId().isEmpty();
@@ -446,27 +427,39 @@ final class MicrosoftExtract {
                 listed.retainAll(kinds);
             }
             synchronized (lock) {
-                cursors.put(kind + "/" + nativeId, ScopeCursor.newBuilder().setScope(scope)
-                        .setCursor(CrawlCursors.encode(resume)).build());
-                out.accept(ExtractEvent.newBuilder().setScopeCompleted(ScopeCompleted.newBuilder()
+                completed(ScopeCompleted.newBuilder()
                         .setScope(scope)
                         .setSnapshotId(snapshot.getSnapshotId())
                         .putAllEntityCounts(counts.getOrDefault(kind + "/" + nativeId, Map.of()))
                         .setStartedAt(snapshot.getStartedAt())
                         .setCompletedAt(snapshot.getCompletedAt())
                         .addAllEnumeratedKinds(listed)
-                        .setReswept(crawler != null && crawler.resynced(sweep))).build());
+                        .setReswept(crawler != null && crawler.resynced(sweep)), resume);
             }
+        }
+
+        /**
+         * Sends the marker of a scope with the cursor the next pass resumes it from. An empty cursor,
+         * with which the next pass starts the scope over, is kept for the end of the pass.
+         */
+        private void completed(ScopeCompleted.Builder marker, CrawlCursor resume) {
+            String cursor = CrawlCursors.encode(resume);
+            if (cursor.isEmpty()) {
+                startingOver.add((marker.hasScope() ? ScopeCursor.newBuilder().setScope(marker.getScope())
+                        : ScopeCursor.newBuilder()).build());
+            }
+            out.accept(ExtractEvent.newBuilder().setScopeCompleted(marker.setCursor(cursor)).build());
         }
 
         /**
          * The marker of one site: its drives and, with lists, its lists are
          * listed in full on every pass; its groups and admins when security was
          * read; its ACLs when security was read, its lists were swept and every
-         * drive and list of it was swept in full.
+         * drive and list of it was swept in full. It has no cursor, since every
+         * pass reads all of that again.
          */
         @Override
-        public void site(String siteId, boolean full, String changeToken, Timestamp startedAt) {
+        public void site(String siteId, boolean full, Timestamp startedAt) {
             EntityRef scope = MicrosoftEntities.ref(connectionId, MicrosoftKinds.SITE, siteId);
             synchronized (lock) {
                 List<String> listed = new ArrayList<>(List.of(MicrosoftKinds.DRIVE));
@@ -482,10 +475,6 @@ final class MicrosoftExtract {
                 }
                 if (!kinds.isEmpty()) {
                     listed.retainAll(kinds);
-                }
-                if (security) {
-                    cursors.put(MicrosoftKinds.SITE + "/" + siteId, ScopeCursor.newBuilder().setScope(scope)
-                            .setCursor(siteCursor(changeToken, siteId)).build());
                 }
                 out.accept(ExtractEvent.newBuilder().setScopeCompleted(ScopeCompleted.newBuilder()
                         .setScope(scope)
@@ -516,7 +505,8 @@ final class MicrosoftExtract {
         /**
          * The marker of what belongs to no site or group: the sites, listed in
          * full when the pass named none, and the users and groups when they were
-         * enumerated in full.
+         * enumerated in full. Its cursor is the directory's; it has none when
+         * the pass read no directory kind.
          */
         void completeConnection(boolean everySite, DirectoryPass.Result directory, Instant started) {
             synchronized (lock) {
@@ -529,16 +519,18 @@ final class MicrosoftExtract {
                     marker.addEnumeratedKinds(MicrosoftKinds.SITE);
                 }
                 if (directory != null) {
-                    marker.addAllEnumeratedKinds(directory.listed()).setReswept(directory.reswept());
+                    completed(marker.addAllEnumeratedKinds(directory.listed()).setReswept(directory.reswept()),
+                            directory.cursor());
+                } else {
+                    out.accept(ExtractEvent.newBuilder().setScopeCompleted(marker).build());
                 }
-                out.accept(ExtractEvent.newBuilder().setScopeCompleted(marker).build());
             }
         }
 
-        /** The cursor of every site, drive and list the pass completed; the directory's is added by the pass. */
-        List<ScopeCursor> cursors() {
+        /** The scopes the next pass starts over, each with an empty cursor. */
+        List<ScopeCursor> startingOver() {
             synchronized (lock) {
-                return List.copyOf(cursors.values());
+                return List.copyOf(startingOver);
             }
         }
 

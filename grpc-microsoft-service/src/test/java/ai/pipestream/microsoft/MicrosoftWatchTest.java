@@ -18,7 +18,6 @@ import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.ExtractOptions;
 import ai.pipestream.microsoft.v1.LifecycleEvent;
-import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.protobuf.Duration;
 import io.grpc.ManagedChannel;
@@ -29,7 +28,6 @@ import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
 import java.time.InstantSource;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -83,7 +81,7 @@ class MicrosoftWatchTest {
         graph = FakeGraphServer.start();
         graph.stub(TOKEN, "{\"access_token\":\"tok-1\",\"expires_in\":3600}");
         service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
-                GrpcTransport.from(Map.of()), MicrosoftSessions.newHttpClient(),
+                TestTransport.PLAINTEXT, MicrosoftSessions.newHttpClient(),
                 InstantSource.system());
         service.notifications(bus, "process-tenant");
         String name = InProcessServerBuilder.generateName();

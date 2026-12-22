@@ -15,6 +15,7 @@ dependencies {
     testFixturesImplementation(libs.opennlp.api)
 
     testImplementation(libs.integration.host)
+    testImplementation(testFixtures(libs.integration.server.support))
     testImplementation(libs.grpc.inprocess)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj)

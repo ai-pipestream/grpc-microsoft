@@ -28,7 +28,6 @@ import ai.pipestream.microsoft.v1.SiteAdmins;
 import ai.pipestream.microsoft.v1.SiteGroupMembers;
 import ai.pipestream.microsoft.v1.SitePrincipalType;
 import ai.pipestream.microsoft.v1.SiteRoleAssignment;
-import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
@@ -36,7 +35,6 @@ import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -79,7 +77,7 @@ class MicrosoftConnectorAccessIT {
                 .build();
         String name = InProcessServerBuilder.generateName();
         try (MicrosoftConnectorGrpcService connector = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
-                GrpcTransport.from(Map.of()))) {
+                TestTransport.PLAINTEXT)) {
             Server server = InProcessServerBuilder.forName(name).executor(Executors.newVirtualThreadPerTaskExecutor())
                     .addService(connector).build().start();
             ManagedChannel channel = InProcessChannelBuilder.forName(name).build();

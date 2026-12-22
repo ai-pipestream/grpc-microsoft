@@ -161,9 +161,11 @@ message CrawlCursor {
   // `@odata.deltaLink` of the site catalog (`/sites/delta`), when the pass
   // enumerated sites.
   string sites_delta_link = 3;
-  // Site id to the change token the site's SharePoint change log was read
-  // to by the last pass that read security. The next pass reads the log
-  // from it to find the items whose role assignments moved.
+  // Drive id, or `site_id/list_id`, to the change token its site's
+  // SharePoint change log was read to before its last sweep, which read
+  // security. The next sweep reads the log from it to find the items whose
+  // role assignments moved. A drive or list with a delta link and no token
+  // is swept in full by a pass that reads security and can read the log.
   map<string, string> security_change_tokens = 4;
   // `@odata.deltaLink` of the Entra users (`/users/delta`) the last pass
   // that read users ended on.

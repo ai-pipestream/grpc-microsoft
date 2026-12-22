@@ -103,7 +103,7 @@ public final class MicrosoftServer {
         if (receiverOn) {
             NotificationReceiver receiver = NotificationReceiver.start(
                     intSetting(NotificationReceiver.ENV_PORT, receiverPort, 0),
-                    clientState, bus, java.time.Clock.systemUTC());
+                    clientState, bus, java.time.Clock.systemUTC(), transport.httpsContext());
             closables.add(receiver);
             LOG.log(System.Logger.Level.INFO, "microsoft-proxy notification receiver on port {0}",
                     receiver.port());

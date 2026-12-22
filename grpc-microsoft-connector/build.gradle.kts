@@ -9,6 +9,7 @@ dependencies {
     implementation(project(":grpc-microsoft-api"))
     implementation(libs.integration.api)
     implementation(libs.integration.server.support)
+    implementation(libs.grpc.netty.shaded)
     implementation(libs.grpc.protobuf)
     implementation(libs.grpc.stub)
     implementation(libs.grpc.services)
@@ -18,6 +19,7 @@ dependencies {
     compileOnly(libs.tomcat.annotations)
     runtimeOnly(libs.log4j.core)
 
+    testImplementation(testFixtures(libs.integration.server.support))
     testImplementation(libs.grpc.inprocess)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj)

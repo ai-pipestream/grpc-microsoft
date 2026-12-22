@@ -1,16 +1,19 @@
 package ai.pipestream.microsoft.connector;
 
 import ai.pipestream.integration.v1.Change;
-import ai.pipestream.integration.v1.ListConnectorsRequest;
 import ai.pipestream.server.GrpcTransport;
+import ai.pipestream.server.TestAuthority;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
-import io.grpc.Status;
 import io.grpc.health.v1.HealthCheckRequest;
 import io.grpc.health.v1.HealthCheckResponse;
 import io.grpc.health.v1.HealthGrpc;
+import java.net.InetSocketAddress;
+import java.nio.file.Path;
 import java.util.Iterator;
 import java.util.Map;
+import microsoft.graph.connectors.contracts.grpc.AuthenticationData;
+import microsoft.graph.connectors.contracts.grpc.ConnectionManagementServiceGrpc;
 import microsoft.graph.connectors.contracts.grpc.ConnectorCrawlerServiceGrpc;
 import microsoft.graph.connectors.contracts.grpc.ConnectorInfoServiceGrpc;
 import microsoft.graph.connectors.contracts.grpc.CrawlCheckpoint;
@@ -19,15 +22,17 @@ import microsoft.graph.connectors.contracts.grpc.CustomConfiguration;
 import microsoft.graph.connectors.contracts.grpc.GetBasicConnectorInfoRequest;
 import microsoft.graph.connectors.contracts.grpc.GetCrawlStreamRequest;
 import microsoft.graph.connectors.contracts.grpc.OperationResult;
+import microsoft.graph.connectors.contracts.grpc.ValidateAuthenticationRequest;
+import microsoft.graph.connectors.contracts.grpc.ValidateAuthenticationResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ConnectorServerTest {
 
-    private static final GrpcTransport TRANSPORT = GrpcTransport.from(Map.of());
     /** More than gRPC accepts when no limit is set. */
     private static final int FIVE_MIB = 5 * 1024 * 1024;
 
@@ -46,8 +51,8 @@ class ConnectorServerTest {
 
     @Test
     void bindsAndServesInfoAndHealth() throws Exception {
-        server = ConnectorServer.start(TRANSPORT, 0);
-        channel = TRANSPORT.channel("127.0.0.1:" + server.getPort()).build();
+        server = ConnectorServer.start(FakeIntegrationCore.PLAINTEXT, ConnectorServer.DEFAULT_GRPC_HOST, 0);
+        channel = FakeIntegrationCore.PLAINTEXT.channel("127.0.0.1:" + server.getPort()).build();
 
         assertThat(HealthGrpc.newBlockingStub(channel)
                 .check(HealthCheckRequest.getDefaultInstance())
@@ -64,8 +69,8 @@ class ConnectorServerTest {
             Change change = FakeIntegrationCore.upsertFile("file-1", "notes.txt");
             core.changes.add(change.toBuilder().setEntity(change.getEntity().toBuilder()
                     .setFingerprint("x".repeat(FIVE_MIB))).build());
-            server = ConnectorServer.start(TRANSPORT, 0);
-            channel = TRANSPORT.channel("127.0.0.1:" + server.getPort()).build();
+            server = ConnectorServer.start(FakeIntegrationCore.PLAINTEXT, ConnectorServer.DEFAULT_GRPC_HOST, 0);
+            channel = FakeIntegrationCore.PLAINTEXT.channel("127.0.0.1:" + server.getPort()).build();
             String marker = "m".repeat(FIVE_MIB);
 
             Iterator<CrawlStreamBit> bits = ConnectorCrawlerServiceGrpc.newBlockingStub(channel)
@@ -85,18 +90,39 @@ class ConnectorServerTest {
     }
 
     @Test
-    void aConnectionWithoutPlaintextNeedsACoreThatServesTls() throws Exception {
-        FakeIntegrationCore core = new FakeIntegrationCore();
-        channel = IntegrationClients.channel(TRANSPORT, ConnectorCustomConfig.parse(
-                core.config(false).replace("\"plaintext\":true", "\"plaintext\":false"), ""));
+    void itListensForTheAgentWithoutTlsOnTheLoopbackAddressAloneAndCallsTheCoreOverTlsWithItsToken(
+            @TempDir Path directory) throws Exception {
+        TestAuthority authority = TestAuthority.in(directory);
+        TestAuthority.Identity identity = authority.issue("core");
+        GrpcTransport coreSide = GrpcTransport.from(Map.of(
+                GrpcTransport.ENV_TLS_CERT_FILE, identity.certificate().toString(),
+                GrpcTransport.ENV_TLS_KEY_FILE, identity.key().toString(),
+                GrpcTransport.ENV_AUTH_TOKENS, "adapter-token"));
+        FakeIntegrationCore core = new FakeIntegrationCore(coreSide);
         try {
-            assertThatThrownBy(() -> IntegrationClients.catalog(channel)
-                    .listConnectors(ListConnectorsRequest.getDefaultInstance()))
-                    .satisfies(failure -> assertThat(Status.fromThrowable(failure).getCode())
-                            .isEqualTo(Status.Code.UNAVAILABLE));
+            server = ConnectorServer.start(GrpcTransport.from(Map.of(
+                    GrpcTransport.ENV_TLS_TRUST_FILE, authority.certificate().toString(),
+                    GrpcTransport.ENV_CALL_TOKEN, "adapter-token")), ConnectorServer.DEFAULT_GRPC_HOST, 0);
+            channel = FakeIntegrationCore.PLAINTEXT.channel("127.0.0.1:" + server.getPort()).build();
+
+            ValidateAuthenticationResponse answer = ConnectionManagementServiceGrpc.newBlockingStub(channel)
+                    .validateAuthentication(ValidateAuthenticationRequest.newBuilder()
+                            .setAuthenticationData(AuthenticationData.newBuilder().setDatasourceUrl(core.target()))
+                            .build());
+
+            assertThat(answer.getStatus().getResult()).isEqualTo(OperationResult.Success);
+            assertThat(server.getListenSockets()).singleElement().isInstanceOfSatisfying(InetSocketAddress.class,
+                    address -> assertThat(address.getAddress().isLoopbackAddress()).isTrue());
         } finally {
             core.close();
         }
+    }
+
+    @Test
+    void aHostThatDoesNotResolveIsRefusedByName() {
+        assertThatThrownBy(() -> ConnectorServer.start(FakeIntegrationCore.PLAINTEXT, "no-such-host.invalid", 0))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("CONNECTOR_GRPC_HOST").hasMessageContaining("no-such-host.invalid");
     }
 
     @Test

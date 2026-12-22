@@ -32,13 +32,13 @@ class MicrosoftCorePassTest {
         graph.stub("/sites/site-a", MicrosoftFixtures.siteJson("site-a", "a"));
         graph.stub("/sites/site-a/drives", MicrosoftFixtures.drivesJson(MicrosoftFixtures.driveJson("drive-1",
                 "Docs")));
-        start(GrpcTransport.from(Map.of()));
+        start(TestTransport.PLAINTEXT);
     }
 
     /** Starts a core of a given transport. */
     private void start(GrpcTransport transport) throws Exception {
         core = CorePasses.start(new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
-                GrpcTransport.from(Map.of())),
+                TestTransport.PLAINTEXT),
                 ConnectionContext.newBuilder().setSettings(Any.pack(ConnectorSettings.newBuilder()
                                 .setTenantId("tenant-1").setClientId("client-1").setGraphBaseUrl(graph.baseUrl())
                                 .setAuthority(graph.baseUrl()).addSiteIds("site-a").build()))
@@ -151,6 +151,34 @@ class MicrosoftCorePassTest {
         assertThat(core.assets().get("drive_item:drive-1/file-1").getTitle()).isEqualTo("renamed.txt");
     }
 
+    @Test
+    void aPassThatFailsLateIsResumedAfterTheDrivesItFinished() {
+        String second = "/drives/drive-2/root/delta";
+        graph.stub("/sites/site-a/drives", MicrosoftFixtures.drivesJson(
+                MicrosoftFixtures.driveJson("drive-1", "Docs"), MicrosoftFixtures.driveJson("drive-2", "Plans")));
+        stubDrive(10);
+        graph.stub(second, FakeGraphServer.error(401, "InvalidAuthenticationToken", Map.of()));
+
+        CorePasses.Finished failed = core.extract(StartExtractRequest.getDefaultInstance());
+
+        assertThat(failed.run().getState()).isEqualTo(RunState.RUN_STATE_FAILED);
+        assertThat(core.cursors()).extracting(cursor -> cursor.getScope().getNativeId()).containsExactly("drive-1");
+        assertThat(core.assets()).containsKey("drive_item:drive-1/file-1");
+
+        graph.stub(second, MicrosoftFixtures.deltaJson(graph.baseUrl() + second + "?token=p1",
+                MicrosoftFixtures.fileJson("plan-1", "plan.txt", "drive-2")));
+        int read = graph.requestsTo("/drives/drive-1/root/delta").size();
+
+        CorePasses.Finished resumed = core.extract(StartExtractRequest.newBuilder().setResume(true).build());
+
+        assertThat(resumed.run().getState()).isEqualTo(RunState.RUN_STATE_COMPLETED);
+        assertThat(graph.requestsTo("/drives/drive-1/root/delta")).hasSize(read + 1)
+                .last().satisfies(request -> assertThat(request.query()).isEqualTo("token=t" + read));
+        assertThat(core.assets()).containsKey("drive_item:drive-2/plan-1");
+        assertThat(core.cursors()).extracting(cursor -> cursor.getScope().getNativeId())
+                .containsExactlyInAnyOrder("drive-1", "drive-2");
+    }
+
     /** The list columns of a file, with a note of {@code bytes} characters. */
     private static String columns(int bytes) {
         return "{\"fields\":{\"Notes\":\"" + "x".repeat(bytes) + "\"}}";
@@ -171,7 +199,8 @@ class MicrosoftCorePassTest {
     @Test
     void anItemOverTheCoresLimitIsAnErrorAndThePassGoesOn() throws Exception {
         core.close();
-        start(GrpcTransport.from(Map.of("GRPC_MAX_MESSAGE_BYTES", "1048576")));
+        start(GrpcTransport.from(Map.of(GrpcTransport.ENV_SECURITY, "plaintext",
+                "GRPC_MAX_MESSAGE_BYTES", "1048576")));
         stubDrive(10);
         graph.stub("/drives/drive-1/items/file-1/listItem", columns(2 * 1024 * 1024));
 

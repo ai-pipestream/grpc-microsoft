@@ -12,6 +12,7 @@ import ai.pipestream.integration.v1.EntityError;
 import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.integration.v1.EntityServiceGrpc;
 import ai.pipestream.integration.v1.FetchEntityRequest;
+import ai.pipestream.integration.v1.GetCheckpointRequest;
 import ai.pipestream.integration.v1.GetRunRequest;
 import ai.pipestream.integration.v1.InvokeEntityActionRequest;
 import ai.pipestream.integration.v1.LedgerServiceGrpc;
@@ -19,6 +20,7 @@ import ai.pipestream.integration.v1.ListAssetsRequest;
 import ai.pipestream.integration.v1.ListAssetsResponse;
 import ai.pipestream.integration.v1.RegisterConnectorRequest;
 import ai.pipestream.integration.v1.Run;
+import ai.pipestream.integration.v1.ScopeCursor;
 import ai.pipestream.integration.v1.StartExtractRequest;
 import ai.pipestream.integration.v1.WatchRunRequest;
 import ai.pipestream.integration.v1.WatchRunResponse;
@@ -80,7 +82,7 @@ final class CorePasses implements AutoCloseable {
      * @param connection the settings and secrets of the connection
      */
     static CorePasses start(MicrosoftConnectorGrpcService connector, ConnectionContext connection) throws Exception {
-        return start(connector, connection, GrpcTransport.from(Map.of()));
+        return start(connector, connection, TestTransport.PLAINTEXT);
     }
 
     /**
@@ -131,6 +133,12 @@ final class CorePasses implements AutoCloseable {
     Entity fetch(EntityRef ref) {
         return EntityServiceGrpc.newBlockingStub(channel).fetchEntity(FetchEntityRequest.newBuilder().setRef(ref)
                 .build()).next().getFrame().getEntity();
+    }
+
+    /** The cursors of the connection's checkpoint. */
+    List<ScopeCursor> cursors() {
+        return LedgerServiceGrpc.newBlockingStub(channel).getCheckpoint(GetCheckpointRequest.newBuilder()
+                .setConnectionId(CONNECTION).build()).getCheckpoint().getCursorsList();
     }
 
     /** The rows of the ledger, by kind and native id. */

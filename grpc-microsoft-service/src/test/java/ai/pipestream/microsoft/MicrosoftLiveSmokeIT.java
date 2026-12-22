@@ -35,7 +35,6 @@ import ai.pipestream.microsoft.v1.ListSitesRequest;
 import ai.pipestream.microsoft.v1.ListSitesResponse;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
 import ai.pipestream.microsoft.v1.Site;
-import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.protobuf.Message;
 import io.grpc.ManagedChannel;
@@ -43,7 +42,6 @@ import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -155,7 +153,7 @@ class MicrosoftLiveSmokeIT {
                 .build();
         String name = InProcessServerBuilder.generateName();
         try (MicrosoftConnectorGrpcService connector = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
-                GrpcTransport.from(Map.of()))) {
+                TestTransport.PLAINTEXT)) {
             Server server = InProcessServerBuilder.forName(name)
                     .executor(Executors.newVirtualThreadPerTaskExecutor())
                     .addService(connector)
@@ -192,18 +190,19 @@ class MicrosoftLiveSmokeIT {
                 stub.extract(full).forEachRemaining(response -> first.add(response.getEvent()));
                 PassCompleted firstPass = first.getLast().getPassCompleted();
                 assertThat(firstPass.getFull()).isTrue();
-                assertThat(firstPass.getCursorsList()).isNotEmpty();
+                List<ScopeCursor> firstCursors = PassCursors.of(first);
+                assertThat(firstCursors).isNotEmpty();
                 assertThat(first).filteredOn(ExtractEvent::hasScopeCompleted)
                         .filteredOn(event -> event.getScopeCompleted().getScope().getKind().equals("drive"))
                         .allSatisfy(event -> assertThat(event.getScopeCompleted().getEnumeratedKindsList())
                                 .containsExactly("drive_item"));
                 List<ExtractEvent> second = new ArrayList<>();
-                stub.extract(full.toBuilder().addAllSince(firstPass.getCursorsList()).build())
+                stub.extract(full.toBuilder().addAllSince(firstCursors).build())
                         .forEachRemaining(response -> second.add(response.getEvent()));
                 PassCompleted secondPass = second.getLast().getPassCompleted();
                 assertThat(secondPass.getFull()).isFalse();
-                assertThat(secondPass.getCursorsList()).extracting(ScopeCursor::getScope)
-                        .containsExactlyInAnyOrderElementsOf(firstPass.getCursorsList().stream()
+                assertThat(PassCursors.of(second)).extracting(ScopeCursor::getScope)
+                        .containsExactlyInAnyOrderElementsOf(firstCursors.stream()
                                 .map(ScopeCursor::getScope).toList());
                 System.out.println("[MicrosoftLiveSmokeIT] ConnectorService Extract -> full pass "
                         + firstPass.getEntityCountsMap() + ", pass from its cursors "
@@ -232,7 +231,7 @@ class MicrosoftLiveSmokeIT {
                 readActions(stub, connection, siteId, drive, file);
                 entraGroup(stub, connection);
 
-                PassCompleted watched = firstWatchPass(channel, connection, firstPass.getCursorsList());
+                PassCompleted watched = firstWatchPass(channel, connection, firstCursors);
                 assertThat(watched.getPass()).isEqualTo(1);
                 assertThat(watched.getFull()).isFalse();
                 System.out.println("[MicrosoftLiveSmokeIT] ConnectorService WatchChanges -> first pass from the "

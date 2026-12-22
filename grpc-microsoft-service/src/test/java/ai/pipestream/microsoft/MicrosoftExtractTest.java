@@ -30,7 +30,6 @@ import ai.pipestream.microsoft.v1.DriveItemInclude;
 import ai.pipestream.microsoft.v1.ExtractOptions;
 import ai.pipestream.microsoft.v1.ListItemInclude;
 import ai.pipestream.microsoft.v1.CrawlCursor;
-import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.rpc.ErrorInfo;
@@ -75,7 +74,7 @@ class MicrosoftExtractTest {
         graph = FakeGraphServer.start();
         graph.stub(TOKEN, "{\"access_token\":\"tok-1\",\"expires_in\":3600}");
         service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
-                GrpcTransport.from(Map.of()), MicrosoftSessions.newHttpClient(),
+                TestTransport.PLAINTEXT, MicrosoftSessions.newHttpClient(),
                 InstantSource.fixed(NOW));
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(Executors.newVirtualThreadPerTaskExecutor())
@@ -219,7 +218,10 @@ class MicrosoftExtractTest {
         assertThat(pass.getFull()).isTrue();
         assertThat(pass.getEntityCountsMap()).containsEntry("site", 1L).containsEntry("drive", 1L)
                 .containsEntry("drive_item", 2L);
-        assertThat(pass.getCursorsList()).containsExactly(driveCursor("drive-1", "d1"));
+        assertThat(drive.getCursor()).isEqualTo(driveCursor("drive-1", "d1").getCursor());
+        assertThat(site.getCursor()).isEmpty();
+        assertThat(connectionMarker(events).getCursor()).isEmpty();
+        assertThat(pass.getCursorsList()).isEmpty();
     }
 
     @Test
@@ -271,7 +273,7 @@ class MicrosoftExtractTest {
         assertThat(marker(events, "drive", "drive-1").getEntityCountsMap())
                 .containsExactly(Map.entry("drive_item", 1L));
         assertThat(pass(events).getFull()).isFalse();
-        assertThat(pass(events).getCursorsList()).containsExactly(driveCursor("drive-1", "d2"));
+        assertThat(PassCursors.of(events)).containsExactly(driveCursor("drive-1", "d2"));
     }
 
     @Test
@@ -300,7 +302,7 @@ class MicrosoftExtractTest {
         assertThat(drive.getEnumeratedKindsList()).containsExactly("drive_item");
         assertThat(changes(events)).filteredOn(c -> c.getEntity().getRef().getNativeId().equals("drive-1/file-1"))
                 .extracting(Change::getSource).containsExactly(ChangeSource.CHANGE_SOURCE_CRAWL);
-        assertThat(pass(events).getCursorsList()).containsExactly(driveCursor("drive-1", "d3"));
+        assertThat(PassCursors.of(events)).containsExactly(driveCursor("drive-1", "d3"));
     }
 
     @Test
@@ -316,7 +318,7 @@ class MicrosoftExtractTest {
         assertThat(graph.requestsTo("/drives/drive-1/root/delta")).isEmpty();
         assertThat(changes(events)).extracting(c -> c.getEntity().getRef().getNativeId())
                 .containsExactly("site-a", "drive-2", "drive-2/root");
-        assertThat(pass(events).getCursorsList()).containsExactly(driveCursor("drive-2", "d1"));
+        assertThat(PassCursors.of(events)).containsExactly(driveCursor("drive-2", "d1"));
     }
 
     @Test
@@ -445,6 +447,7 @@ class MicrosoftExtractTest {
         assertThat(marker(full, "drive", "drive-1").getEnumeratedKindsList()).containsExactly("drive_item");
         assertThat(pass(full).getErrors()).isEqualTo(ItemSweep.UNREAD_LIMIT + 1);
         // An empty cursor: the drive is enumerated in full again.
+        assertThat(marker(full, "drive", "drive-1").getCursor()).isEmpty();
         assertThat(pass(full).getCursorsList()).containsExactly(
                 ScopeCursor.newBuilder().setScope(ref("drive", "drive-1")).build());
 
@@ -452,7 +455,7 @@ class MicrosoftExtractTest {
                 .addSince(driveCursor("drive-1", "d0")).build());
 
         assertThat(pass(changed).getErrors()).isEqualTo(ItemSweep.UNREAD_LIMIT + 1);
-        assertThat(pass(changed).getCursorsList()).containsExactly(driveCursor("drive-1", "d0"));
+        assertThat(PassCursors.of(changed)).containsExactly(driveCursor("drive-1", "d0"));
     }
 
     @Test

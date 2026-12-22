@@ -57,7 +57,7 @@ class MicrosoftRecordedPassTest {
     }
 
     private static ExtractRequest after(RecordedGraph.Pass pass) {
-        return secured().addAllSince(pass.completed().getCursorsList()).build();
+        return secured().addAllSince(pass.cursors()).build();
     }
 
     private static EntityRef ref(String kind, String nativeId) {
@@ -67,7 +67,7 @@ class MicrosoftRecordedPassTest {
     /** The cursors of a pass by scope. */
     private CrawlCursor cursor(RecordedGraph.Pass pass, EntityRef scope) {
         Map<EntityRef, String> cursors = new HashMap<>();
-        for (ScopeCursor cursor : pass.completed().getCursorsList()) {
+        for (ScopeCursor cursor : pass.cursors()) {
             cursors.put(cursor.getScope(), cursor.getCursor());
         }
         return CrawlCursors.decode(cursors.getOrDefault(scope, ""), "https://graph.microsoft.com/v1.0");
@@ -168,18 +168,19 @@ class MicrosoftRecordedPassTest {
         // The ACLs of the list's items may be missing, so the site's are not listed in full.
         assertThat(pass.markers().get("site/" + graph.siteId()).getEnumeratedKindsList())
                 .contains("list", "drive").doesNotContain("site_acl");
-        assertThat(pass.completed().getCursorsList()).extracting(ScopeCursor::getScope)
+        // The site has no cursor: each drive and list resumes from its own place in the site's change log.
+        assertThat(pass.cursors()).extracting(ScopeCursor::getScope)
                 .contains(ref("drive", graph.driveId()), ref("list", list(writeList)))
-                .doesNotContain(ref("list", list(coverageList)));
-        // The next pass reads the change log from before this one.
-        assertThat(cursor(pass, ref("site", graph.siteId())).getSecurityChangeTokensMap()).isEmpty();
+                .doesNotContain(ref("list", list(coverageList)), ref("site", graph.siteId()));
+        assertThat(cursor(pass, ref("drive", graph.driveId())).getSecurityChangeTokensMap())
+                .containsOnlyKeys(graph.driveId());
+        assertThat(cursor(pass, ref("list", list(writeList))).getSecurityChangeTokensMap())
+                .containsOnlyKeys(list(writeList));
     }
 
     @Test
     void anItemWhosePermissionsMovedAndCannotBeReadHoldsItsDriveBack() throws Exception {
         RecordedGraph.Pass first = graph.extract(secured().build(), PLAIN);
-        CrawlCursor site = cursor(first, ref("site", graph.siteId()));
-        assertThat(site.getSecurityChangeTokensMap()).containsOnlyKeys(graph.siteId());
         JsonNode shared = graph.driveItem("shared.txt");
         String listItemId = shared.path("sharepointIds").path("listItemId").asText();
         graph.leaveOut(shared.path("id").asText());
@@ -194,9 +195,9 @@ class MicrosoftRecordedPassTest {
         });
         assertThat(second.markers()).doesNotContainKey("drive/" + graph.driveId())
                 .containsKey("list/" + list(writeList));
-        assertThat(second.completed().getCursorsList()).extracting(ScopeCursor::getScope)
-                .doesNotContain(ref("drive", graph.driveId()));
-        assertThat(cursor(second, ref("site", graph.siteId()))).isEqualTo(site);
+        // The drive's stored cursor stays, and with it the place in the change log that names the item.
+        assertThat(second.cursors()).extracting(ScopeCursor::getScope)
+                .contains(ref("list", list(writeList))).doesNotContain(ref("drive", graph.driveId()));
     }
 
     @Test
@@ -237,6 +238,23 @@ class MicrosoftRecordedPassTest {
         assertThat(pass.markers()).containsKeys("drive/" + graph.driveId(), "list/" + list(coverageList))
                 .doesNotContainKeys("list/" + list(writeList), "site/" + graph.siteId());
         assertThat(pass.events()).noneMatch(event -> event.hasPassCompleted());
+        assertThat(pass.cursors()).extracting(ScopeCursor::getScope)
+                .contains(ref("drive", graph.driveId()), ref("list", list(coverageList)))
+                .doesNotContain(ref("list", list(writeList)));
+
+        graph = recorded();
+        RecordedGraph.Pass next = graph.extract(after(pass), PLAIN);
+
+        assertThat(next.failure()).isNull();
+        assertThat(next.errors()).isEmpty();
+        assertThat(next.markers().get("drive/" + graph.driveId()).getEnumeratedKindsList()).isEmpty();
+        assertThat(next.markers().get("list/" + list(coverageList)).getEnumeratedKindsList()).isEmpty();
+        assertThat(next.markers().get("list/" + list(writeList)).getEnumeratedKindsList())
+                .containsExactly("list_item");
+        assertThat(graph.requests()).filteredOn(url -> url.contains("/root/delta"))
+                .isNotEmpty().allMatch(url -> url.contains("token="));
+        // The log is read from where the drive left it, so a permission that moved since then is found.
+        assertThat(graph.requests()).anyMatch(url -> url.endsWith("/getchanges"));
     }
 
     @Test
@@ -248,7 +266,7 @@ class MicrosoftRecordedPassTest {
         assertThat(pass.failure()).isNull();
         assertThat(pass.errors()).extracting(EntityError::getRef).containsExactly(ref("site", graph.siteId()));
         assertThat(pass.markers()).containsOnlyKeys("/");
-        assertThat(pass.completed().getCursorsList()).isEmpty();
+        assertThat(pass.cursors()).isEmpty();
         assertThat(pass.completed().getFull()).isFalse();
     }
 

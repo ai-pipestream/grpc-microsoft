@@ -5,13 +5,11 @@ import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.FileFacet;
 import ai.pipestream.microsoft.v1.FolderFacet;
 import ai.pipestream.microsoft.v1.Malware;
-import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.ByteString;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
-import java.util.Map;
 import microsoft.graph.connectors.contracts.grpc.Content;
 import microsoft.graph.connectors.contracts.grpc.ConnectorCrawlerServiceGrpc;
 import microsoft.graph.connectors.contracts.grpc.ContentItem;
@@ -56,7 +54,7 @@ class ContentOmissionTest {
         String name = InProcessServerBuilder.generateName();
         connectorServer = InProcessServerBuilder.forName(name)
                 .directExecutor()
-                .addService(new ConnectorCrawlerServiceImpl(GrpcTransport.from(Map.of())))
+                .addService(new ConnectorCrawlerServiceImpl(FakeIntegrationCore.PLAINTEXT))
                 .build()
                 .start();
         connectorChannel = InProcessChannelBuilder.forName(name).directExecutor().build();

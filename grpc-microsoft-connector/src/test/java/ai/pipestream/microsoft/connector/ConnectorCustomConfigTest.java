@@ -12,7 +12,6 @@ class ConnectorCustomConfigTest {
         ConnectorCustomConfig config = ConnectorCustomConfig.parse("", null);
 
         assertThat(config.target()).isEqualTo(ConnectorCustomConfig.DEFAULT_TARGET);
-        assertThat(config.plaintext()).isTrue();
         assertThat(config.connectionId()).isEmpty();
         assertThat(config.folderPath()).isEqualTo("/");
         assertThat(config.includeContent()).isFalse();
@@ -23,7 +22,6 @@ class ConnectorCustomConfigTest {
         ConnectorCustomConfig config = ConnectorCustomConfig.parse("""
                 {
                   "target": "integration:9098",
-                  "plaintext": false,
                   "connectionId": " sharepoint-main ",
                   "folderPath": "/Shared",
                   "includeContent": true
@@ -31,7 +29,6 @@ class ConnectorCustomConfigTest {
                 """, "https://contoso.sharepoint.com");
 
         assertThat(config.target()).isEqualTo("integration:9098");
-        assertThat(config.plaintext()).isFalse();
         assertThat(config.connectionId()).isEqualTo("sharepoint-main");
         assertThat(config.requireConnectionId()).isEqualTo("sharepoint-main");
         assertThat(config.folderPath()).isEqualTo("/Shared");

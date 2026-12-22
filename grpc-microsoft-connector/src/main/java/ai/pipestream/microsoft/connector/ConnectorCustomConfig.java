@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
-import java.util.Locale;
 
 /**
  * GCA {@code CustomConfiguration.configuration} JSON decoded by this
@@ -16,7 +15,6 @@ import java.util.Locale;
  * <pre>
  * {
  *   "target": "localhost:9098",
- *   "plaintext": true,
  *   "connectionId": "sharepoint-main",
  *   "folderPath": "/",
  *   "includeContent": false
@@ -24,22 +22,18 @@ import java.util.Locale;
  * </pre>
  *
  * @param target the core's gRPC {@code host:port}
- * @param plaintext {@code true} when the core channel is plaintext
  * @param connectionId the catalog connection crawled; empty when the JSON names none
  * @param folderPath only drive items under this folder; default {@code "/"}, the whole drive
  * @param includeContent whether file bytes are read for the items
  */
 public record ConnectorCustomConfig(
         String target,
-        boolean plaintext,
         String connectionId,
         String folderPath,
         boolean includeContent) {
 
     /** Environment variable for the core's gRPC target ({@code host:port}). */
     public static final String ENV_TARGET = "INTEGRATION_GRPC_TARGET";
-    /** Environment variable for plaintext gRPC ({@code true}/{@code false}). */
-    public static final String ENV_PLAINTEXT = "INTEGRATION_GRPC_PLAINTEXT";
     /** Default core target when neither JSON nor env supplies one. */
     public static final String DEFAULT_TARGET = "localhost:9098";
 
@@ -94,7 +88,6 @@ public record ConnectorCustomConfig(
      */
     public static ConnectorCustomConfig parse(String configuration, String datasourceUrl) {
         String target = firstNonBlank(System.getenv(ENV_TARGET), DEFAULT_TARGET);
-        boolean plaintext = parseBoolean(System.getenv(ENV_PLAINTEXT), true);
         String connectionId = "";
         String folderPath = "/";
         boolean includeContent = false;
@@ -110,9 +103,6 @@ public record ConnectorCustomConfig(
                 throw new IllegalArgumentException("custom configuration must be a JSON object");
             }
             target = firstNonBlank(text(node, "target"), target);
-            if (node.has("plaintext")) {
-                plaintext = node.path("plaintext").asBoolean(plaintext);
-            }
             connectionId = firstNonBlank(text(node, "connectionId"), connectionId);
             folderPath = firstNonBlank(text(node, "folderPath"), folderPath);
             if (node.has("includeContent")) {
@@ -127,7 +117,7 @@ public record ConnectorCustomConfig(
             // ValidateAuthentication can send one.
             target = fromDatasource;
         }
-        return new ConnectorCustomConfig(target, plaintext, connectionId, folderPath, includeContent);
+        return new ConnectorCustomConfig(target, connectionId, folderPath, includeContent);
     }
 
     static String grpcTarget(String datasourceUrl) {
@@ -156,16 +146,5 @@ public record ConnectorCustomConfig(
             }
         }
         return "";
-    }
-
-    private static boolean parseBoolean(String value, boolean fallback) {
-        if (value == null || value.isBlank()) {
-            return fallback;
-        }
-        return switch (value.trim().toLowerCase(Locale.ROOT)) {
-            case "1", "true", "yes" -> true;
-            case "0", "false", "no" -> false;
-            default -> fallback;
-        };
     }
 }

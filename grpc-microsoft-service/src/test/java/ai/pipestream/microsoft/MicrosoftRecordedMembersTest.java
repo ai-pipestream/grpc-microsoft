@@ -46,7 +46,7 @@ class MicrosoftRecordedMembersTest {
         ExtractRequest.Builder request = ExtractRequest.newBuilder().addKinds(KIND)
                 .setConnection(ConnectionContext.newBuilder().setConnectionId("conn-1"));
         if (after != null) {
-            request.addAllSince(after.completed().getCursorsList());
+            request.addAllSince(after.cursors());
         }
         RecordedGraph.Pass pass = graph.extract(request.build(), ExtractOptions.getDefaultInstance());
         assertThat(pass.failure()).isNull();

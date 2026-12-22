@@ -7,6 +7,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.protobuf.Timestamp;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsServer;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,12 +20,14 @@ import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import javax.net.ssl.SSLContext;
 import opennlp.tools.util.StringUtil;
 
 /**
- * HTTPS-facing receiver for Graph change and lifecycle notifications. Answers
+ * HTTP receiver for Graph change and lifecycle notifications. Answers
  * the validation handshake, drops items whose clientState does not match,
  * publishes the rest to a {@link NotificationBus}, and answers 202. It does no
  * other work in the request, so Graph's 3 second budget holds.
@@ -65,24 +69,32 @@ final class NotificationReceiver implements AutoCloseable {
      * @param clientState the secret every subscription carries
      * @param bus where accepted notifications go
      * @param clock source of received-at times
+     * @param https the TLS context to serve HTTPS with; empty to serve plain HTTP
      * @return the started receiver
      * @throws IOException if the port cannot be bound
      */
-    static NotificationReceiver start(int port, String clientState, NotificationBus bus, Clock clock)
-            throws IOException {
+    static NotificationReceiver start(int port, String clientState, NotificationBus bus, Clock clock,
+            Optional<SSLContext> https) throws IOException {
         if (clientState == null || clientState.isBlank()) {
             throw new IllegalArgumentException(ENV_CLIENT_STATE + " is required for the receiver");
         }
         if (clientState.length() > 128) {
             throw new IllegalArgumentException(ENV_CLIENT_STATE + " is longer than 128 characters");
         }
-        HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
+        HttpServer server = https.isPresent() ? httpsServer(port, https.get())
+                : HttpServer.create(new InetSocketAddress(port), 0);
         NotificationReceiver receiver = new NotificationReceiver(server, clientState, bus, clock);
         server.createContext(NOTIFICATIONS_PATH, receiver::handle);
         server.createContext(LIFECYCLE_PATH, receiver::handle);
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.start();
         return receiver;
+    }
+
+    private static HttpServer httpsServer(int port, SSLContext context) throws IOException {
+        HttpsServer server = HttpsServer.create(new InetSocketAddress(port), 0);
+        server.setHttpsConfigurator(new HttpsConfigurator(context));
+        return server;
     }
 
     /** Sets a consumer that sees every notification body before it is checked. */

@@ -56,11 +56,13 @@ class MicrosoftOkfSinkTest {
         Path plugins = Files.createDirectories(root.resolve("plugins"));
         OkfPluginWriter.write(Path.of("src/main/okf/microsoft.okf.txtpb"), MicrosoftEntity.getDescriptor().getFile(),
                 plugins);
-        try (SinkServer server = SinkServer.start(Map.of(SinkServer.ENV_SINK_ID, "okf",
+        try (SinkServer server = SinkServer.start(Map.of(GrpcTransport.ENV_SECURITY, "plaintext",
+                SinkServer.ENV_SINK_ID, "okf",
                 SinkServer.ENV_GRPC_PORT, "0", SinkServer.ENV_PLUGIN_DIR, plugins.toString(),
                 SinkServer.ENV_STATE_JDBC_URL, "jdbc:sqlite:" + root.resolve("okf.db"),
                 SinkServer.ENV_SECRET_KEY, Base64.getEncoder().encodeToString(new byte[32])))) {
-            ManagedChannel channel = GrpcTransport.from(Map.of()).channel("localhost:" + server.port()).build();
+            ManagedChannel channel = GrpcTransport.from(Map.of(GrpcTransport.ENV_SECURITY, "plaintext"))
+                    .channel("localhost:" + server.port()).build();
             try {
                 CompletableFuture<DeliverResponse> answer = new CompletableFuture<>();
                 StreamObserver<DeliverRequest> stream = SinkServiceGrpc.newStub(channel).deliver(

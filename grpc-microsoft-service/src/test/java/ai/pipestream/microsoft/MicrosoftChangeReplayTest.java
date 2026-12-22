@@ -7,6 +7,7 @@ import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
@@ -94,7 +95,7 @@ class MicrosoftChangeReplayTest {
         NotificationBus receiverBus = new NotificationBus();
         NotificationBus serviceBus = new NotificationBus();
         receiver = NotificationReceiver.start(0, backend.clientState(), receiverBus,
-                Clock.systemUTC());
+                Clock.systemUTC(), Optional.empty());
         MicrosoftGrpcService microsoft = new MicrosoftGrpcService(config, new GraphFiles(client));
         microsoft.sharePointTokens((session, resource) -> () -> "replay-token");
         MicrosoftChangeGrpcService service = new MicrosoftChangeGrpcService(microsoft,

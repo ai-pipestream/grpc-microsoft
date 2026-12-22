@@ -127,7 +127,17 @@ Reviewers do not dispatch them.
 - The gRPC message size is one setting per process, `GRPC_MAX_MESSAGE_BYTES`
   (unset = the largest message gRPC carries). Servers and channels are built
   through grpc-integration's `GrpcTransport`; one built any other way has
-  gRPC's 4 MiB default and is a finding.
+  gRPC's 4 MiB default, no TLS and no check of its callers, and is a finding.
+  The one exception is the port `ConnectorServer` opens to the Graph Connector
+  Agent, which runs on the same computer and has no credentials to send: it is
+  plaintext, takes the transport's message limit and listens on the loopback
+  address unless `CONNECTOR_GRPC_HOST` names another.
+- TLS and authenticated callers are the default. No code or image chooses
+  `GRPC_SECURITY=plaintext` for the user; tests name it
+  (`TestTransport.PLAINTEXT`, `FakeIntegrationCore.PLAINTEXT`). The
+  notification receiver takes its certificate from
+  `GrpcTransport.httpsContext()`, and Graph's calls are checked by their
+  `clientState`.
 - A revision id is `etag#digest` (`MicrosoftRevisions`), and `If-Match` gets
   the eTag part. Graph changes a folder's size and child count, and a list's
   last-modified time, under one eTag, and the core refuses one revision with
@@ -137,12 +147,18 @@ Reviewers do not dispatch them.
   not. A pass whose options add to a kind's payload sends that kind
   `partial`.
 - An Extract pass with `include_security` re-reads security in full each pass. A
-  resumed pass reads the site's change log from
-  `CrawlCursor.security_change_tokens` and emits again the items below a
-  `SCOPE_ADD` or `SCOPE_DELETE` (`PermissionMoves`); a cursor
-  older than the log's retention can miss one, and a full pass heals it. The
-  token moves on only when every drive and list of the site was swept, and an
-  item below such a change that cannot be read fails its drive or list.
+  resumed pass reads the site's change log from the token each drive and list
+  keeps in its own cursor (`CrawlCursor.security_change_tokens`) and emits
+  again the items below a `SCOPE_ADD` or `SCOPE_DELETE` (`PermissionMoves`); a
+  cursor older than the log's retention can miss one, and a full pass heals
+  it. An item below such a change that cannot be read fails its drive or list.
+  A drive or list whose cursor has no token, since its last sweep read no
+  security, is swept in full.
+- A scope's cursor is sent on its marker as soon as the scope is done, and the
+  core stores it there, so a pass that ends early is resumed after the drives
+  and lists it finished. A cursor therefore holds everything its scope resumes
+  from and never relies on the cursor of another scope. `PassCompleted.cursors`
+  holds only the empty cursors of scopes the next pass starts over.
 - What a pass cannot read is an `EntityError` and the pass goes on.
   `ReadFailures.endsPass` names the failures that end it: what every other read
   would meet too. An unread item stays in the cursor

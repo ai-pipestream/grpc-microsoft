@@ -31,7 +31,7 @@ final class PermissionMoves {
     private final Set<String> lists = new LinkedHashSet<>();
     /** Ids of the lists that lost their own. */
     private final Set<String> droppedLists = new LinkedHashSet<>();
-    /** Whether the log could not be read from the token, so any item may have moved. */
+    /** Whether there is no token the log can be read from, so any item may have moved. */
     private boolean everything;
     private String token = "";
 
@@ -43,7 +43,8 @@ final class PermissionMoves {
      *
      * @param web the site's SharePoint REST API
      * @param siteId the site
-     * @param since the token to read from; empty reads no more than the token of the log's end
+     * @param since the token to read from; without one, or with one SharePoint does not take, any item
+     *        may have moved
      * @return what moved; nothing, and no token, when the grant does not cover the log
      * @throws IOException when the log cannot be read
      * @throws InterruptedException when the calling thread is interrupted
@@ -56,7 +57,7 @@ final class PermissionMoves {
             PermissionMoves moves = new PermissionMoves();
             if (since.isEmpty() || !moves.readFrom(web, end, since)) {
                 moves = new PermissionMoves();
-                moves.everything = !since.isEmpty();
+                moves.everything = true;
                 moves.token = SiteChanges.read(web, end, change -> { });
             }
             return moves;

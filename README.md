@@ -78,7 +78,13 @@ MICROSOFT_MAX_THROTTLE_WAIT_SECONDS=300  # optional; longest wait of one request
 MICROSOFT_READ_RETRIES=4            # optional; how often a failed read is sent again
 MICROSOFT_READ_BACKOFF_MILLIS=500   # optional; wait before the first of them, doubling after that
 GRPC_MAX_MESSAGE_BYTES=2147483647   # optional; the largest gRPC message accepted
+GRPC_TLS_CERT_FILE=tls/connector.pem     # required, with the key (see Transport security)
+GRPC_TLS_KEY_FILE=tls/connector.key
+GRPC_AUTH_TOKENS=<token>,<token>         # required; the callers: the core, the MCP server
 ```
+
+On one machine, `GRPC_SECURITY=plaintext` takes the place of the certificate
+and the tokens.
 
 ```
 ./gradlew :grpc-microsoft-service:run
@@ -132,6 +138,20 @@ the smaller of the proxy's limit and the one its caller sends (header
 [Message size](https://github.com/ai-pipestream/grpc-integration#message-size)
 in grpc-integration.
 
+### Transport security
+
+The core sends the proxy the secrets of its connections, so the proxy, the
+admin service and the MCP server use TLS and check who calls them unless
+`GRPC_SECURITY=plaintext` says otherwise. They read the settings of
+[Transport security](https://github.com/ai-pipestream/grpc-integration#transport-security)
+in grpc-integration: `GRPC_TLS_CERT_FILE`, `GRPC_TLS_KEY_FILE`,
+`GRPC_TLS_TRUST_FILE`, `GRPC_TLS_CLIENT_AUTH`, `GRPC_AUTH_TOKENS` and
+`GRPC_CALL_TOKEN`. A server does not start without a certificate, nor without
+accepted tokens or `GRPC_TLS_CLIENT_AUTH=require`. A call without an accepted
+token ends with `UNAUTHENTICATED` before its handler runs; only the health
+service answers without one. The notification receiver serves HTTPS with the
+same certificate, and plain HTTP under `GRPC_SECURITY=plaintext`.
+
 Write RPCs (need a `Sites.Selected` site grant of `write` or higher, see
 [Permissions](#permissions)): `UploadItem` (bidi stream; upload sessions
 for large files, resumable), `CreateFolder`, `UpdateDriveItem`,
@@ -163,7 +183,7 @@ site's groups with their members (`site_group`), the role assignments of the
 site and of every list and item that has its own (`site_acl`), and on every
 drive, list and item the id of the `site_acl` that applies to it
 (`acl_owner_id`). A pass resumed from a cursor also reads the site's change
-log: a list item that stopped inheriting, or inherits again, is emitted
+log from where each drive and list last read it: a list item that stopped inheriting, or inherits again, is emitted
 again with everything below it even when no delta reports it, and role
 assignments that are gone are emitted as deletes. `SetSiteRoleInheritance` makes a list or list item stop
 inheriting, or inherit again. `CreateSiteGroup` and `DeleteSiteGroup`,
@@ -216,7 +236,12 @@ core (grpc-integration). An Extract pass is delta-driven: a pass without
 cursors sweeps the connection's sites, drives and (with
 `ExtractOptions.include_lists`) lists in full and marks each swept scope
 complete, so the core reconciles what it no longer lists; a pass from the
-cursors of the one before reads only what changed, deletes included. A
+cursors of the one before reads only what changed, deletes included. The
+marker of a drive or list carries its cursor, and the connection-level marker
+that of users and groups, so a pass that fails or is cancelled is resumed
+after the scopes it finished; a drive or list without a cursor is swept in
+full. A site has no cursor: its drives, lists, groups and admins are listed on
+every pass. A
 drive whose delta link Graph rejects with `410 Gone` is swept again in full.
 What a pass cannot read (a 403, a 404, a server error that outlasts the
 retries, a record that cannot be mapped) is an `EntityError`, and the pass goes
@@ -326,6 +351,7 @@ those grants and is the only process that signs in with an identity holding
 | `MICROSOFT_READ_RETRIES` | no (how often a failed read is sent again, default 4) |
 | `MICROSOFT_READ_BACKOFF_MILLIS` | no (wait before the first of them, default 500) |
 | `GRPC_MAX_MESSAGE_BYTES` | no (the largest gRPC message accepted, default 2147483647) |
+| `GRPC_TLS_CERT_FILE`, `GRPC_TLS_KEY_FILE`, `GRPC_AUTH_TOKENS` | yes, unless `GRPC_SECURITY=plaintext` (see [Transport security](#transport-security)) |
 
 ```
 ./gradlew :grpc-microsoft-admin:run
@@ -356,7 +382,6 @@ Custom configuration JSON (GCA does not interpret this string):
 ```json
 {
   "target": "localhost:9098",
-  "plaintext": true,
   "connectionId": "sharepoint-main",
   "folderPath": "/",
   "includeContent": false
@@ -406,10 +431,23 @@ and what was found. The last bit of the crawl counts those items. With
 
 ```
 INTEGRATION_GRPC_TARGET=localhost:9098
+CONNECTOR_GRPC_HOST=127.0.0.1       # default 127.0.0.1: this computer alone reaches it
 CONNECTOR_GRPC_PORT=30303
 GRPC_MAX_MESSAGE_BYTES=2147483647   # optional
+GRPC_TLS_TRUST_FILE=tls/ca.pem      # signs the core's certificate
+GRPC_CALL_TOKEN=<the connector's token>
 ./gradlew :grpc-microsoft-connector:run
 ```
+
+The channel to the core follows the
+[transport settings](#transport-security): TLS and the process's call token,
+or plaintext under `GRPC_SECURITY=plaintext`. The port the agent calls is the
+one exception to them. The agent's gRPC client
+[runs on the same computer](https://learn.microsoft.com/en-us/graph/custom-connector-sdk-sample-overview)
+as the connector and is given a port and nothing to authenticate with, so the
+port has no TLS and asks for no token, and listens on the loopback address
+only. In a container, set `CONNECTOR_GRPC_HOST=0.0.0.0` and publish the port
+on the host's loopback address (`-p 127.0.0.1:30303:30303`).
 
 ## MCP tools
 
@@ -431,6 +469,11 @@ run that server with the Microsoft tools from this repo (plus the core's
 MCP_PORT=8090
 MICROSOFT_GRPC_TARGET=localhost:9096
 INTEGRATION_GRPC_TARGET=localhost:9098
+GRPC_TLS_CERT_FILE=tls/mcp.pem      # the endpoint is HTTPS with it
+GRPC_TLS_KEY_FILE=tls/mcp.key
+GRPC_TLS_TRUST_FILE=tls/ca.pem      # signs the certificates of the proxy and the core
+GRPC_CALL_TOKEN=<the MCP server's token>
+MCP_AUTH_TOKENS=<token>             # the clients of the endpoint
 ./gradlew :grpc-microsoft-mcp:run
 ```
 

@@ -7,6 +7,7 @@ import ai.pipestream.integration.v1.ExtractEvent;
 import ai.pipestream.integration.v1.ExtractRequest;
 import ai.pipestream.integration.v1.PassCompleted;
 import ai.pipestream.integration.v1.ScopeCompleted;
+import ai.pipestream.integration.v1.ScopeCursor;
 import ai.pipestream.microsoft.v1.AuthMode;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.CrawlCursor;
@@ -98,6 +99,11 @@ final class RecordedGraph implements GraphTransport {
                     .forEach(marker -> markers.put(marker.getScope().getKind() + "/"
                             + marker.getScope().getNativeId(), marker));
             return markers;
+        }
+
+        /** The cursors it leaves for the next pass, however it ended. */
+        List<ScopeCursor> cursors() {
+            return PassCursors.of(events);
         }
 
         /** The pass marker. */

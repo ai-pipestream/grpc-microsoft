@@ -49,7 +49,7 @@ final class InMemoryMicrosoftChangeSink implements MicrosoftChangeSink {
     }
 
     @Override
-    public void site(String siteId, boolean full, String changeToken, Timestamp startedAt) {
+    public void site(String siteId, boolean full, Timestamp startedAt) {
         sites.add(siteId);
     }
 

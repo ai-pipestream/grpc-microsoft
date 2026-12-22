@@ -4,16 +4,21 @@ import ai.pipestream.microsoft.v1.DownloadContentRequest;
 import ai.pipestream.microsoft.v1.DownloadContentResponse;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
 import ai.pipestream.server.GrpcTransport;
+import ai.pipestream.server.TestAuthority;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import io.grpc.health.v1.HealthCheckRequest;
 import io.grpc.health.v1.HealthCheckResponse;
 import io.grpc.health.v1.HealthGrpc;
 import io.grpc.stub.StreamObserver;
+import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -38,7 +43,7 @@ class MicrosoftServerTest {
 
     @Test
     void bindsAndServesHealth() throws Exception {
-        serve(GrpcTransport.from(Map.of()));
+        serve(TestTransport.PLAINTEXT);
 
         assertThat(server.getPort()).isPositive();
         assertThat(HealthGrpc.newBlockingStub(channel)
@@ -48,7 +53,7 @@ class MicrosoftServerTest {
 
     @Test
     void messagesOverGrpcsDefaultLimitPassBothWays() throws Exception {
-        serve(GrpcTransport.from(Map.of()));
+        serve(TestTransport.PLAINTEXT);
 
         assertThat(MicrosoftServiceGrpc.newBlockingStub(channel).downloadContent(request(FIVE_MIB)))
                 .toIterable().singleElement()
@@ -57,11 +62,44 @@ class MicrosoftServerTest {
 
     @Test
     void aRequestOverTheConfiguredLimitIsRefused() throws Exception {
-        serve(GrpcTransport.from(Map.of("GRPC_MAX_MESSAGE_BYTES", "1048576")));
+        serve(GrpcTransport.from(Map.of(GrpcTransport.ENV_SECURITY, "plaintext",
+                "GRPC_MAX_MESSAGE_BYTES", "1048576")));
 
         assertThatThrownBy(() -> MicrosoftServiceGrpc.newBlockingStub(channel).downloadContent(request(FIVE_MIB))
                 .hasNext()).satisfies(failure -> assertThat(Status.fromThrowable(failure).getCode())
                         .isEqualTo(Status.Code.RESOURCE_EXHAUSTED));
+    }
+
+    @Test
+    void underTlsACallWithoutAnAcceptedTokenIsRefusedBeforeItsHandler(@TempDir Path directory) throws Exception {
+        TestAuthority authority = TestAuthority.in(directory);
+        TestAuthority.Identity identity = authority.issue("connector");
+        Map<String, String> trust = Map.of(GrpcTransport.ENV_TLS_TRUST_FILE, authority.certificate().toString());
+        Map<String, String> process = new HashMap<>(trust);
+        process.put(GrpcTransport.ENV_TLS_CERT_FILE, identity.certificate().toString());
+        process.put(GrpcTransport.ENV_TLS_KEY_FILE, identity.key().toString());
+        process.put(GrpcTransport.ENV_AUTH_TOKENS, "core-token");
+        process.put(GrpcTransport.ENV_CALL_TOKEN, "core-token");
+        serve(GrpcTransport.from(process));
+
+        assertThat(MicrosoftServiceGrpc.newBlockingStub(channel).downloadContent(request(3))).toIterable().hasSize(1);
+
+        ManagedChannel stranger = GrpcTransport.from(trust).channel("localhost:" + server.getPort()).build();
+        try {
+            assertThatThrownBy(() -> MicrosoftServiceGrpc.newBlockingStub(stranger).downloadContent(request(3))
+                    .hasNext()).isInstanceOfSatisfying(StatusRuntimeException.class,
+                            refused -> assertThat(GrpcTransport.callerRefused(refused)).isTrue());
+            assertThat(HealthGrpc.newBlockingStub(stranger).check(HealthCheckRequest.getDefaultInstance())
+                    .getStatus()).isEqualTo(HealthCheckResponse.ServingStatus.SERVING);
+        } finally {
+            stranger.shutdownNow();
+        }
+    }
+
+    @Test
+    void withoutASecuritySettingItDoesNotStart() {
+        assertThatThrownBy(() -> serve(GrpcTransport.from(Map.of())))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(GrpcTransport.ENV_TLS_CERT_FILE);
     }
 
     /** Serves a DownloadContent that answers with as many bytes as the request's format has. */

@@ -274,27 +274,11 @@ public final class MicrosoftCrawler {
         }
     }
 
-    /** What became of one site, drive or list. */
-    private enum Swept {
-        /** Everything it holds was enumerated. */
-        FULL(true),
-        /** What changed was read. */
-        CHANGES(true),
-        /** The next pass starts it from where this one did. */
-        UNSETTLED(false);
-
-        /** Whether the next pass resumes after what this one read. */
-        private final boolean settled;
-
-        Swept(boolean settled) {
-            this.settled = settled;
-        }
-    }
-
-    /** The reads of one site, drive or list. */
+    /** The reads of one drive or list. */
     @FunctionalInterface
     private interface Read {
-        Swept run() throws IOException, InterruptedException;
+        /** Returns whether everything it holds was enumerated. */
+        boolean run() throws IOException, InterruptedException;
     }
 
     /** The pass {@link #crawl} measures; returns whether every sweep was a full enumeration. */
@@ -312,17 +296,20 @@ public final class MicrosoftCrawler {
                 full &= attempt(drive(Drive.newBuilder().setId(driveId).build()), () -> sweepDrive(
                         mapper.toDrive(pager.get(List.of(
                                 GraphPaths.drive(driveId) + "?$select=" + GraphPaths.DRIVE_SELECT,
-                                GraphPaths.drive(driveId)), Map.of())))) == Swept.FULL;
+                                GraphPaths.drive(driveId)), Map.of()))));
             }
         }
         if (sites.isEmpty() && explicit.isEmpty()) {
-            full &= sweepDrive(mapper.toDrive(files.meDrive())) == Swept.FULL;
+            full &= sweepDrive(mapper.toDrive(files.meDrive()));
         }
         return full;
     }
 
-    /** Runs the reads of one site, drive or list; one that cannot be read is reported to the sink. */
-    private Swept attempt(MicrosoftEntity container, Read read) throws IOException, InterruptedException {
+    /**
+     * Runs the reads of one drive or list; one that cannot be read is reported to the sink, and the
+     * next pass starts it from where this one did.
+     */
+    private boolean attempt(MicrosoftEntity container, Read read) throws IOException, InterruptedException {
         try {
             return read.run();
         } catch (IOException | RuntimeException e) {
@@ -330,7 +317,7 @@ public final class MicrosoftCrawler {
                 throw e;
             }
             failed(container, e);
-            return Swept.UNSETTLED;
+            return false;
         }
     }
 
@@ -381,38 +368,18 @@ public final class MicrosoftCrawler {
             upsert(acl(reader.site()));
         }
         boolean full = true;
-        boolean settled = true;
         for (Drive drive : drives(site)) {
             if (swept.add(drive.getId())) {
-                Swept result = attempt(drive(drive), () -> sweepDrive(drive));
-                full &= result == Swept.FULL;
-                settled &= result.settled;
+                full &= attempt(drive(drive), () -> sweepDrive(drive));
             }
         }
         if (options.includeLists()) {
             for (SharePointList list : lists(site)) {
-                Swept result = attempt(entity(list.getId()).setList(list).build(),
-                        () -> sweepList(site.getId(), list));
-                full &= result == Swept.FULL;
-                settled &= result.settled;
+                full &= attempt(entity(list.getId()).setList(list).build(), () -> sweepList(site.getId(), list));
             }
         }
-        if (options.security() && settled) {
-            keepToken(site.getId());
-        }
-        sink.site(site.getId(), full, cursor.getSecurityChangeTokensOrDefault(site.getId(), ""),
-                timestamp(started));
+        sink.site(site.getId(), full, timestamp(started));
         return full;
-    }
-
-    /** Makes the next pass read the site's change log from where this one stopped. */
-    private void keepToken(String siteId) throws IOException, InterruptedException {
-        String token = securityOf(siteId).moves().token();
-        if (token.isEmpty()) {
-            cursor.removeSecurityChangeTokens(siteId);
-        } else {
-            cursor.putSecurityChangeTokens(siteId, token);
-        }
     }
 
     private List<Drive> drives(Site site) throws IOException, InterruptedException {
@@ -444,14 +411,14 @@ public final class MicrosoftCrawler {
         return lists;
     }
 
-    private Swept sweepDrive(Drive found) throws IOException, InterruptedException {
+    private boolean sweepDrive(Drive found) throws IOException, InterruptedException {
         MicrosoftSnapshot.Builder snapshot = MicrosoftSnapshot.newBuilder()
                 .setSnapshotId(runId + "-" + found.getId())
                 .setDriveId(found.getId())
                 .setSiteId(found.getSiteId())
                 .setStartedAt(timestamp(Instant.now()));
         SiteSecurityReader.ListSecurity acls = found.getSiteId().isEmpty() || found.getListId().isEmpty() ? null
-                : secure(found.getSiteId(), found.getListId(), snapshot);
+                : secure(found.getSiteId(), found.getListId(), SweepScope.drive(found.getId()), snapshot);
         Drive drive = acls == null ? found : found.toBuilder().setAclOwnerId(acls.listOwner()).build();
         upsert(drive(drive));
         count(snapshot, "drive", 1);
@@ -460,13 +427,14 @@ public final class MicrosoftCrawler {
                 options.publication()), acls, drive.getSiteId(), drive.getListId(), snapshot);
     }
 
-    private Swept sweepList(String siteId, SharePointList found) throws IOException, InterruptedException {
+    private boolean sweepList(String siteId, SharePointList found) throws IOException, InterruptedException {
         MicrosoftSnapshot.Builder snapshot = MicrosoftSnapshot.newBuilder()
                 .setSnapshotId(runId + "-" + found.getId())
                 .setSiteId(siteId)
                 .setListId(found.getId())
                 .setStartedAt(timestamp(Instant.now()));
-        SiteSecurityReader.ListSecurity acls = secure(siteId, found.getId(), snapshot);
+        SiteSecurityReader.ListSecurity acls = secure(siteId, found.getId(),
+                SweepScope.list(siteId, found.getId()), snapshot);
         SharePointList list = acls == null ? found
                 : found.toBuilder().setAclOwnerId(acls.listOwner()).build();
         upsert(entity(list.getId()).setList(list).build());
@@ -482,12 +450,12 @@ public final class MicrosoftCrawler {
      *
      * @return its security; null when the pass reads none
      */
-    private SiteSecurityReader.ListSecurity secure(String siteId, String listId, MicrosoftSnapshot.Builder snapshot)
-            throws IOException, InterruptedException {
+    private SiteSecurityReader.ListSecurity secure(String siteId, String listId, SweepScope scope,
+            MicrosoftSnapshot.Builder snapshot) throws IOException, InterruptedException {
         if (!options.security()) {
             return null;
         }
-        PermissionMoves moves = securityOf(siteId).moves();
+        PermissionMoves moves = securityOf(siteId).moves(scope);
         SiteSecurityReader.ListSecurity acls = securityOf(siteId).reader().list(listId, moves.items(listId));
         for (SiteAcl acl : acls.acls()) {
             upsert(acl(acl));
@@ -501,10 +469,10 @@ public final class MicrosoftCrawler {
     }
 
     /** Sweeps the items of a drive or list and sends its marker. */
-    private Swept sweep(ItemSweep.Items items, SiteSecurityReader.ListSecurity acls, String siteId, String listId,
+    private boolean sweep(ItemSweep.Items items, SiteSecurityReader.ListSecurity acls, String siteId, String listId,
             MicrosoftSnapshot.Builder snapshot) throws IOException, InterruptedException {
-        boolean again = acls != null && (securityOf(siteId).moves().wholeList(listId)
-                || acls.moved().size() > MOVED_READ_LIMIT);
+        PermissionMoves moves = acls == null ? null : securityOf(siteId).moves(items.scope());
+        boolean again = moves != null && (moves.wholeList(listId) || acls.moved().size() > MOVED_READ_LIMIT);
         ItemSweep.Output output = new ItemSweep.Output() {
             @Override
             public void item(ItemSweep.Found found, ChangeSource source, String readUnder) {
@@ -524,7 +492,9 @@ public final class MicrosoftCrawler {
         if (outcome.resynced()) {
             resynced.add(items.scope());
         }
-        CrawlCursors.resume(cursor, items.scope(), outcome.next());
+        ItemSweep.Position next = outcome.settled() ? outcome.next().at(moves == null ? "" : moves.token())
+                : outcome.next();
+        CrawlCursors.resume(cursor, items.scope(), next);
         MicrosoftSnapshot marker = snapshot
                 .setCursor(outcome.deltaLink())
                 .setCompletedAt(timestamp(Instant.now()))
@@ -532,9 +502,9 @@ public final class MicrosoftCrawler {
                 .build();
         validator.requireValid(marker);
         CrawlCursor.Builder resume = CrawlCursor.newBuilder();
-        CrawlCursors.resume(resume, items.scope(), outcome.next());
+        CrawlCursors.resume(resume, items.scope(), next);
         sink.snapshot(marker, resume.build());
-        return !outcome.settled() ? Swept.UNSETTLED : outcome.full() ? Swept.FULL : Swept.CHANGES;
+        return outcome.full();
     }
 
     private static void count(MicrosoftSnapshot.Builder snapshot, String key, long more) {
@@ -567,7 +537,8 @@ public final class MicrosoftCrawler {
         private final String siteId;
         private final SharePointRest.Web web;
         private final SiteSecurityReader reader;
-        private PermissionMoves moves;
+        /** Change token to what moved since then. */
+        private final Map<String, PermissionMoves> moves = new HashMap<>();
 
         SiteSecurity(String siteId, SharePointRest.Web web) {
             this.siteId = siteId;
@@ -579,13 +550,18 @@ public final class MicrosoftCrawler {
             return reader;
         }
 
-        /** What moved since the last pass; read once, before the security of the site's first list. */
-        PermissionMoves moves() throws IOException, InterruptedException {
-            if (moves == null) {
-                moves = PermissionMoves.read(web, siteId,
-                        options.since().getSecurityChangeTokensOrDefault(siteId, ""));
+        /**
+         * What moved since the last sweep of a drive or list. The change log is read once for each
+         * token the site's drives and lists resume from, before the first of them is swept.
+         */
+        PermissionMoves moves(SweepScope scope) throws IOException, InterruptedException {
+            String token = CrawlCursors.position(options.since(), scope).changeToken();
+            PermissionMoves known = moves.get(token);
+            if (known == null) {
+                known = PermissionMoves.read(web, siteId, token);
+                moves.put(token, known);
             }
-            return moves;
+            return known;
         }
     }
 

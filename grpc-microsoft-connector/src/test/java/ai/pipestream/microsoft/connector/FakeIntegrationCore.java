@@ -58,6 +58,9 @@ final class FakeIntegrationCore {
     final List<Change> changes = new ArrayList<>();
     /** Cursors every run ends with. */
     final List<ScopeCursor> cursors = new ArrayList<>(List.of(cursor("cursor-1")));
+    /** The transport of the tests' servers and channels: no TLS and no caller check. */
+    static final GrpcTransport PLAINTEXT = GrpcTransport.from(Map.of(GrpcTransport.ENV_SECURITY, "plaintext"));
+
     /** State every run ends in. */
     RunState endState = RunState.RUN_STATE_COMPLETED;
     /** How many entities every run could not read. */
@@ -85,7 +88,16 @@ final class FakeIntegrationCore {
      * @throws IOException when the port cannot be bound
      */
     FakeIntegrationCore() throws IOException {
-        server = GrpcTransport.from(Map.of()).server(0)
+        this(PLAINTEXT);
+    }
+
+    /**
+     * Starts the core on a free port of a transport.
+     *
+     * @throws IOException when the port cannot be bound
+     */
+    FakeIntegrationCore(GrpcTransport transport) throws IOException {
+        server = transport.server(0)
                 .addService(new Entities())
                 .addService(new Catalog())
                 .build()
@@ -104,7 +116,7 @@ final class FakeIntegrationCore {
      * @return the JSON
      */
     String config(boolean includeContent) {
-        return "{\"target\":\"" + target() + "\",\"plaintext\":true,\"connectionId\":\"" + CONNECTION
+        return "{\"target\":\"" + target() + "\",\"connectionId\":\"" + CONNECTION
                 + "\",\"includeContent\":" + includeContent + "}";
     }
 

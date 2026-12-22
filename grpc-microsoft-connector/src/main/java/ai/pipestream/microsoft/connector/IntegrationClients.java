@@ -3,9 +3,7 @@ package ai.pipestream.microsoft.connector;
 import ai.pipestream.integration.v1.CatalogServiceGrpc;
 import ai.pipestream.integration.v1.EntityServiceGrpc;
 import ai.pipestream.server.GrpcTransport;
-import io.grpc.Grpc;
 import io.grpc.ManagedChannel;
-import io.grpc.TlsChannelCredentials;
 
 import java.util.concurrent.TimeUnit;
 
@@ -22,15 +20,11 @@ public final class IntegrationClients {
      * Opens a channel to {@code config}'s core target.
      *
      * @param transport the process's transport
-     * @param config target and plaintext flag
+     * @param config names the target
      * @return a new channel; caller must {@link #shutdown(ManagedChannel)}
      */
     public static ManagedChannel channel(GrpcTransport transport, ConnectorCustomConfig config) {
-        if (config.plaintext()) {
-            return transport.channel(config.target()).build();
-        }
-        return Grpc.newChannelBuilder(config.target(), TlsChannelCredentials.create())
-                .maxInboundMessageSize(transport.maxMessageBytes()).build();
+        return transport.channel(config.target()).build();
     }
 
     /**

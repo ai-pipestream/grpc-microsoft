@@ -19,7 +19,6 @@ import ai.pipestream.microsoft.v1.Permission;
 import ai.pipestream.microsoft.v1.SiteAcl;
 import ai.pipestream.microsoft.v1.SiteAdmins;
 import ai.pipestream.microsoft.v1.SiteGroupMembers;
-import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
@@ -33,7 +32,6 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,7 +63,7 @@ class MicrosoftAccessFetchTest {
         graph.stub("/sites/" + SITE, "{\"id\":\"" + SITE + "\",\"name\":\"a\",\"webUrl\":\"" + graph.baseUrl()
                 + "/sites/a\"}");
         service = new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
-                GrpcTransport.from(Map.of()), MicrosoftSessions.newHttpClient(),
+                TestTransport.PLAINTEXT, MicrosoftSessions.newHttpClient(),
                 InstantSource.fixed(Instant.parse("2026-12-15T12:00:00Z")));
         String name = InProcessServerBuilder.generateName();
         server = InProcessServerBuilder.forName(name).executor(Executors.newVirtualThreadPerTaskExecutor())

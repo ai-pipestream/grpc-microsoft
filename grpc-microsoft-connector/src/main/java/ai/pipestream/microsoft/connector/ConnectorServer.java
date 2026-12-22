@@ -1,32 +1,43 @@
 package ai.pipestream.microsoft.connector;
 
 import ai.pipestream.server.GrpcTransport;
+import io.grpc.InsecureServerCredentials;
 import io.grpc.Server;
 import io.grpc.health.v1.HealthCheckResponse;
+import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import io.grpc.protobuf.services.HealthStatusManager;
 import io.grpc.protobuf.services.ProtoReflectionServiceV1;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /**
  * GCA-facing Copilot connector process. Listens on port 30303 by default
  * (the Graph Connector Agent template port) and implements the four SDK
- * services. It reads Microsoft Graph through the connector platform's core.
+ * services. It reads Microsoft Graph through the connector platform's core,
+ * which it calls as the {@link GrpcTransport} settings say.
+ *
+ * <p>The agent's gRPC client runs on the same computer. Its port has no TLS
+ * and asks for no token, so it listens on the loopback address unless another
+ * is set.</p>
  *
  * <p>Environment:</p>
  * <ul>
+ *   <li>{@code CONNECTOR_GRPC_HOST}: listen address, default 127.0.0.1</li>
  *   <li>{@code CONNECTOR_GRPC_PORT}: listen port, default 30303</li>
  *   <li>{@code INTEGRATION_GRPC_TARGET}: default core {@code host:port}
  *   when custom configuration omits {@code target}</li>
- *   <li>{@code INTEGRATION_GRPC_PLAINTEXT}: default true</li>
- *   <li>{@link GrpcTransport#ENV_MAX_MESSAGE_BYTES}: the largest gRPC
- *   message, default 2147483647</li>
+ *   <li>the settings of {@link GrpcTransport} for the channel to the core</li>
  * </ul>
  */
 public final class ConnectorServer {
 
+    /** Environment variable for the listen address, a host name or an IP address. */
+    public static final String ENV_GRPC_HOST = "CONNECTOR_GRPC_HOST";
+    /** The address bound when {@link #ENV_GRPC_HOST} is unset: this computer alone reaches it. */
+    public static final String DEFAULT_GRPC_HOST = "127.0.0.1";
     /** Environment variable for the listen port. */
     public static final String ENV_GRPC_PORT = "CONNECTOR_GRPC_PORT";
     /** Default GCA template listen port. */
@@ -44,7 +55,9 @@ public final class ConnectorServer {
      * @throws Exception if the server fails to start or is interrupted
      */
     public static void main(String[] args) throws Exception {
-        Server server = start(GrpcTransport.from(System.getenv()), port(System.getenv(ENV_GRPC_PORT)));
+        Server server = start(GrpcTransport.from(System.getenv()),
+                firstNonBlank(System.getenv(ENV_GRPC_HOST), DEFAULT_GRPC_HOST).strip(),
+                port(System.getenv(ENV_GRPC_PORT)));
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             server.shutdown();
             try {
@@ -57,25 +70,33 @@ public final class ConnectorServer {
             }
         }, "connector-shutdown"));
         LOG.log(System.Logger.Level.INFO,
-                "copilot-connector {0} listening on port {1} (core default {2})",
-                ConnectorId.VALUE, server.getPort(),
+                "copilot-connector {0} listening on {1} (core default {2})",
+                ConnectorId.VALUE, server.getListenSockets(),
                 firstNonBlank(System.getenv(ConnectorCustomConfig.ENV_TARGET),
                         ConnectorCustomConfig.DEFAULT_TARGET));
         server.awaitTermination();
     }
 
     /**
-     * Starts a gRPC server on {@code port} with the four GCA services,
-     * health, and reflection.
+     * Starts a plaintext gRPC server with the four GCA services, health, and
+     * reflection.
      *
-     * @param transport the process's transport
+     * @param transport the transport of the channels to the core, whose message limit is the
+     *        server's too
+     * @param host listen address
      * @param port listen port; {@code 0} picks a free one
      * @return the started server
-     * @throws IOException if the port cannot be bound
+     * @throws IOException if the address cannot be bound
+     * @throws IllegalArgumentException if the host does not resolve
      */
-    public static Server start(GrpcTransport transport, int port) throws IOException {
+    public static Server start(GrpcTransport transport, String host, int port) throws IOException {
+        InetSocketAddress address = new InetSocketAddress(host, port);
+        if (address.isUnresolved()) {
+            throw new IllegalArgumentException(ENV_GRPC_HOST + " does not resolve: " + host);
+        }
         HealthStatusManager health = new HealthStatusManager();
-        Server server = transport.server(port)
+        Server server = NettyServerBuilder.forAddress(address, InsecureServerCredentials.create())
+                .maxInboundMessageSize(transport.maxMessageBytes())
                 .executor(Executors.newVirtualThreadPerTaskExecutor())
                 .addService(new ConnectorInfoServiceImpl())
                 .addService(new ConnectionManagementServiceImpl(transport))

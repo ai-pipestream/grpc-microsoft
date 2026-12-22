@@ -35,7 +35,7 @@ public interface MicrosoftChangeSink {
      *
      * @param snapshot the snapshot to emit
      * @param resume where the next sweep of the drive or list resumes: its entries alone,
-     *        empty for a full enumeration
+     *        empty when it starts over
      */
     void snapshot(MicrosoftSnapshot snapshot, CrawlCursor resume);
 
@@ -45,9 +45,7 @@ public interface MicrosoftChangeSink {
      *
      * @param siteId the site
      * @param full whether every one of them was enumerated in full
-     * @param changeToken where the next pass reads the site's change log from; empty when
-     *        the pass reads no security or the log is not readable
      * @param startedAt when the crawler began to read the site
      */
-    void site(String siteId, boolean full, String changeToken, Timestamp startedAt);
+    void site(String siteId, boolean full, Timestamp startedAt);
 }

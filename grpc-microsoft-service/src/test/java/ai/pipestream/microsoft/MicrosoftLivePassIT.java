@@ -13,7 +13,6 @@ import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.ExtractOptions;
 import ai.pipestream.microsoft.v1.RemoveGroupMemberRequest;
-import ai.pipestream.server.GrpcTransport;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.protobuf.Any;
 import com.google.protobuf.Message;
@@ -79,7 +78,7 @@ class MicrosoftLivePassIT {
         graph = LiveLeftovers.client();
         http = new CountingHttpClient(MicrosoftSessions.newHttpClient());
         core = CorePasses.start(new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
-                        GrpcTransport.from(Map.of()), http, InstantSource.system()),
+                        TestTransport.PLAINTEXT, http, InstantSource.system()),
                 ConnectionContext.newBuilder().setSettings(Any.pack(ConnectorSettings.newBuilder()
                                 .setTenantId(config.tenantId()).setClientId(config.clientId()).addSiteIds(siteId)
                                 .build()))
