@@ -245,8 +245,10 @@ final class MicrosoftEntities {
         entity.addParents(item.getIsRoot() || item.getParentId().isBlank() ? drive
                 : ref(connectionId, "drive_item", driveItemId(item.getDriveId(), item.getParentId())));
         String owner = item.getAclOwnerId();
-        common(entity, item.toBuilder().clearAclOwnerId().build(), item.getEtag(), item.getName(), item.getWebUrl(),
+        DriveItem payload = payload(item);
+        common(entity, payload, item.getEtag(), item.getName(), item.getWebUrl(),
                 item.hasLastModifiedAt() ? item.getLastModifiedAt() : null);
+        entity.setRevisionId(MicrosoftRevisions.of(item.getEtag(), unexpanded(payload)));
         entity.setContentRevisionId(item.getCtag());
         if (item.hasFile()) {
             entity.setContent(Content.newBuilder()
@@ -265,11 +267,51 @@ final class MicrosoftEntities {
         EntityRef list = ref(connectionId, MicrosoftKinds.LIST, listId(item.getSiteId(), item.getListId()));
         entity.setScope(list).addParents(list);
         String owner = item.getAclOwnerId();
-        common(entity, item.toBuilder().clearAclOwnerId().build(), item.getEtag(), item.getName(), item.getWebUrl(),
+        ListItem payload = payload(item);
+        common(entity, payload, item.getEtag(), item.getName(), item.getWebUrl(),
                 item.hasLastModifiedAt() ? item.getLastModifiedAt() : null);
+        entity.setRevisionId(MicrosoftRevisions.of(item.getEtag(),
+                payload.toBuilder().clearPermissions().clearDriveItem().build()));
         if (security) {
             entity.setAccess(access(connectionId, owner));
         }
+    }
+
+    /**
+     * A drive item as its entity carries it: without its ACL owner, which is
+     * in {@code Entity.access}, and without what differs between two reads
+     * of one state of the item. Those are the short-lived download URL, the
+     * mark of a delta that lists an item for its sharing, and what an item
+     * read returns and a delta does not: the ids of the applications that
+     * created and changed the item, and the name of its folder.
+     */
+    private static DriveItem payload(DriveItem item) {
+        DriveItem.Builder payload = item.toBuilder().clearAclOwnerId().clearDownloadUrl().clearSharingChanged();
+        if (item.getCreatedBy().hasApplication()) {
+            payload.getCreatedByBuilder().getApplicationBuilder().clearId();
+        }
+        if (item.getLastModifiedBy().hasApplication()) {
+            payload.getLastModifiedByBuilder().getApplicationBuilder().clearId();
+        }
+        if (item.hasParentReference()) {
+            payload.getParentReferenceBuilder().clearName();
+        }
+        return payload.build();
+    }
+
+    /** A list item as its entity carries it: without its ACL owner, its drive item as {@link #payload} has it. */
+    private static ListItem payload(ListItem item) {
+        ListItem.Builder payload = item.toBuilder().clearAclOwnerId();
+        if (item.hasDriveItem()) {
+            payload.setDriveItem(payload(item.getDriveItem()));
+        }
+        return payload.build();
+    }
+
+    /** A drive item without what only the options of the request that read it add. */
+    private static DriveItem unexpanded(DriveItem payload) {
+        return payload.toBuilder().clearListColumns().clearContentType().clearListItemId().clearPermissions()
+                .clearRetentionLabel().clearPublication().build();
     }
 
     private static void user(Entity.Builder entity, GraphUser user) {
@@ -354,7 +396,8 @@ final class MicrosoftEntities {
 
     private static void common(Entity.Builder entity, Message payload, String etag, String title, String webUrl,
             Timestamp modified) {
-        entity.setRevisionId(etag).setTitle(title).setSourceUri(webUrl).setPayload(Any.pack(payload));
+        entity.setRevisionId(MicrosoftRevisions.of(etag, payload)).setTitle(title).setSourceUri(webUrl)
+                .setPayload(Any.pack(payload));
         if (modified != null) {
             entity.setModifiedAt(modified);
         }

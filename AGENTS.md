@@ -121,6 +121,14 @@ Reviewers do not dispatch them.
 - Updates and deletes send `expected_etag` as If-Match; 412 maps to
   `ABORTED`. 429 and 503 map to `RESOURCE_EXHAUSTED` / `UNAVAILABLE` with
   `RetryInfo`.
+- A revision id is `etag#digest` (`MicrosoftRevisions`), and `If-Match` gets
+  the eTag part. Graph changes a folder's size and child count, and a list's
+  last-modified time, under one eTag, and the core refuses one revision with
+  two payloads (`REVISION_CONFLICT`). What differs between two reads of one
+  state of a drive item stays out of the payload: the download URL, and the
+  application ids and folder name that an item read returns and a delta does
+  not. A pass whose options add to a kind's payload sends that kind
+  `partial`.
 - An Extract pass with `include_security` re-reads security in full each pass. A
   resumed pass reads the site's change log from
   `CrawlCursor.security_change_tokens` and emits again the items below a

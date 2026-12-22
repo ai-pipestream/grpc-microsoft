@@ -203,7 +203,7 @@ class MicrosoftWriteTest {
 
         WriteReceipt receipt = responses.getLast().getAck();
         assertThat(receipt.getEntity()).isEqualTo(ref("drive_item", "drive-1/file-1"));
-        assertThat(receipt.getRevisionId()).isEqualTo("e1");
+        assertThat(receipt.getRevisionId()).startsWith("e1#");
         assertThat(receipt.getContentRevisionId()).isEqualTo("c-e1");
         assertThat(receipt.getContentBytes()).isEqualTo(12);
         assertThat(receipt.getWebUrl()).isEqualTo("https://contoso.sharepoint.com/Shared/notes.txt");
@@ -279,7 +279,7 @@ class MicrosoftWriteTest {
 
         WriteReceipt receipt = write(withContent(header, "new".getBytes(StandardCharsets.UTF_8))).getLast().getAck();
 
-        assertThat(receipt.getRevisionId()).isEqualTo("e6");
+        assertThat(receipt.getRevisionId()).startsWith("e6#");
         assertThat(receipt.getContentBytes()).isEqualTo(3);
         List<FakeGraphServer.RecordedRequest> requests = graph.requestsTo("/drives/drive-1/items/file-1/content");
         assertThat(requests.getFirst().ifMatch()).isEqualTo("e4");
@@ -325,7 +325,7 @@ class MicrosoftWriteTest {
                 .setDeleteMode(DeleteMode.DELETE_MODE_PERMANENT).build());
 
         assertThat(created.getEntity()).isEqualTo(item);
-        assertThat(created.getRevisionId()).isEqualTo("i2");
+        assertThat(created.getRevisionId()).startsWith("i2#");
         assertThat(graph.requestsTo(items).getFirst().body()).contains("Do it");
         assertThat(updated.getEntity()).isEqualTo(item);
         assertThat(graph.requestsTo(items + "/7/fields").getFirst().ifMatch()).isEqualTo("i1");

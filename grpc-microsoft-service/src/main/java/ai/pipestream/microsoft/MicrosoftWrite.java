@@ -317,7 +317,7 @@ final class MicrosoftWrite implements WriteTarget {
         fetch.requireDrive(driveId);
         DriveItemUpdate patch = header.hasPatch() ? unpack(header.getPatch(), DriveItemUpdate.class)
                 : DriveItemUpdate.getDefaultInstance();
-        String expected = header.getExpectedRevisionId();
+        String expected = MicrosoftRevisions.etag(header.getExpectedRevisionId());
         boolean moves = patch.hasName() || !patch.getNewParentId().isEmpty() || patch.hasDescription()
                 || patch.hasFileSystemInfo();
         // If-Match goes on the first request; a later one would see the revision the first one made.
@@ -377,7 +377,7 @@ final class MicrosoftWrite implements WriteTarget {
         WritePlans.Plan<?> plan = plans.updateListItemFields(session, UpdateListItemFieldsRequest.newBuilder()
                 .setPatch(ListItemPatch.newBuilder().setTarget(ListItemTarget.newBuilder().setListItem(item))
                         .addAllFields(patch.getFieldsList()))
-                .setExpectedEtag(header.getExpectedRevisionId())
+                .setExpectedEtag(MicrosoftRevisions.etag(header.getExpectedRevisionId()))
                 .setDryRun(header.getDryRun()).build());
         WriteReceipt.Builder receipt = receipt(header);
         if (header.getDryRun()) {
@@ -404,7 +404,7 @@ final class MicrosoftWrite implements WriteTarget {
             throw invalid("delete_mode is a value this connector does not know");
         }
         boolean permanent = header.getDeleteMode() == DeleteMode.DELETE_MODE_PERMANENT;
-        String expected = header.getExpectedRevisionId();
+        String expected = MicrosoftRevisions.etag(header.getExpectedRevisionId());
         WritePlans.Plan<?> plan;
         if (target.getKind().equals("drive_item")) {
             List<String> ids = MicrosoftFetch.parts(target.getNativeId(), 2, "drive_item");
@@ -548,7 +548,8 @@ final class MicrosoftWrite implements WriteTarget {
 
     private static void expect(WriteHeader header, Entity current) {
         String expected = header.getExpectedRevisionId();
-        if (!expected.isEmpty() && !expected.equals(current.getRevisionId())) {
+        if (!expected.isEmpty() && !MicrosoftRevisions.etag(expected)
+                .equals(MicrosoftRevisions.etag(current.getRevisionId()))) {
             throw new WriteRefused(Status.Code.FAILED_PRECONDITION, ConnectorErrors.WRITE_CONFLICT,
                     label(current.getRef()) + " is at revision " + current.getRevisionId() + ", not at the expected "
                             + expected);

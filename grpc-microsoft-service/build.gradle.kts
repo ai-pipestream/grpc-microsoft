@@ -15,6 +15,7 @@ dependencies {
     testFixturesImplementation(libs.jackson.databind)
     testFixturesImplementation(libs.opennlp.api)
 
+    testImplementation(libs.integration.host)
     testImplementation(libs.grpc.inprocess)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj)

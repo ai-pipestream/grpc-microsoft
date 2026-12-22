@@ -197,7 +197,7 @@ class MicrosoftActionTest {
         WriteReceipt receipt = frames.get(1).getReceipt();
         assertThat(receipt.getEntity()).isEqualTo(ref("drive_item", "drive-1/new-folder"));
         assertThat(receipt.getIdempotencyKey()).isEqualTo("k1");
-        assertThat(receipt.getRevisionId()).isEqualTo("f2");
+        assertThat(receipt.getRevisionId()).startsWith("f2#");
         assertThat(receipt.getWarningsList()).isEmpty();
         assertThat(receipt.getWrittenAt().getSeconds()).isEqualTo(NOW.getEpochSecond());
     }

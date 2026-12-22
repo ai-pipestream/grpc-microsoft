@@ -26,9 +26,11 @@ import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.DegradedProjection;
 import ai.pipestream.microsoft.v1.DegradedProjections;
 import ai.pipestream.microsoft.v1.DriveItem;
+import ai.pipestream.microsoft.v1.DriveItemInclude;
 import ai.pipestream.microsoft.v1.ExtractOptions;
 import ai.pipestream.microsoft.v1.GraphGroupMembers;
 import ai.pipestream.microsoft.v1.GraphUser;
+import ai.pipestream.microsoft.v1.ListItemInclude;
 import ai.pipestream.microsoft.v1.CrawlCursor;
 import com.google.protobuf.Any;
 import com.google.protobuf.InvalidProtocolBufferException;
@@ -46,8 +48,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -367,6 +371,44 @@ class MicrosoftExtractTest {
         assertThat(marker(events, "list", "site-a/L1").getEnumeratedKindsList()).containsExactly("list_item");
         assertThat(changes(events)).extracting(c -> c.getEntity().getRef().getKind())
                 .contains("list", "list_item");
+    }
+
+    @Test
+    void optionsThatChangeAPayloadMakeOnlyThatKindPartial() {
+        stubSiteA("drive-1");
+        graph.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(link("drive-1", "d1"),
+                MicrosoftFixtures.fileJson("file-1", "notes.txt", "drive-1")));
+        graph.stub("/drives/drive-1/items/file-1/permissions", "{\"value\":[]}");
+        graph.stub("/sites/site-a/lists", """
+                {"value":[{"id":"L1","name":"Tasks","list":{"template":"genericList"}}]}
+                """);
+        graph.stub("/sites/site-a/lists/L1/items/delta", MicrosoftFixtures.deltaJson(
+                graph.baseUrl() + "/sites/site-a/lists/L1/items/delta?token=l1",
+                "{\"id\":\"1\",\"fields\":{\"Title\":\"T\"}}"));
+        graph.stub("/sites/site-a/lists/L1/items/1/permissions", "{\"value\":[]}");
+        ExtractOptions plain = ExtractOptions.newBuilder().setIncludeLists(true).build();
+
+        assertThat(partialKinds(plain)).isEmpty();
+        assertThat(partialKinds(plain.toBuilder().setItemInclude(DriveItemInclude.newBuilder()
+                .setListColumns(true)).build())).isEmpty();
+        assertThat(partialKinds(plain.toBuilder().setItemInclude(DriveItemInclude.newBuilder()
+                .setListColumns(true).setPermissions(true)).build())).containsExactly("drive_item");
+        assertThat(partialKinds(plain.toBuilder().setItemInclude(DriveItemInclude.getDefaultInstance()).build()))
+                .containsExactly("drive_item");
+        assertThat(partialKinds(plain.toBuilder().setListItemInclude(ListItemInclude.newBuilder()
+                .setPermissions(true)).build())).containsExactly("list_item");
+    }
+
+    /** The kinds a pass with {@code options} sends as partial envelopes. */
+    private Set<String> partialKinds(ExtractOptions options) {
+        Set<String> partial = new HashSet<>();
+        for (Change change : changes(extract(ExtractRequest.newBuilder().setConnection(siteA())
+                .setOptions(Any.pack(options)).build()))) {
+            if (change.getEntity().getPartial()) {
+                partial.add(change.getEntity().getRef().getKind());
+            }
+        }
+        return partial;
     }
 
     @Test

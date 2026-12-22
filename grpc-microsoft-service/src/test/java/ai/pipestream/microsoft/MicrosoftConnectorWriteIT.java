@@ -24,6 +24,7 @@ import ai.pipestream.microsoft.v1.CreateFolderRequest;
 import ai.pipestream.microsoft.v1.CreateFolderResponse;
 import ai.pipestream.microsoft.v1.DeleteDriveItemRequest;
 import ai.pipestream.microsoft.v1.Drive;
+import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.DriveItemCreate;
 import ai.pipestream.microsoft.v1.DriveItemRef;
 import ai.pipestream.microsoft.v1.DriveItemUpdate;
@@ -194,14 +195,15 @@ class MicrosoftConnectorWriteIT {
         List<InvokeActionResponse> created = invoke("create_folder", CreateFolderRequest.newBuilder()
                 .setDriveId(driveId).setParentId("root").setName(name).build(), "create-" + name);
         WriteReceipt folder = created.getLast().getReceipt();
-        String itemId = created.getFirst().getResult().unpack(CreateFolderResponse.class).getItem().getId();
+        DriveItem item = created.getFirst().getResult().unpack(CreateFolderResponse.class).getItem();
+        String itemId = item.getId();
         assertThat(folder.getEntity().getNativeId()).isEqualTo(driveId + "/" + itemId);
         assertThat(fetched(folder.getEntity(), null).getRevisionId()).isEqualTo(folder.getRevisionId());
         report("InvokeAction create_folder", folder.getEntity().getNativeId() + " at " + folder.getRevisionId());
 
         WriteReceipt renamed = invoke("update_drive_item", UpdateDriveItemRequest.newBuilder()
                 .setItem(DriveItemRef.newBuilder().setDriveId(driveId).setItemId(itemId))
-                .setExpectedEtag(folder.getRevisionId()).setName(name + "-renamed").build(), "")
+                .setExpectedEtag(item.getEtag()).setName(name + "-renamed").build(), "")
                 .getLast().getReceipt();
         Entity read = fetched(renamed.getEntity(), null);
         assertThat(read.getRevisionId()).isEqualTo(renamed.getRevisionId());

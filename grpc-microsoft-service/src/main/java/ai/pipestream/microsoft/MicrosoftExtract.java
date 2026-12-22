@@ -13,6 +13,7 @@ import ai.pipestream.integration.v1.PassCompleted;
 import ai.pipestream.integration.v1.ScopeCompleted;
 import ai.pipestream.integration.v1.ScopeCursor;
 import ai.pipestream.microsoft.v1.ExtractOptions;
+import ai.pipestream.microsoft.v1.ListItemInclude;
 import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.MicrosoftSnapshot;
@@ -148,7 +149,7 @@ final class MicrosoftExtract {
         String connectionId = request.getConnection().getConnectionId();
         boolean wholeDrives = options.getFolderPath().isBlank() || options.getFolderPath().equals("/");
         PassSink sink = new PassSink(connectionId, Set.copyOf(request.getKindsList()), request.getIncludeSecurity(),
-                request.getMetadataOnly(), wholeDrives, out, cancelled);
+                partialKinds(request.getMetadataOnly(), options), wholeDrives, out, cancelled);
         PassCompleted.Builder pass = PassCompleted.newBuilder().setStartedAt(timestamp(started));
         MicrosoftCrawler.Result result = null;
         if (!sites.isEmpty()) {
@@ -189,6 +190,26 @@ final class MicrosoftExtract {
                 .putAllEntityCounts(sink.totals())
                 .setFull(result == null ? request.getSinceCount() == 0 : result.fullSweep())
                 .setCompletedAt(timestamp(clock.instant()))).build());
+    }
+
+    /**
+     * The kinds whose envelopes a pass marks partial: every kind with
+     * {@code metadata_only}, else the kinds whose payload its options change
+     * from what a pass without options and Fetch read.
+     */
+    private static Set<String> partialKinds(boolean metadataOnly, ExtractOptions options) {
+        if (metadataOnly) {
+            return EXTRACTED;
+        }
+        Set<String> partial = new HashSet<>();
+        if (!DriveItemExpander.Flags.of(options.hasItemInclude(), options.getItemInclude(), true)
+                .equals(DriveItemExpander.Flags.CANONICAL)) {
+            partial.add("drive_item");
+        }
+        if (!options.getListItemInclude().equals(ListItemInclude.getDefaultInstance())) {
+            partial.add("list_item");
+        }
+        return Set.copyOf(partial);
     }
 
     /** What the crawler covers and reads for a pass. */
@@ -284,7 +305,8 @@ final class MicrosoftExtract {
         private final String connectionId;
         private final Set<String> kinds;
         private final boolean security;
-        private final boolean metadataOnly;
+        /** The kinds whose envelopes are not the canonical ones. */
+        private final Set<String> partialKinds;
         private final boolean wholeDrives;
         private final Consumer<ExtractEvent> out;
         private final BooleanSupplier cancelled;
@@ -301,12 +323,12 @@ final class MicrosoftExtract {
         /** The crawler of the pass, for the scopes it swept again. */
         private MicrosoftCrawler crawler;
 
-        PassSink(String connectionId, Set<String> kinds, boolean security, boolean metadataOnly, boolean wholeDrives,
-                Consumer<ExtractEvent> out, BooleanSupplier cancelled) {
+        PassSink(String connectionId, Set<String> kinds, boolean security, Set<String> partialKinds,
+                boolean wholeDrives, Consumer<ExtractEvent> out, BooleanSupplier cancelled) {
             this.connectionId = connectionId;
             this.kinds = kinds;
             this.security = security;
-            this.metadataOnly = metadataOnly;
+            this.partialKinds = partialKinds;
             this.wholeDrives = wholeDrives;
             this.out = out;
             this.cancelled = cancelled;
@@ -322,7 +344,8 @@ final class MicrosoftExtract {
             boolean delete = change.getOperation() == ai.pipestream.microsoft.v1.ChangeOperation.CHANGE_OPERATION_DELETE;
             Instant observed = clock.instant();
             Entity entity = delete ? MicrosoftEntities.deleted(connectionId, record, observed)
-                    : MicrosoftEntities.toEntity(connectionId, record, observed, security, metadataOnly);
+                    : MicrosoftEntities.toEntity(connectionId, record, observed, security,
+                            partialKinds.contains(kind));
             String scope = entity.hasScope() ? entity.getScope().getKind() + "/" + entity.getScope().getNativeId() : "";
             synchronized (lock) {
                 note(record, entity);

@@ -15,6 +15,7 @@ mcp = "2.2.1"
 integration-api = { module = "ai.pipestream.integration:grpc-integration-api", version.ref = "integration" }
 integration-okf = { module = "ai.pipestream.integration:grpc-okf", version.ref = "integration" }
 integration-mcp = { module = "ai.pipestream.integration:grpc-mcp", version.ref = "integration" }
+integration-host = { module = "ai.pipestream.integration:grpc-integration-host", version.ref = "integration" }
 integration-server-support = { module = "ai.pipestream.integration:grpc-server-support", version.ref = "integration" }
 integration-sinks = { module = "ai.pipestream.integration:grpc-integration-sinks", version.ref = "integration" }
 grpc-netty-shaded = { module = "io.grpc:grpc-netty-shaded", version.ref = "grpc" }
