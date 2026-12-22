@@ -676,10 +676,18 @@ jobs:
       - uses: actions/checkout@v7
         with:
           path: grpc-microsoft
+      - id: core
+        name: Pick the grpc-integration ref (same branch if it exists, else main)
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          SERVER: ${{ github.server_url }}
+          TOKEN: ${{ secrets.CICD_TOKEN || github.token }}
+          FALLBACK: ${{ env.INTEGRATION_REF }}
+        run: grpc-microsoft/scripts/core_ref.sh
       - uses: actions/checkout@v7
         with:
           repository: ai-pipestream/grpc-integration
-          ref: ${{ env.INTEGRATION_REF }}
+          ref: ${{ steps.core.outputs.ref }}
           path: grpc-integration
           token: ${{ secrets.CICD_TOKEN || github.token }}
           persist-credentials: false
