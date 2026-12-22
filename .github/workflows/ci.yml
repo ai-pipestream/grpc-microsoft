@@ -14,6 +14,10 @@ on:
         description: Run the live write test against the test site (writes, then cleans up)
         type: boolean
         default: false
+      run_live_stack:
+        description: Run the core, the OKF sink and this connector as containers over the test site and check the OKF bundle they leave (read-only)
+        type: boolean
+        default: false
       live_write_site_id:
         description: Graph site id the live write test may write to (falls back to the MICROSOFT_SITE_ID secret)
         type: string
@@ -606,6 +610,77 @@ jobs:
         with:
           name: recordings
           path: grpc-microsoft/grpc-microsoft-service/src/test/resources/recordings/microsoft/
+          if-no-files-found: ignore
+
+  # The release images of the core, the OKF sink and this connector in the
+  # core's compose stack, and Extract passes over the test site through them.
+  # Reads the tenant only. It checks that later passes find nothing new, so it
+  # waits for the jobs that write to the site.
+  live-microsoft-stack:
+    needs: [live-microsoft-write, live-microsoft-changes]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.run_live_stack }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: grpc-microsoft
+      - id: core
+        name: Pick the grpc-integration ref (same branch if it exists, else main)
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          SERVER: ${{ github.server_url }}
+          TOKEN: ${{ secrets.CICD_TOKEN || github.token }}
+          FALLBACK: ${{ env.INTEGRATION_REF }}
+        run: grpc-microsoft/scripts/core_ref.sh
+      - uses: actions/checkout@v7
+        with:
+          repository: ai-pipestream/grpc-integration
+          ref: ${{ steps.core.outputs.ref }}
+          path: grpc-integration
+          token: ${{ secrets.CICD_TOKEN || github.token }}
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the three images
+        run: |
+          init="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/forgejo-maven.gradle"
+          policy=()
+          if [ -f "$init" ]; then policy=(--secret "id=gradle-init,src=$init"); fi
+          docker buildx build --load "${policy[@]}" -f grpc-integration/Dockerfile.integration \
+            -t local/live-stack-core:ci grpc-integration
+          docker buildx build --load "${policy[@]}" -f grpc-integration/Dockerfile.sinks \
+            -t local/live-stack-sinks:ci grpc-integration
+          docker buildx build --load "${policy[@]}" --build-context integration=grpc-integration \
+            -f grpc-microsoft/Dockerfile.microsoft -t local/live-stack-connector:ci grpc-microsoft
+      - name: Live passes through the stack
+        working-directory: grpc-microsoft
+        env:
+          MICROSOFT_TENANT_ID: ${{ secrets.MICROSOFT_TENANT_ID }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+          MICROSOFT_CLIENT_SECRET: ${{ secrets.MICROSOFT_CLIENT_SECRET }}
+          MICROSOFT_CLIENT_CERT_PEM: ${{ secrets.MICROSOFT_CLIENT_CERT_PEM }}
+          MICROSOFT_SITE_ID: ${{ env.LIVE_SITE_ID }}
+          CORE_IMAGE: local/live-stack-core:ci
+          SINKS_IMAGE: local/live-stack-sinks:ci
+          CONNECTOR_IMAGE: local/live-stack-connector:ci
+        run: |
+          for name in MICROSOFT_TENANT_ID MICROSOFT_CLIENT_ID MICROSOFT_CLIENT_SECRET MICROSOFT_CLIENT_CERT_PEM; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set; the live stack run needs it"
+              exit 1
+            fi
+          done
+          scripts/live-stack.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-stack
+          path: grpc-microsoft/grpc-microsoft-service/build/test-results/liveStackTest/
           if-no-files-found: ignore
 
   # Sharing link groups left on the test site by files that were deleted with

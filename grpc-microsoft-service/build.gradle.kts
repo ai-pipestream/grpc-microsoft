@@ -15,6 +15,8 @@ dependencies {
     testFixturesImplementation(libs.opennlp.api)
 
     testImplementation(libs.integration.host)
+    testImplementation(libs.integration.sinks)
+    testImplementation(testFixtures(libs.integration.okf))
     testImplementation(testFixtures(libs.integration.server.support))
     testImplementation(libs.grpc.inprocess)
     testImplementation(libs.junit.jupiter)
@@ -43,6 +45,7 @@ tasks.named<Test>("test") {
     exclude("**/MicrosoftLiveLinkGroupCleanupIT.class")
     exclude("**/MicrosoftConnectorWriteIT.class")
     exclude("**/MicrosoftLivePassIT.class")
+    exclude("**/MicrosoftLiveStackIT.class")
     // -PreplayRecordsDir=<dir> makes the write replay save the records it read there.
     providers.gradleProperty("replayRecordsDir").orNull?.let {
         systemProperty("replay.records.dir", file(it).path)
@@ -146,6 +149,20 @@ tasks.register<Test>("liveWriteTest") {
     }
     systemProperty("liveWrite.report", layout.buildDirectory.file("live-write.md").get().asFile.path)
     // A live run is never up to date, and the report goes to stdout too.
+    outputs.upToDateWhen { false }
+    testLogging {
+        showStandardStreams = true
+    }
+}
+
+tasks.register<Test>("liveStackTest") {
+    description = "Runs Extract passes over the test site through the containers scripts/live-stack.sh started, and checks the OKF bundle they leave; reads the tenant only; skips without STACK_DIR"
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    filter {
+        includeTestsMatching("ai.pipestream.microsoft.MicrosoftLiveStackIT")
+    }
     outputs.upToDateWhen { false }
     testLogging {
         showStandardStreams = true

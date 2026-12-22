@@ -519,6 +519,21 @@ the credentials:
 MICROSOFT_LIVE_WRITE=1 ./gradlew :grpc-microsoft-service:liveWriteTest
 ```
 
+`scripts/live-stack.sh` runs the images of the core, the OKF sink and this
+connector in the core's compose stack (`compose/compose.yml` of
+grpc-integration, with `compose/connector.yml` of this repository), under TLS
+and with caller tokens, and runs Extract passes over the site through them. It
+checks that every row reaches the OKF bundle with the bytes Graph serves for
+its files, and that a pass from the stored cursors and a second full pass
+deliver nothing. It reads the tenant only, and removes the stack at the end:
+
+```
+CORE_IMAGE=grpc-integration SINKS_IMAGE=grpc-integration-sinks CONNECTOR_IMAGE=grpc-microsoft \
+  MICROSOFT_SITE_ID=... scripts/live-stack.sh
+```
+
+With `MICROSOFT_CLIENT_CERT_PEM` set the passes read site security too.
+
 ### GitHub Actions secrets
 
 After they are set, `live-microsoft` runs on same-repo PRs and pushes

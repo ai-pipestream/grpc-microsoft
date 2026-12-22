@@ -61,6 +61,7 @@ build. Do not change how tests are run.
 | `ConnectorService.Write` and `InvokeAction` (`MicrosoftConnectorWriteIT`: a new folder and file it deletes, one item of the coverage list it deletes, a folder made, renamed and deleted through actions) | `liveWriteTest` | `MicrosoftWriteTest`, `MicrosoftActionTest` (fake server, not a replay) | none |
 | Access control through `ConnectorService` (`MicrosoftConnectorAccessIT`, certificate: Fetch of the site's `site_acl`, `site_admins` and one `site_group`; a new folder read with `include_security` before and after an organization link made through `create_sharing_link`, the link removed through `delete_permission`, the folder deleted) | `liveWriteTest` | `MicrosoftAccessFetchTest`, `MicrosoftAccessActionTest` (fake server) | none |
 | Extract passes recorded by the real core (`MicrosoftLivePassIT`: two full passes over the site around a new file, then a rename and a delete from the cursors; directory passes around a new Entra group, a member added and removed, and the group's delete) | `liveWriteTest` | `MicrosoftCorePassTest`, `MicrosoftDirectoryPassTest` (fake server) | none |
+| The release images of the core, the OKF sink and this connector in the core's compose stack (`MicrosoftLiveStackIT`: a full pass with security, every row delivered, the bundle's file bytes compared with Graph's; then a pass from the cursors and a second full pass that deliver nothing) | `scripts/live-stack.sh`, which runs `liveStackTest`; reads the tenant only | `MicrosoftCorePassTest`, `MicrosoftOkfSinkTest` (one process each) | none |
 | smoke | `liveSmokeTest` | none | none |
 | stale sharing link groups (`StaleLinkGroups`) | `liveLinkGroupCleanup` (`MICROSOFT_LIVE_LINK_GROUPS=list`, or `delete`) | `StaleLinkGroupsTest` (the rule only) | report only |
 
@@ -81,7 +82,7 @@ protomolt's ACL mapping tests use those files:
 ```
 
 Live runs go through `.github/workflows/ci.yml` `workflow_dispatch` inputs
-(`run_live_write`, `run_live_coverage`, `run_live_admin`,
+(`run_live_write`, `run_live_stack`, `run_live_coverage`, `run_live_admin`,
 `import_recordings_run_id`, `import_admin_recordings_run_id`,
 `run_live_changes`, `run_live_fixture`, `run_live_grant_probe`,
 `run_live_link_groups`). Some inputs change tenant grants, and
