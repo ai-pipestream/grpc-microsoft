@@ -64,7 +64,8 @@ final class CorePasses extends CoreClient implements AutoCloseable {
         Server server = transport.server(0).executor(calls).addService(connector).build().start();
         byte[] key = new byte[32];
         new SecureRandom().nextBytes(key);
-        IntegrationHost core = IntegrationHost.start(new HostSettings(0, "", "", "", "",
+        IntegrationHost core = IntegrationHost.start(new HostSettings(0, "",
+                HostSettings.DEFAULT_LEDGER_BATCH_SIZE, "", "", "",
                 Base64.getEncoder().encodeToString(key), transport));
         ManagedChannel channel = transport.channel("localhost:" + core.port()).build();
         CatalogServiceGrpc.CatalogServiceBlockingStub catalog = CatalogServiceGrpc.newBlockingStub(channel);
