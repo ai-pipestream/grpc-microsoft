@@ -86,8 +86,8 @@ public final class MicrosoftConnectorGrpcService
         implements ConnectorServiceGrpc.AsyncService, BindableService, AutoCloseable {
 
     private static final int DEFAULT_EVIDENCE = 5;
-    /** Bytes per content chunk of a Fetch stream. */
-    private static final int CONTENT_CHUNK_BYTES = MicrosoftGrpcService.DEFAULT_DOWNLOAD_CHUNK_BYTES;
+    /** Bytes per content chunk of a Fetch stream, so that a caller with a small message limit can read it. */
+    private static final int CONTENT_CHUNK_BYTES = 64 * 1024;
     private static final MicrosoftValidator VALIDATOR = MicrosoftValidator.create();
     /** The most writes one {@code Write} call runs at a time. */
     private static final int WRITE_CONCURRENCY = 8;
