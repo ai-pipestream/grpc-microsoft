@@ -137,7 +137,7 @@ class MicrosoftConnectorWriteIT {
         report("CREATE folder + file through parent_write_id", folder.getEntity().getNativeId() + ", "
                 + file.getEntity().getNativeId() + " at " + file.getRevisionId());
 
-        byte[] second = "second, longer bytes".getBytes(StandardCharsets.UTF_8);
+        byte[] second = "second, longer bytes ".repeat(10_000).getBytes(StandardCharsets.UTF_8);
         WriteReceipt updated = ack(write(content(header("update", WriteOperation.WRITE_OPERATION_UPDATE,
                 DriveItemUpdate.newBuilder().setName("b.txt").build()).setTarget(file.getEntity())
                 .setExpectedRevisionId(file.getRevisionId())
@@ -301,6 +301,8 @@ class MicrosoftConnectorWriteIT {
             ByteString streamed = frames.subList(1, frames.size() - 1).stream().map(FetchFrame::getContentChunk)
                     .reduce(ByteString.EMPTY, ByteString::concat);
             assertThat(streamed.toByteArray()).isEqualTo(bytes);
+            report("Fetch of its content", bytes.length + " bytes in " + (frames.size() - 2) + " message(s), the largest "
+                    + frames.stream().mapToInt(FetchFrame::getSerializedSize).max().orElseThrow() + " bytes");
         }
         return frames.getFirst().getEntity();
     }

@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
@@ -140,6 +141,21 @@ class MicrosoftFetchTest {
         assertThat(frames.getLast().getCompleted().getContentBytes()).isEqualTo(12);
         assertThat(frames.getLast().getCompleted().getSha256())
                 .isEqualTo(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)));
+    }
+
+    @Test
+    void contentComesInMessagesACallerWithASmallLimitCanRead() {
+        byte[] bytes = new byte[300_000];
+        new Random(1).nextBytes(bytes);
+        graph.stub("/drives/drive-1/items/file-1", MicrosoftFixtures.fileJson("file-1", "notes.txt", "drive-1"));
+        graph.stub("/drives/drive-1/items/file-1/content", FakeGraphServer.Stub.bytes(bytes, "text/plain"));
+
+        List<FetchFrame> frames = fetch(FetchRequest.newBuilder().setConnection(connection(s -> s))
+                .setRef(ref("drive_item", "drive-1/file-1")).setIncludeContent(true).build());
+
+        assertThat(frames.subList(1, frames.size() - 1).stream().map(FetchFrame::getContentChunk)
+                .reduce(ByteString.EMPTY, ByteString::concat).toByteArray()).isEqualTo(bytes);
+        assertThat(frames).allMatch(frame -> frame.getSerializedSize() <= 65 * 1024);
     }
 
     @Test
