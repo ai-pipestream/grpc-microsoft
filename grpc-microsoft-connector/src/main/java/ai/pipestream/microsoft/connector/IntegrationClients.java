@@ -8,8 +8,8 @@ import io.grpc.ManagedChannel;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Channels and stubs to the connector platform's core. One channel per GCA
- * request: the admin-supplied target can differ per connection.
+ * Channels and stubs to the connector platform's core. Each GCA request has
+ * a channel of its own, closed when it ends.
  */
 public final class IntegrationClients {
 
@@ -17,14 +17,14 @@ public final class IntegrationClients {
     }
 
     /**
-     * Opens a channel to {@code config}'s core target.
+     * Opens a channel to the core.
      *
      * @param transport the process's transport
-     * @param config names the target
+     * @param settings names the core
      * @return a new channel; caller must {@link #shutdown(ManagedChannel)}
      */
-    public static ManagedChannel channel(GrpcTransport transport, ConnectorCustomConfig config) {
-        return transport.channel(config.target()).build();
+    public static ManagedChannel channel(GrpcTransport transport, AdapterSettings settings) {
+        return transport.channel(settings.coreTarget()).build();
     }
 
     /**

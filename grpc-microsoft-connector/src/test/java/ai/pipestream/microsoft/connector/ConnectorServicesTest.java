@@ -7,7 +7,6 @@ import io.grpc.Server;
 import io.grpc.Status;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
-import microsoft.graph.connectors.contracts.grpc.AuthenticationData;
 import microsoft.graph.connectors.contracts.grpc.ConnectionManagementServiceGrpc;
 import microsoft.graph.connectors.contracts.grpc.ConnectorCrawlerServiceGrpc;
 import microsoft.graph.connectors.contracts.grpc.ConnectorInfoServiceGrpc;
@@ -51,12 +50,8 @@ class ConnectorServicesTest {
         core = new FakeIntegrationCore();
         core.changes.add(FakeIntegrationCore.upsertFile("file-1", "notes.txt"));
         String connectorName = InProcessServerBuilder.generateName();
-        connectorServer = InProcessServerBuilder.forName(connectorName)
-                .directExecutor()
-                .addService(new ConnectorInfoServiceImpl())
-                .addService(new ConnectionManagementServiceImpl(FakeIntegrationCore.PLAINTEXT))
-                .addService(new ConnectorCrawlerServiceImpl(FakeIntegrationCore.PLAINTEXT))
-                .addService(new ConnectorOAuthServiceImpl())
+        connectorServer = ConnectorServer.withServices(InProcessServerBuilder.forName(connectorName).directExecutor(),
+                        FakeIntegrationCore.PLAINTEXT, core.settings())
                 .build()
                 .start();
         connectorChannel = InProcessChannelBuilder.forName(connectorName).directExecutor().build();
@@ -90,7 +85,7 @@ class ConnectorServicesTest {
     @Test
     void authenticationChecksTheCoreServesTheMicrosoftConnector() {
         var auth = management.validateAuthentication(ValidateAuthenticationRequest.newBuilder()
-                .setAuthenticationData(AuthenticationData.newBuilder().setDatasourceUrl(core.target()))
+                .setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                 .build());
         assertThat(auth.getStatus().getResult()).isEqualTo(OperationResult.Success);
         assertThat(auth.getStatus().getStatusMessage()).contains(core.target(), "Microsoft connector");
@@ -98,14 +93,14 @@ class ConnectorServicesTest {
         core.connectors.clear();
         core.connectors.add("confluence");
         var without = management.validateAuthentication(ValidateAuthenticationRequest.newBuilder()
-                .setAuthenticationData(AuthenticationData.newBuilder().setDatasourceUrl(core.target()))
+                .setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                 .build());
         assertThat(without.getStatus().getResult()).isEqualTo(OperationResult.AuthenticationIssue);
     }
 
     @Test
     void customConfigurationProbesTheConnectionItNames() {
-        var ok = management.validateCustomConfiguration(ValidateCustomConfigurationRequest.newBuilder()
+        var ok = management.validateCustomConfiguration(ValidateCustomConfigurationRequest.newBuilder().setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                 .setCustomConfiguration(config()).build());
         assertThat(ok.getStatus().getResult()).isEqualTo(OperationResult.Success);
         assertThat(ok.getStatus().getStatusMessage()).contains(FakeIntegrationCore.CONNECTION, "bot@contoso.com");
@@ -113,7 +108,7 @@ class ConnectorServicesTest {
                 .satisfies(probe -> assertThat(probe.getConnectionId()).isEqualTo(FakeIntegrationCore.CONNECTION));
 
         core.probe = core.probe.toBuilder().setOk(false).setErrorMessage("secret expired").build();
-        var failed = management.validateCustomConfiguration(ValidateCustomConfigurationRequest.newBuilder()
+        var failed = management.validateCustomConfiguration(ValidateCustomConfigurationRequest.newBuilder().setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                 .setCustomConfiguration(config()).build());
         assertThat(failed.getStatus().getResult()).isEqualTo(OperationResult.ValidationFailure);
         assertThat(failed.getStatus().getStatusMessage()).contains("secret expired");
@@ -121,9 +116,9 @@ class ConnectorServicesTest {
 
     @Test
     void aConfigurationWithoutAConnectionFailsValidation() {
-        var response = management.validateCustomConfiguration(ValidateCustomConfigurationRequest.newBuilder()
+        var response = management.validateCustomConfiguration(ValidateCustomConfigurationRequest.newBuilder().setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                 .setCustomConfiguration(CustomConfiguration.newBuilder()
-                        .setConfiguration("{\"target\":\"" + core.target() + "\"}"))
+                        .setConfiguration("{\"folderPath\":\"/Shared\"}"))
                 .build());
         assertThat(response.getStatus().getResult()).isEqualTo(OperationResult.ValidationFailure);
         assertThat(response.getStatus().getStatusMessage()).contains("connectionId");
@@ -132,7 +127,7 @@ class ConnectorServicesTest {
 
     @Test
     void aFullCrawlIsOneExtractRunOfTheConnectionsDriveItems() {
-        var schema = management.getDataSourceSchema(GetDataSourceSchemaRequest.newBuilder()
+        var schema = management.getDataSourceSchema(GetDataSourceSchemaRequest.newBuilder().setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                 .setCustomConfiguration(config())
                 .build());
         assertThat(schema.getStatus().getResult()).isEqualTo(OperationResult.Success);
@@ -157,9 +152,9 @@ class ConnectorServicesTest {
 
     @Test
     void aFolderPathBecomesTheRunsExtractOptions() throws Exception {
-        crawler.getCrawlStream(GetCrawlStreamRequest.newBuilder()
+        crawler.getCrawlStream(GetCrawlStreamRequest.newBuilder().setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                 .setCustomConfiguration(CustomConfiguration.newBuilder().setConfiguration(
-                        "{\"target\":\"" + core.target() + "\",\"connectionId\":\"" + FakeIntegrationCore.CONNECTION
+                        "{\"connectionId\":\"" + FakeIntegrationCore.CONNECTION
                                 + "\",\"folderPath\":\"/Shared\"}"))
                 .build()).forEachRemaining(bit -> { });
 
@@ -173,7 +168,7 @@ class ConnectorServicesTest {
         core.cursors.clear();
         core.cursors.add(FakeIntegrationCore.cursor("cursor-2"));
 
-        List<IncrementalCrawlStreamBit> bits = incremental(GetIncrementalCrawlStreamRequest.newBuilder()
+        List<IncrementalCrawlStreamBit> bits = incremental(GetIncrementalCrawlStreamRequest.newBuilder().setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                 .setCustomConfiguration(config())
                 .setCrawlProgressMarker(marker(stored))
                 .build());
@@ -195,7 +190,7 @@ class ConnectorServicesTest {
 
     @Test
     void incrementalCrawlWithoutACursorIsAFullEnumeration() {
-        List<IncrementalCrawlStreamBit> bits = incremental(GetIncrementalCrawlStreamRequest.newBuilder()
+        List<IncrementalCrawlStreamBit> bits = incremental(GetIncrementalCrawlStreamRequest.newBuilder().setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                 .setCustomConfiguration(config())
                 .setPreviousCrawlStartTimeInUtc(com.google.protobuf.Timestamp.newBuilder().setSeconds(1_700_000_000))
                 .build());
@@ -229,7 +224,7 @@ class ConnectorServicesTest {
         CrawlCheckpoint stored = marker(List.of(FakeIntegrationCore.cursor("cursor-0")));
         core.endState = RunState.RUN_STATE_FAILED;
 
-        List<IncrementalCrawlStreamBit> incremental = incremental(GetIncrementalCrawlStreamRequest.newBuilder()
+        List<IncrementalCrawlStreamBit> incremental = incremental(GetIncrementalCrawlStreamRequest.newBuilder().setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                 .setCustomConfiguration(config())
                 .setCrawlProgressMarker(stored)
                 .build());
@@ -262,7 +257,7 @@ class ConnectorServicesTest {
         assertThat(full.getLast().getStatus().getStatusMessage()).contains("emitted 1", "2 could not be read");
         assertThat(cursorsOf(full.getLast().getCrawlProgressMarker())).isEqualTo(core.cursors);
 
-        List<IncrementalCrawlStreamBit> changed = incremental(GetIncrementalCrawlStreamRequest.newBuilder()
+        List<IncrementalCrawlStreamBit> changed = incremental(GetIncrementalCrawlStreamRequest.newBuilder().setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                 .setCustomConfiguration(config()).build());
 
         assertThat(changed.getLast().getStatus().getResult()).isEqualTo(OperationResult.PartialSuccess);
@@ -272,7 +267,7 @@ class ConnectorServicesTest {
 
     @Test
     void aMarkerThisAdapterDidNotWriteFailsTheIncrementalCrawl() {
-        List<IncrementalCrawlStreamBit> bits = incremental(GetIncrementalCrawlStreamRequest.newBuilder()
+        List<IncrementalCrawlStreamBit> bits = incremental(GetIncrementalCrawlStreamRequest.newBuilder().setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                 .setCustomConfiguration(config())
                 .setCrawlProgressMarker(CrawlCheckpoint.newBuilder().setCustomMarkerData("not base64 !"))
                 .build());
@@ -295,14 +290,16 @@ class ConnectorServicesTest {
     }
 
     @Test
-    void oauthRefreshEchoesSuccess() {
-        var response = oauth.refreshAccessToken(RefreshAccessTokenRequest.getDefaultInstance());
+    void anOauthRefreshHasNothingToRefresh() {
+        var response = oauth.refreshAccessToken(RefreshAccessTokenRequest.newBuilder()
+                .setAuthenticationData(FakeIntegrationCore.CREDENTIALS).build());
         assertThat(response.getStatus().getResult()).isEqualTo(OperationResult.Success);
+        assertThat(response.hasRefreshedCredentialData()).isFalse();
     }
 
     @Test
     void invalidCustomConfigurationFailsValidation() {
-        var response = management.validateCustomConfiguration(ValidateCustomConfigurationRequest.newBuilder()
+        var response = management.validateCustomConfiguration(ValidateCustomConfigurationRequest.newBuilder().setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                 .setCustomConfiguration(CustomConfiguration.newBuilder().setConfiguration("not-json"))
                 .build());
         assertThat(response.getStatus().getResult()).isEqualTo(OperationResult.ValidationFailure);
@@ -310,7 +307,7 @@ class ConnectorServicesTest {
 
     private List<CrawlStreamBit> fullCrawl(CrawlCheckpoint stored) {
         List<CrawlStreamBit> bits = new ArrayList<>();
-        crawler.getCrawlStream(GetCrawlStreamRequest.newBuilder()
+        crawler.getCrawlStream(GetCrawlStreamRequest.newBuilder().setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                 .setCustomConfiguration(config())
                 .setCrawlProgressMarker(stored)
                 .build()).forEachRemaining(bits::add);
@@ -324,7 +321,7 @@ class ConnectorServicesTest {
     }
 
     private CustomConfiguration config() {
-        return CustomConfiguration.newBuilder().setConfiguration(core.config(false)).build();
+        return CustomConfiguration.newBuilder().setConfiguration(FakeIntegrationCore.config(false)).build();
     }
 
     private static CrawlCheckpoint marker(List<ScopeCursor> cursors) {

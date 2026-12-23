@@ -2,7 +2,9 @@
 # Boot a built release image without host ports or real upstream credentials.
 # The Graph proxy runs as in a deployment, under TLS and with a bearer token: a
 # throwaway certificate, made with the openssl of the image itself in a volume
-# of this run, and a random token. The port of the Copilot connector has neither.
+# of this run, and a random token. The port of the Copilot connector is plaintext
+# and takes a random secret; it has no reflection service, so its probe brings the
+# health contract along.
 # Requires Docker and GNU timeout. Helper images may be overridden with digests.
 # Usage: scripts/container-smoke.sh MODE IMAGE
 set -euo pipefail
@@ -25,6 +27,7 @@ certificate="$prefix-certificate"
 tls="$prefix-tls"
 created_network=false
 created_volume=false
+protos=
 containers=()
 # Bound every Docker operation as well as each RPC; no published host ports.
 d() { timeout --kill-after=5s 30s docker "$@"; }
@@ -51,6 +54,7 @@ cleanup() {
     echo "Cleanup failed for owned volume $tls" >&2
     result=1
   fi
+  if [[ -n "$protos" ]]; then rm -r "$protos"; fi
   printf 'container-smoke mode=%s exit=%s\n' "$mode" "$result"
   exit "$result"
 }
@@ -71,11 +75,26 @@ runtime=(--network "$network" --read-only --tmpfs /tmp:rw,exec,nosuid,size=128m
          -e JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2)
 env_args=()
 probe_mounts=()
-probe_args=(-plaintext)
+probe_args=()
 case "$mode" in
   connector)
     port=30303
-    env_args=(-e CONNECTOR_GRPC_HOST=0.0.0.0)
+    env_args=(-e CONNECTOR_GRPC_HOST=0.0.0.0 -e CONNECTOR_CONNECTION_IDS=smoke
+              -e "CONNECTOR_AGENT_SECRETS=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')")
+    protos=$(mktemp -d)
+    cat > "$protos/health.proto" <<'PROTO'
+syntax = "proto3";
+package grpc.health.v1;
+message HealthCheckRequest { string service = 1; }
+message HealthCheckResponse {
+  enum ServingStatus { UNKNOWN = 0; SERVING = 1; NOT_SERVING = 2; SERVICE_UNKNOWN = 3; }
+  ServingStatus status = 1;
+}
+service Health { rpc Check(HealthCheckRequest) returns (HealthCheckResponse); }
+PROTO
+    chmod -R a+rX "$protos"
+    probe_mounts=(-v "$protos:/protos:ro")
+    probe_args=(-plaintext -import-path /protos -proto health.proto)
     ;;
   microsoft)
     port=9096

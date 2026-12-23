@@ -44,7 +44,7 @@ class DeletedItemIdTest {
         String name = InProcessServerBuilder.generateName();
         connectorServer = InProcessServerBuilder.forName(name)
                 .directExecutor()
-                .addService(new ConnectorCrawlerServiceImpl(FakeIntegrationCore.PLAINTEXT))
+                .addService(new ConnectorCrawlerServiceImpl(FakeIntegrationCore.PLAINTEXT, core.settings()))
                 .build()
                 .start();
         connectorChannel = InProcessChannelBuilder.forName(name).directExecutor().build();
@@ -129,6 +129,6 @@ class DeletedItemIdTest {
     }
 
     private CustomConfiguration config() {
-        return CustomConfiguration.newBuilder().setConfiguration(core.config(false)).build();
+        return CustomConfiguration.newBuilder().setConfiguration(FakeIntegrationCore.config(false)).build();
     }
 }

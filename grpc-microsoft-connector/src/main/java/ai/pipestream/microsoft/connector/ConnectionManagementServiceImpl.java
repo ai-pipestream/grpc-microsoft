@@ -9,9 +9,7 @@ import io.grpc.ManagedChannel;
 import io.grpc.stub.StreamObserver;
 import java.util.Objects;
 import java.util.function.Function;
-import microsoft.graph.connectors.contracts.grpc.AuthenticationData;
 import microsoft.graph.connectors.contracts.grpc.ConnectionManagementServiceGrpc;
-import microsoft.graph.connectors.contracts.grpc.CustomConfiguration;
 import microsoft.graph.connectors.contracts.grpc.GetDataSourceSchemaRequest;
 import microsoft.graph.connectors.contracts.grpc.GetDataSourceSchemaResponse;
 import microsoft.graph.connectors.contracts.grpc.OperationResult;
@@ -34,32 +32,33 @@ public final class ConnectionManagementServiceImpl
     static final String MICROSOFT = "microsoft";
 
     private final GrpcTransport transport;
+    private final AdapterSettings settings;
 
     /**
      * Creates the GCA service implementation.
      *
      * @param transport builds the channels to the core
+     * @param settings names the core and the connections a configuration may name
      */
-    public ConnectionManagementServiceImpl(GrpcTransport transport) {
+    public ConnectionManagementServiceImpl(GrpcTransport transport, AdapterSettings settings) {
         this.transport = Objects.requireNonNull(transport, "transport");
+        this.settings = Objects.requireNonNull(settings, "settings");
     }
 
     @Override
     public void validateAuthentication(ValidateAuthenticationRequest request,
             StreamObserver<ValidateAuthenticationResponse> observer) {
         try {
-            ConnectorCustomConfig config = parse(CustomConfiguration.getDefaultInstance(),
-                    request.getAuthenticationData());
-            boolean served = withChannel(config, channel -> IntegrationClients.catalog(channel)
+            boolean served = withChannel(channel -> IntegrationClients.catalog(channel)
                     .listConnectors(ListConnectorsRequest.getDefaultInstance()).getConnectorsList().stream()
                     .map(ConnectorRegistration::getConnector)
                     .anyMatch(connector -> connector.getConnectorId().equals(MICROSOFT)));
             observer.onNext(ValidateAuthenticationResponse.newBuilder()
                     .setStatus(served
-                            ? OperationStatuses.success("the connector platform at " + config.target()
+                            ? OperationStatuses.success("the connector platform at " + settings.coreTarget()
                                     + " serves the Microsoft connector")
                             : OperationStatuses.of(OperationResult.AuthenticationIssue,
-                                    "the connector platform at " + config.target()
+                                    "the connector platform at " + settings.coreTarget()
                                             + " has no Microsoft connector registered"))
                     .build());
             observer.onCompleted();
@@ -76,9 +75,8 @@ public final class ConnectionManagementServiceImpl
             StreamObserver<ValidateCustomConfigurationResponse> observer) {
         OperationStatus status;
         try {
-            ConnectorCustomConfig config = parse(request.getCustomConfiguration(), request.getAuthenticationData());
-            String connectionId = config.requireConnectionId();
-            ProbeResponse probe = withChannel(config, channel -> IntegrationClients.entities(channel)
+            String connectionId = settings.configuration(request.getCustomConfiguration()).requireConnectionId();
+            ProbeResponse probe = withChannel(channel -> IntegrationClients.entities(channel)
                     .probeConnection(ProbeConnectionRequest.newBuilder().setConnectionId(connectionId).build())
                     .getResult());
             status = probe.getOk()
@@ -98,7 +96,7 @@ public final class ConnectionManagementServiceImpl
     public void getDataSourceSchema(GetDataSourceSchemaRequest request,
             StreamObserver<GetDataSourceSchemaResponse> observer) {
         try {
-            parse(request.getCustomConfiguration(), request.getAuthenticationData());
+            settings.configuration(request.getCustomConfiguration());
             observer.onNext(GetDataSourceSchemaResponse.newBuilder()
                     .setStatus(OperationStatuses.success())
                     .setDataSourceSchema(DataSourceSchemas.driveItem())
@@ -112,14 +110,8 @@ public final class ConnectionManagementServiceImpl
         }
     }
 
-    static ConnectorCustomConfig parse(CustomConfiguration custom, AuthenticationData auth) {
-        String json = custom == null ? "" : custom.getConfiguration();
-        String datasourceUrl = auth == null ? "" : auth.getDatasourceUrl();
-        return ConnectorCustomConfig.parse(json, datasourceUrl);
-    }
-
-    private <T> T withChannel(ConnectorCustomConfig config, Function<ManagedChannel, T> call) {
-        ManagedChannel channel = IntegrationClients.channel(transport, config);
+    private <T> T withChannel(Function<ManagedChannel, T> call) {
+        ManagedChannel channel = IntegrationClients.channel(transport, settings);
         try {
             return call.apply(channel);
         } finally {

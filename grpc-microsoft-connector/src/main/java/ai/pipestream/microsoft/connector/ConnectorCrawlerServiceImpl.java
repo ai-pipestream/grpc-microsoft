@@ -76,14 +76,17 @@ public final class ConnectorCrawlerServiceImpl
     static final String NO_COMPLETION = "the Extract run ended without its completion frame";
 
     private final GrpcTransport transport;
+    private final AdapterSettings settings;
 
     /**
      * Creates the GCA service implementation.
      *
      * @param transport builds the channels to the core
+     * @param settings names the core and the connections a crawl may read
      */
-    public ConnectorCrawlerServiceImpl(GrpcTransport transport) {
+    public ConnectorCrawlerServiceImpl(GrpcTransport transport, AdapterSettings settings) {
         this.transport = Objects.requireNonNull(transport, "transport");
+        this.settings = Objects.requireNonNull(settings, "settings");
     }
 
     /** Takes one mapped change of a run. */
@@ -138,8 +141,7 @@ public final class ConnectorCrawlerServiceImpl
             StreamObserver<CrawlStreamBit> observer) {
         String stored = request.getCrawlProgressMarker().getCustomMarkerData();
         try {
-            ConnectorCustomConfig config = ConnectionManagementServiceImpl.parse(request.getCustomConfiguration(),
-                    request.getAuthenticationData());
+            ConnectorCustomConfig config = settings.configuration(request.getCustomConfiguration());
             int[] emitted = new int[1];
             Crawled crawled = crawl(config, List.of(), (change, content) -> {
                 Optional<DriveItem> item = CrawlItemMapper.driveItem(change);
@@ -176,8 +178,7 @@ public final class ConnectorCrawlerServiceImpl
         ConnectorCustomConfig config;
         List<ScopeCursor> since;
         try {
-            config = ConnectionManagementServiceImpl.parse(request.getCustomConfiguration(),
-                    request.getAuthenticationData());
+            config = settings.configuration(request.getCustomConfiguration());
             since = cursors(stored);
         } catch (Throwable t) {
             observer.onNext(IncrementalCrawlStreamBit.newBuilder()
@@ -231,7 +232,7 @@ public final class ConnectorCrawlerServiceImpl
         if (!config.folderPath().equals("/")) {
             start.setOptions(Any.pack(ExtractOptions.newBuilder().setFolderPath(config.folderPath()).build()));
         }
-        ManagedChannel channel = IntegrationClients.channel(transport, config);
+        ManagedChannel channel = IntegrationClients.channel(transport, settings);
         try {
             EntityServiceGrpc.EntityServiceBlockingStub entities = IntegrationClients.entities(channel);
             String runId = entities.startExtract(start.build()).getRun().getRunId();

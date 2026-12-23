@@ -377,22 +377,36 @@ sites and drives belong to that connection; this process holds none.
 Connector id (stable, put this in the GCA manifest):
 `43760992-c66e-46bd-b937-b63e021aa63b`
 
-Custom configuration JSON (GCA does not interpret this string):
+The agent's manifest names it with the one kind of sign-in the connector takes:
 
 ```json
 {
-  "target": "localhost:9098",
+  "connectorId": "43760992-c66e-46bd-b937-b63e021aa63b",
+  "authTypes": ["Basic"],
+  "additionalCrawlsSupported": ["Incremental"]
+}
+```
+
+When the administrator makes the connection in the Microsoft 365 admin center,
+they choose Basic authentication and enter one of the connector's
+[secrets](#who-may-call-the-copilot-connector) as the password. The user name
+and the data source URL are not read. The custom configuration is this JSON
+(GCA does not interpret it):
+
+```json
+{
   "connectionId": "sharepoint-main",
   "folderPath": "/",
   "includeContent": false
 }
 ```
 
-`target` is the core's gRPC address (default `INTEGRATION_GRPC_TARGET`, then
-`localhost:9098`). `ValidateAuthentication` checks that the core serves the
-Microsoft connector; `ValidateCustomConfiguration` probes the connection
-`connectionId` names. When custom configuration is empty, a `host:port` or
-`grpc://host:port` datasource URL is treated as the core's target.
+`connectionId` is one of the connections `CONNECTOR_CONNECTION_IDS` names.
+`folderPath` (default `/`, the whole drive) and `includeContent` (default
+`false`) may be left out. A configuration with any other field, or a value of
+another type, is a `ValidationFailure` that names it. `ValidateAuthentication`
+checks that the core serves the Microsoft connector;
+`ValidateCustomConfiguration` probes the connection `connectionId` names.
 
 Crawl checkpoints: `customMarkerData` is only ever the cursors an Extract
 run ended with (base64url), or empty. Every checkpoint written while a crawl
@@ -430,24 +444,64 @@ and what was found. The last bit of the crawl counts those items. With
 `includeContent` off, nothing is reported: no content was asked for.
 
 ```
-INTEGRATION_GRPC_TARGET=localhost:9098
-CONNECTOR_GRPC_HOST=127.0.0.1       # default 127.0.0.1: this computer alone reaches it
+INTEGRATION_GRPC_TARGET=localhost:9098    # the core; this is the default
+CONNECTOR_CONNECTION_IDS=sharepoint-main  # required: the connections it crawls, separated by commas
+CONNECTOR_AGENT_SECRETS=<secret>          # required: taken from the agent, separated by commas
+CONNECTOR_GRPC_HOST=127.0.0.1             # default 127.0.0.1: this computer alone reaches it
 CONNECTOR_GRPC_PORT=30303
-GRPC_MAX_MESSAGE_BYTES=2147483647   # optional
-GRPC_TLS_TRUST_FILE=tls/ca.pem      # signs the core's certificate
+GRPC_MAX_MESSAGE_BYTES=2147483647         # optional
+GRPC_TLS_TRUST_FILE=tls/ca.pem            # signs the core's certificate
 GRPC_CALL_TOKEN=<the connector's token>
 ./gradlew :grpc-microsoft-connector:run
 ```
 
+### Who may call the Copilot connector
+
 The channel to the core follows the
 [transport settings](#transport-security): TLS and the process's call token,
 or plaintext under `GRPC_SECURITY=plaintext`. The port the agent calls is the
-one exception to them. The agent's gRPC client
+one exception to them, because the agent's gRPC client
 [runs on the same computer](https://learn.microsoft.com/en-us/graph/custom-connector-sdk-sample-overview)
-as the connector and is given a port and nothing to authenticate with, so the
-port has no TLS and asks for no token, and listens on the loopback address
-only. In a container, set `CONNECTOR_GRPC_HOST=0.0.0.0` and publish the port
-on the host's loopback address (`-p 127.0.0.1:30303:30303`).
+as the connector, speaks no TLS and sends no header of ours. What it does send
+is the credentials the administrator entered, as
+[`AuthenticationData`](https://learn.microsoft.com/en-us/graph/custom-connector-sdk-contracts-common#authenticationdata)
+in every request that reads anything. So the port is guarded like this:
+
+- **It listens on the loopback address.** In a container, set
+  `CONNECTOR_GRPC_HOST=0.0.0.0` and publish the port on the host's loopback
+  address (`-p 127.0.0.1:30303:30303`).
+- **It takes a secret.** The password of the request's Basic credentials must
+  be one of `CONNECTOR_AGENT_SECRETS`, compared in constant time. Any other
+  request is answered with `AuthenticationIssue` before the core is called, and
+  a log line names the method and not what was sent. A secret is visible ASCII
+  without a comma; make it with `openssl rand -hex 32`. To change it, add the
+  new one, enter it in the admin center, then remove the old one; the process
+  reads them when it starts.
+- **It crawls the connections it is set up for.** A configuration that names
+  one not in `CONNECTOR_CONNECTION_IDS` is a `ValidationFailure`.
+- **No request names the core.** `INTEGRATION_GRPC_TARGET` alone does, so no
+  caller can have the connector's call token sent to a host of theirs.
+
+The process does not start without `CONNECTOR_CONNECTION_IDS` and
+`CONNECTOR_AGENT_SECRETS`. Two services answer without the secret, because
+their requests have no credentials: gRPC health, and Microsoft's
+`ConnectorInfoService`, which returns the connector id above and an empty
+health answer. There is no reflection service on this port.
+
+What this stops: another user or program of the computer that reaches the port
+cannot read the tenant's files through it, start crawls, or find out which
+connections there are. What it leaves:
+
+- Whoever holds a secret can crawl every connection in
+  `CONNECTOR_CONNECTION_IDS`, whichever of the secrets it is. Connections that
+  need separate administrators need separate processes.
+- The secret crosses the port in plaintext. An administrator of the computer
+  can read it there, as they can read the process's environment. On any address
+  but loopback, so can whoever sees the network's traffic.
+- The secret is inside the request, so a request is received before it is
+  refused. `GRPC_MAX_MESSAGE_BYTES` is the most memory one can take.
+- The secret decides who may crawl, not who may see what was crawled. The
+  items of a crawl carry no access list.
 
 ## MCP tools
 
@@ -525,7 +579,10 @@ grpc-integration, with `compose/connector.yml` of this repository), under TLS
 and with caller tokens, and runs Extract passes over the site through them. It
 checks that every row reaches the OKF bundle with the bytes Graph serves for
 its files, and that a pass from the stored cursors and a second full pass
-deliver nothing. It reads the tenant only, and removes the stack at the end:
+deliver nothing. It then starts the Copilot connector and crawls the site
+through it with Microsoft's contracts, as the agent would: refused without the
+secret or for another connection, else every drive item, with the text of the
+fixture file. It reads the tenant only, and removes the stack at the end:
 
 ```
 CORE_IMAGE=grpc-integration SINKS_IMAGE=grpc-integration-sinks CONNECTOR_IMAGE=grpc-microsoft \

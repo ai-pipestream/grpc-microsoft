@@ -130,9 +130,14 @@ Reviewers do not dispatch them.
   through grpc-integration's `GrpcTransport`; one built any other way has
   gRPC's 4 MiB default, no TLS and no check of its callers, and is a finding.
   The one exception is the port `ConnectorServer` opens to the Graph Connector
-  Agent, which runs on the same computer and has no credentials to send: it is
-  plaintext, takes the transport's message limit and listens on the loopback
-  address unless `CONNECTOR_GRPC_HOST` names another.
+  Agent, which runs on the same computer and speaks no TLS: it is plaintext,
+  takes the transport's message limit and listens on the loopback address
+  unless `CONNECTOR_GRPC_HOST` names another. `AgentCheck` refuses every
+  request there that does not carry one of `CONNECTOR_AGENT_SECRETS` as its
+  Basic password, except those of the health service and
+  `ConnectorInfoService`. The core and the connections it crawls come from the
+  environment (`AdapterSettings`); a request that could name another core or
+  connection is a finding, and so is reflection on that port.
 - TLS and authenticated callers are the default. No code or image chooses
   `GRPC_SECURITY=plaintext` for the user; tests name it
   (`TestTransport.PLAINTEXT`, `FakeIntegrationCore.PLAINTEXT`). The

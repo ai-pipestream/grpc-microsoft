@@ -34,6 +34,8 @@ import com.google.protobuf.Timestamp;
 import io.grpc.Server;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
+import microsoft.graph.connectors.contracts.grpc.AuthenticationData;
+import microsoft.graph.connectors.contracts.grpc.BasicCredential;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -53,6 +55,10 @@ final class FakeIntegrationCore {
 
     /** The connection every change belongs to. */
     static final String CONNECTION = "sharepoint-main";
+    /** The secret an adapter with {@link #settings()} takes. */
+    static final String SECRET = "agent-secret";
+    /** The credentials the agent sends such an adapter. */
+    static final AuthenticationData CREDENTIALS = basic(SECRET);
 
     /** Changes every Extract run streams, in order. */
     final List<Change> changes = new ArrayList<>();
@@ -76,6 +82,7 @@ final class FakeIntegrationCore {
     /** What ProbeConnection answers. */
     ProbeResponse probe = ProbeResponse.newBuilder().setOk(true).setIdentity("bot@contoso.com").build();
 
+    final List<ListConnectorsRequest> listRequests = new CopyOnWriteArrayList<>();
     final List<StartExtractRequest> startRequests = new CopyOnWriteArrayList<>();
     final List<ProbeConnectionRequest> probeRequests = new CopyOnWriteArrayList<>();
     final List<ReadContentRequest> readRequests = new CopyOnWriteArrayList<>();
@@ -109,14 +116,32 @@ final class FakeIntegrationCore {
         return "127.0.0.1:" + server.getPort();
     }
 
+    /** The settings of an adapter that calls this core, for {@link #CONNECTION} and {@link #SECRET}. */
+    AdapterSettings settings() {
+        return AdapterSettings.from(Map.of(AdapterSettings.ENV_TARGET, target(),
+                AdapterSettings.ENV_CONNECTION_IDS, CONNECTION, AdapterSettings.ENV_AGENT_SECRETS, SECRET));
+    }
+
+    /** Credentials as the agent sends them for Basic authentication. */
+    static AuthenticationData basic(String secret) {
+        return AuthenticationData.newBuilder().setAuthType(AuthenticationData.AuthenticationType.Basic)
+                .setDatasourceUrl("https://contoso.sharepoint.com")
+                .setBasicCredential(BasicCredential.newBuilder().setUsername("copilot").setSecret(secret)).build();
+    }
+
+    /** Every request the core has had. */
+    int calls() {
+        return listRequests.size() + probeRequests.size() + startRequests.size() + readRequests.size();
+    }
+
     /**
-     * Custom configuration JSON for the core and {@link #CONNECTION}.
+     * Custom configuration JSON for {@link #CONNECTION}.
      *
      * @param includeContent whether the crawl reads file bytes
      * @return the JSON
      */
-    String config(boolean includeContent) {
-        return "{\"target\":\"" + target() + "\",\"connectionId\":\"" + CONNECTION
+    static String config(boolean includeContent) {
+        return "{\"connectionId\":\"" + CONNECTION
                 + "\",\"includeContent\":" + includeContent + "}";
     }
 
@@ -248,6 +273,7 @@ final class FakeIntegrationCore {
 
         @Override
         public void listConnectors(ListConnectorsRequest request, StreamObserver<ListConnectorsResponse> observer) {
+            listRequests.add(request);
             ListConnectorsResponse.Builder response = ListConnectorsResponse.newBuilder();
             connectors.forEach(id -> response.addConnectors(ConnectorRegistration.newBuilder()
                     .setConnector(ConnectorDescriptor.newBuilder().setConnectorId(id))));
