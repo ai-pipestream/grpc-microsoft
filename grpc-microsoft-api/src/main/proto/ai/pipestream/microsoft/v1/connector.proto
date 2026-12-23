@@ -79,6 +79,15 @@ message ExtractOptions {
   DeltaPreferences delta_preferences = 5;
   // Also sweep system drives and hidden or system lists.
   bool include_system = 6;
+  // In a pass resumed from a cursor, also emit each item whose readers may
+  // have changed since: the role assignments that apply to it and hold a
+  // permission level with ViewListItems and OpenItems, the members of a
+  // SharePoint group or the owners of an Entra group they name, or the site
+  // collection administrators. For a caller that keeps a list of
+  // readers with each item; a sink binding with resolve_access is told by
+  // the core. Needs include_security. A drive or list whose cursor is of a
+  // pass without it is swept in full.
+  bool follow_access = 7;
 }
 
 // Patch of a CREATE of a drive_item (KindCapabilities.create_type), under a

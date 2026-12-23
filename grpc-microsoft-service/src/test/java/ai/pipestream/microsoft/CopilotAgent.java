@@ -13,6 +13,7 @@ import microsoft.graph.connectors.contracts.grpc.AuthenticationData;
 import microsoft.graph.connectors.contracts.grpc.BasicCredential;
 import microsoft.graph.connectors.contracts.grpc.ConnectionManagementServiceGrpc;
 import microsoft.graph.connectors.contracts.grpc.ConnectorCrawlerServiceGrpc;
+import microsoft.graph.connectors.contracts.grpc.ContentItem;
 import microsoft.graph.connectors.contracts.grpc.CrawlCheckpoint;
 import microsoft.graph.connectors.contracts.grpc.CrawlStreamBit;
 import microsoft.graph.connectors.contracts.grpc.CustomConfiguration;
@@ -79,6 +80,17 @@ final class CopilotAgent implements AutoCloseable {
                         .setCustomConfiguration(withContent(connection)).setCrawlProgressMarker(checkpoint).build())
                 .forEachRemaining(bits::add);
         return bits;
+    }
+
+    /**
+     * The access list of an item.
+     *
+     * @param item the item
+     * @return each entry as its access type, principal type and value, such as {@code Grant User ada@contoso.com}
+     */
+    static List<String> readers(ContentItem item) {
+        return item.getAccessList().getEntriesList().stream().map(entry -> entry.getAccessType() + " "
+                + entry.getPrincipal().getType() + " " + entry.getPrincipal().getValue()).toList();
     }
 
     private static CustomConfiguration withContent(String connection) {

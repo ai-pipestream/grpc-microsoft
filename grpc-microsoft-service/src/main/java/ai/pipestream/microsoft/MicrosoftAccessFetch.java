@@ -39,6 +39,7 @@ final class MicrosoftAccessFetch {
     private final MicrosoftCrawler.SiteWebs webs;
     private final MicrosoftMapper mapper = new MicrosoftMapper();
     private final Map<String, SiteSecurityReader> readers = new HashMap<>();
+    private final GroupOwners owners;
 
     /**
      * Creates the reader of one connection.
@@ -51,6 +52,7 @@ final class MicrosoftAccessFetch {
         this.session = session;
         this.scope = scope;
         this.webs = webs;
+        this.owners = new GroupOwners(session.pager());
     }
 
     /**
@@ -214,7 +216,7 @@ final class MicrosoftAccessFetch {
         scope.allowSite(siteId);
         SiteSecurityReader reader = readers.get(siteId);
         if (reader == null) {
-            reader = new SiteSecurityReader(webs.web(siteId), siteId);
+            reader = new SiteSecurityReader(webs.web(siteId), siteId, owners);
             readers.put(siteId, reader);
         }
         return reader;

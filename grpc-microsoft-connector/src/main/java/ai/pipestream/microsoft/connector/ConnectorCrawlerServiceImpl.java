@@ -4,6 +4,7 @@ import ai.pipestream.integration.v1.Change;
 import ai.pipestream.integration.v1.EntityRevision;
 import ai.pipestream.integration.v1.EntityServiceGrpc;
 import ai.pipestream.integration.v1.ExtractCompleted;
+import ai.pipestream.integration.v1.GetRunRequest;
 import ai.pipestream.integration.v1.ReadContentRequest;
 import ai.pipestream.integration.v1.ReadContentResponse;
 import ai.pipestream.integration.v1.RunState;
@@ -32,6 +33,7 @@ import microsoft.graph.connectors.contracts.grpc.IncrementalCrawlStreamBit;
 import microsoft.graph.connectors.contracts.grpc.OperationResult;
 import microsoft.graph.connectors.contracts.grpc.OperationStatus;
 
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Iterator;
 import java.util.List;
@@ -61,10 +63,17 @@ import java.util.Optional;
  * run's cursors: GCA deletes what a successful full crawl did not return, and
  * takes that error for a passing one.
  *
+ * <p>The run reads SharePoint's permissions too, and every item carries the
+ * list of who may read it ({@link AccessLists}). An incremental crawl also
+ * returns the items whose readers changed since. An item whose permissions
+ * could not be read in full grants nothing for what was not read, and its
+ * bit reports {@link OperationResult#PartialSuccess} with what that is.
+ *
  * <p>When the connection asks for content, an item whose file content is
  * not on it (not text, too large, not read, not decodable) is still emitted
  * with its properties, and its bit reports {@link OperationResult#PartialSuccess}
- * with the reason. The last bit of the crawl counts those items.
+ * with the reason. The last bit of the crawl counts those items, and those
+ * whose readers are not known in full.
  */
 public final class ConnectorCrawlerServiceImpl
         extends ConnectorCrawlerServiceGrpc.ConnectorCrawlerServiceImplBase {
@@ -74,6 +83,15 @@ public final class ConnectorCrawlerServiceImpl
 
     /** Why a crawl whose run sent no terminal frame fails. */
     static final String NO_COMPLETION = "the Extract run ended without its completion frame";
+
+    /** The most bytes of a message the agent takes: gRPC's default, and GCA's ceiling for an item. */
+    static final int MESSAGE_BYTES = 4 * 1024 * 1024;
+    /** What a status and the rest of a checkpoint may take of a message. */
+    static final int STATUS_BYTES = 64 * 1024;
+    /** The most bytes of a marker, which every message of the next crawl carries beside its item. */
+    static final int MARKER_BYTES = 3 * 1024 * 1024;
+    /** How many permissions that were not read a status names. */
+    private static final int NAMED_UNKNOWN = 5;
 
     private final GrpcTransport transport;
     private final AdapterSettings settings;
@@ -97,14 +115,10 @@ public final class ConnectorCrawlerServiceImpl
          *
          * @param change the change
          * @param content reads the bytes of a drive item
-         * @return whether an item was sent, and whether its content was left out
+         * @param access who may read the items of the run
+         * @return the item that was sent; empty when the change is of none
          */
-        Sent accept(Change change, ContentReader content);
-    }
-
-    /** What became of one change. */
-    private enum Sent {
-        NOTHING, ITEM, ITEM_WITHOUT_CONTENT
+        Optional<? extends CrawlItemMapper.Mapped<?>> accept(Change change, ContentReader content, AccessLists access);
     }
 
     /** Reads the bytes of a drive item a change carries. */
@@ -120,13 +134,22 @@ public final class ConnectorCrawlerServiceImpl
         Optional<ByteString> read(Change change, DriveItem item);
     }
 
-    /** The end of a run: the items sent, how many entities the run could not read, and the marker of its cursors. */
-    private record Crawled(int emitted, int withoutContent, int unread, String marker) {
+    /**
+     * The end of a run.
+     *
+     * @param emitted the items sent
+     * @param withoutContent those whose content was left out
+     * @param withoutReaders those whose readers are not known in full
+     * @param unread the entities the run could not read
+     * @param marker the marker of its cursors
+     */
+    private record Crawled(int emitted, int withoutContent, int withoutReaders, int unread, String marker) {
 
         /** What the last bit of the crawl says. */
         String summary() {
             return "emitted " + emitted
                     + (withoutContent == 0 ? "" : ", content not sent for " + withoutContent)
+                    + (withoutReaders == 0 ? "" : ", readers not known in full for " + withoutReaders)
                     + (unread == 0 ? "" : ", " + unread + " could not be read");
         }
 
@@ -142,21 +165,18 @@ public final class ConnectorCrawlerServiceImpl
         String stored = request.getCrawlProgressMarker().getCustomMarkerData();
         try {
             ConnectorCustomConfig config = settings.configuration(request.getCustomConfiguration());
+            CrawlItemMapper.Asked asked = asked(config, stored);
             int[] emitted = new int[1];
-            Crawled crawled = crawl(config, List.of(), (change, content) -> {
-                Optional<DriveItem> item = CrawlItemMapper.driveItem(change);
-                if (item.isEmpty()) {
-                    return Sent.NOTHING;
-                }
-                CrawlItemMapper.Mapped<CrawlItem> mapped = CrawlItemMapper.toCrawlItem(
-                        item.get(), content.read(change, item.get()), config.includeContent());
-                emitted[0]++;
-                observer.onNext(CrawlStreamBit.newBuilder()
-                        .setStatus(itemStatus(mapped.item().getItemId(), mapped.omittedContent()))
-                        .setCrawlItem(mapped.item())
-                        .setCrawlProgressMarker(checkpoint(emitted[0], stored))
-                        .build());
-                return mapped.omittedContent().isPresent() ? Sent.ITEM_WITHOUT_CONTENT : Sent.ITEM;
+            Crawled crawled = crawl(config, List.of(), (change, content, access) -> {
+                Optional<CrawlItemMapper.Mapped<CrawlItem>> mapped = CrawlItemMapper.driveItem(change)
+                        .map(item -> CrawlItemMapper.toCrawlItem(item, content.read(change, item), asked,
+                                access.of(change.getEntity())));
+                mapped.ifPresent(sent -> observer.onNext(CrawlStreamBit.newBuilder()
+                        .setStatus(itemStatus(sent.item().getItemId(), sent))
+                        .setCrawlItem(sent.item())
+                        .setCrawlProgressMarker(checkpoint(++emitted[0], stored))
+                        .build()));
+                return mapped;
             });
             observer.onNext(CrawlStreamBit.newBuilder()
                     .setStatus(crawled.status(OperationResult.DatasourceError))
@@ -188,23 +208,19 @@ public final class ConnectorCrawlerServiceImpl
             return;
         }
         try {
+            CrawlItemMapper.Asked asked = asked(config, stored);
             int[] emitted = new int[1];
-            Crawled crawled = crawl(config, since, (change, content) -> {
-                Optional<IncrementalCrawlItem> deleted = CrawlItemMapper.deletedItem(change);
-                Optional<CrawlItemMapper.Mapped<IncrementalCrawlItem>> mapped = deleted.isPresent()
-                        ? deleted.map(item -> new CrawlItemMapper.Mapped<>(item, Optional.empty()))
-                        : CrawlItemMapper.driveItem(change).map(item -> CrawlItemMapper.toIncrementalCrawlItem(
-                                item, content.read(change, item), config.includeContent()));
-                if (mapped.isEmpty()) {
-                    return Sent.NOTHING;
-                }
-                emitted[0]++;
-                observer.onNext(IncrementalCrawlStreamBit.newBuilder()
-                        .setStatus(itemStatus(mapped.get().item().getItemId(), mapped.get().omittedContent()))
-                        .setCrawlItem(mapped.get().item())
-                        .setCrawlProgressMarker(checkpoint(emitted[0], stored))
-                        .build());
-                return mapped.get().omittedContent().isPresent() ? Sent.ITEM_WITHOUT_CONTENT : Sent.ITEM;
+            Crawled crawled = crawl(config, since, (change, content, access) -> {
+                Optional<CrawlItemMapper.Mapped<IncrementalCrawlItem>> mapped = CrawlItemMapper.deletedItem(change)
+                        .map(item -> new CrawlItemMapper.Mapped<>(item, Optional.empty(), List.of()))
+                        .or(() -> CrawlItemMapper.driveItem(change).map(item -> CrawlItemMapper.toIncrementalCrawlItem(
+                                item, content.read(change, item), asked, access.of(change.getEntity()))));
+                mapped.ifPresent(sent -> observer.onNext(IncrementalCrawlStreamBit.newBuilder()
+                        .setStatus(itemStatus(sent.item().getItemId(), sent))
+                        .setCrawlItem(sent.item())
+                        .setCrawlProgressMarker(checkpoint(++emitted[0], stored))
+                        .build()));
+                return mapped;
             });
             observer.onNext(IncrementalCrawlStreamBit.newBuilder()
                     .setStatus(crawled.status(OperationResult.PartialSuccess))
@@ -219,19 +235,26 @@ public final class ConnectorCrawlerServiceImpl
         observer.onCompleted();
     }
 
+    /** What a crawl puts on its items, beside a checkpoint that holds {@code stored}. */
+    private static CrawlItemMapper.Asked asked(ConnectorCustomConfig config, String stored) {
+        return new CrawlItemMapper.Asked(config.includeContent(), MESSAGE_BYTES - STATUS_BYTES - stored.length());
+    }
+
     /**
-     * Runs one Extract of the configured connection's drive items, from
-     * {@code since} when it holds cursors, and hands each change to {@code items}.
+     * Runs one Extract of the configured connection's drive items and their
+     * permissions, from {@code since} when it holds cursors, and hands each
+     * change to {@code items}.
      */
     private Crawled crawl(ConnectorCustomConfig config, List<ScopeCursor> since, Items items) {
         StartExtractRequest.Builder start = StartExtractRequest.newBuilder()
                 .setConnectionId(config.requireConnectionId())
                 .addKinds(CrawlItemMapper.DRIVE_ITEM)
+                .addAllKinds(AccessLists.KINDS)
+                .setIncludeSecurity(true)
                 .setMetadataOnly(!config.includeContent())
+                .setOptions(Any.pack(ExtractOptions.newBuilder().setFollowAccess(true)
+                        .setFolderPath(config.folderPath().equals("/") ? "" : config.folderPath()).build()))
                 .addAllSince(since);
-        if (!config.folderPath().equals("/")) {
-            start.setOptions(Any.pack(ExtractOptions.newBuilder().setFolderPath(config.folderPath()).build()));
-        }
         ManagedChannel channel = IntegrationClients.channel(transport, settings);
         try {
             EntityServiceGrpc.EntityServiceBlockingStub entities = IntegrationClients.entities(channel);
@@ -239,22 +262,23 @@ public final class ConnectorCrawlerServiceImpl
             ContentReader content = (change, item) -> config.includeContent() && FileContent.wanted(item)
                     ? read(entities, change) : Optional.empty();
             Iterator<WatchRunResponse> frames = entities.watchRun(WatchRunRequest.newBuilder().setRunId(runId).build());
+            AccessLists access = new AccessLists();
             int emitted = 0;
             int withoutContent = 0;
+            int withoutReaders = 0;
             ExtractCompleted completed = null;
             while (frames.hasNext()) {
                 WatchRunResponse frame = frames.next();
                 if (frame.hasCompleted()) {
                     completed = frame.getCompleted();
                 } else if (frame.hasConnector() && frame.getConnector().hasChange()) {
-                    switch (items.accept(frame.getConnector().getChange(), content)) {
-                        case ITEM -> emitted++;
-                        case ITEM_WITHOUT_CONTENT -> {
-                            emitted++;
-                            withoutContent++;
-                        }
-                        case NOTHING -> {
-                        }
+                    Change change = frame.getConnector().getChange();
+                    access.take(change);
+                    Optional<? extends CrawlItemMapper.Mapped<?>> sent = items.accept(change, content, access);
+                    if (sent.isPresent()) {
+                        emitted++;
+                        withoutContent += sent.get().omittedContent().isPresent() ? 1 : 0;
+                        withoutReaders += sent.get().unknownReaders().isEmpty() ? 0 : 1;
                     }
                 }
             }
@@ -262,9 +286,13 @@ public final class ConnectorCrawlerServiceImpl
                 throw new IllegalStateException(NO_COMPLETION);
             }
             if (completed.getState() != RunState.RUN_STATE_COMPLETED) {
-                throw new IllegalStateException("Extract run " + runId + " ended " + completed.getState());
+                String error = entities.getRun(GetRunRequest.newBuilder().setRunId(runId).build()).getRun().getError()
+                        .getMessage();
+                throw new IllegalStateException("Extract run " + runId + " ended " + completed.getState()
+                        + (error.isEmpty() ? "" : ": " + error));
             }
-            return new Crawled(emitted, withoutContent, completed.getErrors(), marker(completed.getCursorsList()));
+            return new Crawled(emitted, withoutContent, withoutReaders, completed.getErrors(),
+                    marker(completed.getCursorsList()));
         } finally {
             IntegrationClients.shutdown(channel);
         }
@@ -297,10 +325,21 @@ public final class ConnectorCrawlerServiceImpl
         }
     }
 
-    /** The marker of a run's cursors: their {@link ExtractCompleted} form, base64url. */
+    /**
+     * The marker of a run's cursors: their {@link ExtractCompleted} form, base64url.
+     *
+     * @param cursors the cursors
+     * @return the marker
+     * @throws IllegalStateException when it is over {@link #MARKER_BYTES}
+     */
     static String marker(List<ScopeCursor> cursors) {
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(
+        String marker = Base64.getUrlEncoder().withoutPadding().encodeToString(
                 ExtractCompleted.newBuilder().addAllCursors(cursors).build().toByteArray());
+        if (marker.length() > MARKER_BYTES) {
+            throw new IllegalStateException("the checkpoint of the crawl takes " + marker.length() + " bytes, over the "
+                    + MARKER_BYTES + " it may take: crawl fewer sites with one connection");
+        }
+        return marker;
     }
 
     /**
@@ -321,12 +360,19 @@ public final class ConnectorCrawlerServiceImpl
         }
     }
 
-    /** Success, or {@code PartialSuccess} naming the item and why its content is not on it. */
-    private static OperationStatus itemStatus(String itemId, Optional<OmittedContent> omitted) {
-        return omitted
-                .map(o -> OperationStatuses.of(OperationResult.PartialSuccess,
-                        "content of " + itemId + " not sent (" + o.reason() + "): " + o.detail()))
-                .orElseGet(OperationStatuses::success);
+    /** Success, or {@code PartialSuccess} naming the item and what is not on it. */
+    private static OperationStatus itemStatus(String itemId, CrawlItemMapper.Mapped<?> sent) {
+        List<String> missing = new ArrayList<>();
+        sent.omittedContent().ifPresent(omitted -> missing.add(
+                "content of " + itemId + " not sent (" + omitted.reason() + "): " + omitted.detail()));
+        if (!sent.unknownReaders().isEmpty()) {
+            int unknown = sent.unknownReaders().size();
+            missing.add("readers of " + itemId + " not known in full, not read and granting nothing: "
+                    + String.join(", ", sent.unknownReaders().subList(0, Math.min(unknown, NAMED_UNKNOWN)))
+                    + (unknown > NAMED_UNKNOWN ? " and " + (unknown - NAMED_UNKNOWN) + " more" : ""));
+        }
+        return missing.isEmpty() ? OperationStatuses.success()
+                : OperationStatuses.of(OperationResult.PartialSuccess, String.join("; ", missing));
     }
 
     /** A checkpoint whose marker holds a run's cursors, or empty for none. */

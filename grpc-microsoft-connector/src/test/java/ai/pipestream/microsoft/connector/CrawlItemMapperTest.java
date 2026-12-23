@@ -11,19 +11,39 @@ import ai.pipestream.microsoft.v1.Identity;
 import ai.pipestream.microsoft.v1.IdentitySet;
 import com.google.protobuf.Any;
 import com.google.protobuf.ByteString;
+import microsoft.graph.connectors.contracts.grpc.AccessControlEntry;
+import microsoft.graph.connectors.contracts.grpc.AccessControlList;
 import microsoft.graph.connectors.contracts.grpc.Content;
 import microsoft.graph.connectors.contracts.grpc.CrawlItem;
 import microsoft.graph.connectors.contracts.grpc.IncrementalCrawlItem;
+import microsoft.graph.connectors.contracts.grpc.Principal;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CrawlItemMapperTest {
+
+    private static final CrawlItemMapper.Asked ASKED = new CrawlItemMapper.Asked(true,
+            ConnectorCrawlerServiceImpl.MESSAGE_BYTES - ConnectorCrawlerServiceImpl.STATUS_BYTES);
+    private static final AccessLists.ItemAccess ONE_READER = readers(1);
+
+    /** An access list of {@code count} users. */
+    private static AccessLists.ItemAccess readers(int count) {
+        AccessControlList.Builder list = AccessControlList.newBuilder();
+        for (int i = 0; i < count; i++) {
+            list.addEntries(AccessControlEntry.newBuilder().setAccessType(AccessControlEntry.AclAccessType.Grant)
+                    .setPrincipal(Principal.newBuilder().setType(Principal.PrincipalType.User)
+                            .setValue("reader-" + i + "@contoso.com")
+                            .setIdentityType(Principal.IdentityType.UserPrincipalName)));
+        }
+        return new AccessLists.ItemAccess(list.build(), List.of());
+    }
 
     @Test
     void mapsFileToContentItem() {
@@ -39,7 +59,7 @@ class CrawlItemMapperTest {
                 .build();
 
         CrawlItemMapper.Mapped<CrawlItem> mapped = CrawlItemMapper.toCrawlItem(item,
-                Optional.of(ByteString.copyFromUtf8("hello")), true);
+                Optional.of(ByteString.copyFromUtf8("hello")), ASKED, ONE_READER);
         CrawlItem crawl = mapped.item();
 
         assertThat(mapped.omittedContent()).isEmpty();
@@ -67,7 +87,7 @@ class CrawlItemMapperTest {
 
         assertThat(item.getItemType()).isEqualTo(IncrementalCrawlItem.ItemType.DeletedItem);
         assertThat(item.getItemId()).isEqualTo("drive-1/file-1")
-                .isEqualTo(CrawlItemMapper.toCrawlItem(indexed, Optional.empty(), true).item().getItemId());
+                .isEqualTo(CrawlItemMapper.toCrawlItem(indexed, Optional.empty(), ASKED, ONE_READER).item().getItemId());
         assertThat(CrawlItemMapper.driveItem(change)).as("a delete is no upsert").isEmpty();
     }
 
@@ -205,13 +225,71 @@ class CrawlItemMapperTest {
                 .item().getContentItem().getContent().getContentValue()).isEqualTo("hello");
     }
 
+    @Test
+    void contentThatDoesNotFitBesideTheReadersIsLeftOut() {
+        AccessLists.ItemAccess many = readers(40_000);
+        byte[] content = new byte[CrawlItemMapper.CONTENT_CAP_BYTES];
+        java.util.Arrays.fill(content, (byte) 'a');
+
+        CrawlItemMapper.Mapped<CrawlItem> mapped = map("text/plain", content, many);
+
+        assertThat(mapped.item().getContentItem().getAccessList()).isEqualTo(many.list());
+        assertThat(mapped.unknownReaders()).isEmpty();
+        assertThat(mapped.item().getContentItem().hasContent()).isFalse();
+        OmittedContent omitted = mapped.omittedContent().orElseThrow();
+        assertThat(omitted.reason()).isEqualTo(OmittedContent.Reason.TOO_LARGE);
+        assertThat(omitted.detail()).contains("40000 readers");
+        assertThat(mapped.item().getSerializedSize()).isLessThan(ASKED.itemBytes());
+    }
+
+    @Test
+    void readersThatDoNotFitOnTheItemDenyEveryone() {
+        CrawlItemMapper.Mapped<CrawlItem> mapped = map("text/plain", "hello".getBytes(StandardCharsets.UTF_8),
+                readers(200_000));
+
+        assertThat(mapped.item().getContentItem().getAccessList().getEntriesList()).singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.getAccessType()).isEqualTo(AccessControlEntry.AclAccessType.Deny);
+                    assertThat(entry.getPrincipal().getType()).isEqualTo(Principal.PrincipalType.Everyone);
+                });
+        assertThat(mapped.unknownReaders()).singleElement().asString().contains("200000 readers");
+        assertThat(mapped.item().getContentItem().getContent().getContentValue()).isEqualTo("hello");
+    }
+
+    @Test
+    void theLargestItemFitsWhatTheCrawlLeavesIt() {
+        byte[] content = new byte[CrawlItemMapper.CONTENT_CAP_BYTES];
+        java.util.Arrays.fill(content, (byte) 'a');
+        CrawlItem whole = map("text/plain", content).item();
+
+        CrawlItem fits = CrawlItemMapper.toCrawlItem(file("text/plain", content.length),
+                Optional.of(ByteString.copyFrom(content)),
+                new CrawlItemMapper.Asked(true, whole.getSerializedSize() + 64), ONE_READER).item();
+        CrawlItem tooLarge = CrawlItemMapper.toCrawlItem(file("text/plain", content.length),
+                Optional.of(ByteString.copyFrom(content)),
+                new CrawlItemMapper.Asked(true, whole.getSerializedSize() - 1), ONE_READER).item();
+
+        assertThat(fits).isEqualTo(whole);
+        assertThat(tooLarge.getContentItem().hasContent()).isFalse();
+    }
+
     private static CrawlItemMapper.Mapped<CrawlItem> map(String mimeType, byte[] content) {
-        return CrawlItemMapper.toCrawlItem(DriveItem.newBuilder()
+        return map(mimeType, content, ONE_READER);
+    }
+
+    private static CrawlItemMapper.Mapped<CrawlItem> map(String mimeType, byte[] content,
+            AccessLists.ItemAccess access) {
+        return CrawlItemMapper.toCrawlItem(file(mimeType, content.length), Optional.of(ByteString.copyFrom(content)),
+                ASKED, access);
+    }
+
+    private static DriveItem file(String mimeType, int size) {
+        return DriveItem.newBuilder()
                 .setId("file-1")
                 .setName("file")
                 .setDriveId("drive-1")
                 .setFile(FileFacet.newBuilder().setMimeType(mimeType))
-                .setSize(content.length)
-                .build(), Optional.of(ByteString.copyFrom(content)), true);
+                .setSize(size)
+                .build();
     }
 }

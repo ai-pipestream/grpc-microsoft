@@ -212,7 +212,8 @@ final class MicrosoftExtract {
         return new MicrosoftCrawler.Options(List.of(), sites, folder, flags.listColumns(),
                 flags.permissions(), flags.retentionLabel(), flags.publication(), options.getIncludeLists(),
                 options.getListItemInclude().getDriveItem(), options.getListItemInclude().getPermissions(),
-                options.getDeltaPreferences(), options.getIncludeSystem(), request.getIncludeSecurity(), since);
+                options.getDeltaPreferences(), options.getIncludeSystem(), request.getIncludeSecurity(),
+                options.getFollowAccess(), since);
     }
 
     /** Adds the cursor of one drive or list to the merged cursor; it must hold that scope's entries alone. */

@@ -2,11 +2,14 @@ package ai.pipestream.microsoft.connector;
 
 import ai.pipestream.integration.v1.RunState;
 import ai.pipestream.integration.v1.ScopeCursor;
+import ai.pipestream.microsoft.v1.ExtractOptions;
+import ai.pipestream.microsoft.v1.SiteRoleAssignment;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.Status;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
+import microsoft.graph.connectors.contracts.grpc.AccessControlEntry;
 import microsoft.graph.connectors.contracts.grpc.ConnectionManagementServiceGrpc;
 import microsoft.graph.connectors.contracts.grpc.ConnectorCrawlerServiceGrpc;
 import microsoft.graph.connectors.contracts.grpc.ConnectorInfoServiceGrpc;
@@ -21,6 +24,7 @@ import microsoft.graph.connectors.contracts.grpc.GetIncrementalCrawlStreamReques
 import microsoft.graph.connectors.contracts.grpc.HealthCheckRequest;
 import microsoft.graph.connectors.contracts.grpc.IncrementalCrawlStreamBit;
 import microsoft.graph.connectors.contracts.grpc.OperationResult;
+import microsoft.graph.connectors.contracts.grpc.Principal;
 import microsoft.graph.connectors.contracts.grpc.RefreshAccessTokenRequest;
 import microsoft.graph.connectors.contracts.grpc.ValidateAuthenticationRequest;
 import microsoft.graph.connectors.contracts.grpc.ValidateCustomConfigurationRequest;
@@ -31,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -139,10 +144,13 @@ class ConnectorServicesTest {
 
         assertThat(core.startRequests).singleElement().satisfies(start -> {
             assertThat(start.getConnectionId()).isEqualTo(FakeIntegrationCore.CONNECTION);
-            assertThat(start.getKindsList()).containsExactly(CrawlItemMapper.DRIVE_ITEM);
+            assertThat(start.getKindsList()).containsExactlyInAnyOrder(CrawlItemMapper.DRIVE_ITEM,
+                    AccessLists.SITE_ACL, AccessLists.SITE_GROUP, AccessLists.SITE_ADMINS);
+            assertThat(start.getIncludeSecurity()).isTrue();
             assertThat(start.getMetadataOnly()).isTrue();
             assertThat(start.getSinceList()).isEmpty();
-            assertThat(start.hasOptions()).isFalse();
+            assertThat(start.getOptions().unpack(ExtractOptions.class))
+                    .isEqualTo(ExtractOptions.newBuilder().setFollowAccess(true).build());
         });
         assertThat(bits).anyMatch(bit -> bit.hasCrawlItem()
                 && bit.getCrawlItem().getItemId().equals("drive-1/file-1"));
@@ -158,8 +166,8 @@ class ConnectorServicesTest {
                                 + "\",\"folderPath\":\"/Shared\"}"))
                 .build()).forEachRemaining(bit -> { });
 
-        assertThat(core.startRequests.get(0).getOptions()
-                .unpack(ai.pipestream.microsoft.v1.ExtractOptions.class).getFolderPath()).isEqualTo("/Shared");
+        assertThat(core.startRequests.get(0).getOptions().unpack(ExtractOptions.class))
+                .isEqualTo(ExtractOptions.newBuilder().setFolderPath("/Shared").setFollowAccess(true).build());
     }
 
     @Test
@@ -223,6 +231,7 @@ class ConnectorServicesTest {
     void aRunThatDoesNotCompleteFailsTheCrawlWithoutANewCheckpoint() {
         CrawlCheckpoint stored = marker(List.of(FakeIntegrationCore.cursor("cursor-0")));
         core.endState = RunState.RUN_STATE_FAILED;
+        core.runError = "include_security needs a certificate";
 
         List<IncrementalCrawlStreamBit> incremental = incremental(GetIncrementalCrawlStreamRequest.newBuilder().setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                 .setCustomConfiguration(config())
@@ -230,7 +239,8 @@ class ConnectorServicesTest {
                 .build());
         IncrementalCrawlStreamBit last = incremental.get(incremental.size() - 1);
         assertThat(last.getStatus().getResult()).isEqualTo(OperationResult.DatasourceError);
-        assertThat(last.getStatus().getStatusMessage()).contains("RUN_STATE_FAILED");
+        assertThat(last.getStatus().getStatusMessage()).contains("RUN_STATE_FAILED",
+                "include_security needs a certificate");
         // No bit of the failed run moves the stored cursors.
         assertThat(incremental)
                 .filteredOn(IncrementalCrawlStreamBit::hasCrawlProgressMarker)
@@ -242,6 +252,58 @@ class ConnectorServicesTest {
         assertThat(full.get(full.size() - 1).getStatus().getResult()).isEqualTo(OperationResult.DatasourceError);
         assertThat(full.get(full.size() - 1).getStatus().getStatusMessage())
                 .contains(ConnectorCrawlerServiceImpl.NO_COMPLETION);
+    }
+
+    @Test
+    void everyItemOfACrawlCarriesTheListOfItsReaders() {
+        List<CrawlStreamBit> full = fullCrawl(CrawlCheckpoint.getDefaultInstance());
+        List<IncrementalCrawlStreamBit> changed = incremental(GetIncrementalCrawlStreamRequest.newBuilder()
+                .setAuthenticationData(FakeIntegrationCore.CREDENTIALS).setCustomConfiguration(config()).build());
+
+        assertThat(full).hasSize(2);
+        assertThat(full.getFirst().getCrawlItem().getContentItem().getAccessList().getEntriesList())
+                .singleElement().satisfies(entry -> {
+                    assertThat(entry.getAccessType()).isEqualTo(AccessControlEntry.AclAccessType.Grant);
+                    assertThat(entry.getPrincipal().getType()).isEqualTo(Principal.PrincipalType.User);
+                    assertThat(entry.getPrincipal().getValue()).isEqualTo(SitePermissions.READER);
+                });
+        assertThat(changed).hasSize(2);
+        assertThat(changed.getFirst().getCrawlItem().getContentItem())
+                .isEqualTo(full.getFirst().getCrawlItem().getContentItem());
+    }
+
+    @Test
+    void anItemWhoseReadersWereNotReadInFullSaysWhatIsMissing() {
+        core.permissions.clear();
+        core.permissions.add(SitePermissions.admins(SitePermissions.COMPLETE));
+        core.permissions.add(SitePermissions.acl(SitePermissions.UNAVAILABLE));
+
+        List<CrawlStreamBit> bits = fullCrawl(CrawlCheckpoint.getDefaultInstance());
+
+        assertThat(bits.getFirst().getCrawlItem().getContentItem().getAccessList().getEntriesList())
+                .singleElement().satisfies(entry -> {
+                    assertThat(entry.getAccessType()).isEqualTo(AccessControlEntry.AclAccessType.Deny);
+                    assertThat(entry.getPrincipal().getType()).isEqualTo(Principal.PrincipalType.Everyone);
+                });
+        assertThat(bits.getFirst().getStatus().getResult()).isEqualTo(OperationResult.PartialSuccess);
+        assertThat(bits.getFirst().getStatus().getStatusMessage())
+                .contains("readers of drive-1/file-1", SitePermissions.LIBRARY_ACL);
+        assertThat(bits.getLast().getStatus().getResult()).isEqualTo(OperationResult.Success);
+        assertThat(bits.getLast().getStatus().getStatusMessage()).contains("readers not known in full for 1");
+    }
+
+    @Test
+    void aStatusNamesOnlyTheFirstPermissionsThatWereNotRead() {
+        core.permissions.clear();
+        core.permissions.add(SitePermissions.admins(SitePermissions.COMPLETE));
+        core.permissions.add(SitePermissions.acl(SitePermissions.COMPLETE, IntStream.range(100, 110)
+                .mapToObj(id -> SitePermissions.grant(SitePermissions.siteGroup(id), SitePermissions.READ))
+                .toArray(SiteRoleAssignment[]::new)));
+
+        List<CrawlStreamBit> bits = fullCrawl(CrawlCheckpoint.getDefaultInstance());
+
+        assertThat(bits.getFirst().getStatus().getStatusMessage()).contains("group 100 ", "group 104 ", "and 5 more")
+                .doesNotContain("group 105 ");
     }
 
     @Test
@@ -263,6 +325,17 @@ class ConnectorServicesTest {
         assertThat(changed.getLast().getStatus().getResult()).isEqualTo(OperationResult.PartialSuccess);
         assertThat(changed.getLast().getStatus().getStatusMessage()).contains("2 could not be read");
         assertThat(cursorsOf(changed.getLast().getCrawlProgressMarker())).isEqualTo(core.cursors);
+    }
+
+    @Test
+    void aCheckpointThatWouldNotFitTheNextCrawlsMessagesFailsTheCrawl() {
+        core.cursors.clear();
+        core.cursors.add(FakeIntegrationCore.cursor("c".repeat(ConnectorCrawlerServiceImpl.MARKER_BYTES)));
+
+        List<CrawlStreamBit> bits = fullCrawl(CrawlCheckpoint.getDefaultInstance());
+
+        assertThat(bits.getLast().getStatus().getResult()).isEqualTo(OperationResult.DatasourceError);
+        assertThat(bits.getLast().getStatus().getStatusMessage()).contains("checkpoint", "fewer sites");
     }
 
     @Test

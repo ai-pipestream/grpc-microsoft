@@ -74,7 +74,7 @@ Not tied to a site grant:
 | rpcs | Needs | How it is known |
 |---|---|---|
 | `ListUsers`, `DeltaUsers`, an Extract pass whose kinds name `user` | Graph `User.Read.All` | Proven with both Entra permissions held (run 45031066801). Each alone not tried. The Extract pass sends the same Graph requests; not run live |
-| `ListGroups`, `DeltaGroups`, `ListGroupTransitiveMembers`, `ListGroupOwners`, an Extract pass whose kinds name `group` or `group_member` | Graph `GroupMember.Read.All` | Same |
+| `ListGroups`, `DeltaGroups`, `ListGroupTransitiveMembers`, `ListGroupOwners`, an Extract pass whose kinds name `group` or `group_member`, the owners of an Entra group in an Extract pass with `include_security` | Graph `GroupMember.Read.All` | Same |
 | `ListUserTransitiveMemberOf`, subscriptions on a user, a group or a group's members | Graph `User.Read.All` and `GroupMember.Read.All` | Proven |
 | `GetGroup`, `CreateGroup`, `UpdateGroup`, `DeleteGroup`, `AddGroupMember`, `RemoveGroupMember` | Graph `Group.ReadWrite.All` | Proven with it held (write run 46043082830, changes run 46043716533). `GetGroup` with `GroupMember.Read.All` alone not tried |
 | `ListSites`, `ListAllSites`, `DeltaSites` | Graph `Sites.Read.All` (tenant-wide) | Proven refused with `Sites.Selected`. Outside the minimal set: name the sites in the configuration instead |

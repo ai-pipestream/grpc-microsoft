@@ -27,6 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 /**
  * Graph and SharePoint as recorded scenarios answered them, whatever order
@@ -118,6 +119,10 @@ final class RecordedGraph implements GraphTransport {
     private final List<String> requests = new CopyOnWriteArrayList<>();
     private final MicrosoftGrpcService service;
     private final JsonNode run;
+    /** Whether a delta or change log that was not recorded reports no change. */
+    private boolean quiet;
+    /** The tombstone the next delta of the drive that was not recorded holds; null for none. */
+    private JsonNode tombstone;
 
     /**
      * Serves the exchanges of recorded scenarios.
@@ -221,14 +226,55 @@ final class RecordedGraph implements GraphTransport {
         });
     }
 
-    /** Answers the own route of a drive item with the item as a delta returned it. */
+    /** Reports no change from now on to every request for the changes since a pass. */
+    synchronized void settle() {
+        answers.keySet().removeIf(request -> request.contains("/delta?") && request.contains("token="));
+        quiet = true;
+    }
+
+    /**
+     * Changes what recorded requests answer from now on.
+     *
+     * @param url a part of the URLs of those requests
+     * @param change changes the body of an answer
+     */
+    synchronized void edit(String url, Consumer<ObjectNode> change) {
+        List<String> edited = answers.keySet().stream().filter(request -> request.contains(url)).toList();
+        if (edited.isEmpty()) {
+            throw new IllegalArgumentException("no recorded request names " + url);
+        }
+        for (String request : edited) {
+            ObjectNode last = answers.get(request).getLast().deepCopy();
+            change.accept((ObjectNode) last.path("body").path("json"));
+            answers.put(request, new ArrayList<>(List.of(last)));
+        }
+    }
+
+    /** Leaves an item out of every recorded delta of the drive, and reports it deleted in the next other one. */
+    synchronized void delete(JsonNode item) {
+        String id = item.path("id").asText();
+        leaveOut(id);
+        ObjectNode gone = Recordings.JSON.createObjectNode().put("id", id);
+        gone.putObject("deleted").put("state", "deleted");
+        tombstone = gone;
+    }
+
+    /** Answers the own routes of a drive item with the item as a delta returned it. */
     synchronized void serveItem(JsonNode item) {
+        String select = "?$select=" + GraphPaths.driveItemSelect(false);
+        serve(GraphPaths.item(driveId(), item.path("id").asText()) + select, item);
+        JsonNode ids = item.path("sharepointIds");
+        if (ids.has("listItemId")) {
+            serve(GraphPaths.listItem(siteId(), ids.path("listId").asText(), ids.path("listItemId").asText())
+                    + "/driveItem" + select, item);
+        }
+    }
+
+    private void serve(String path, JsonNode item) {
         ObjectNode response = Recordings.JSON.createObjectNode().put("status", 200);
         response.putObject("headers").put("content-type", "application/json");
         response.putObject("body").set("json", item);
-        answers.put("GET " + run.path("graphBaseUrl").asText()
-                + GraphPaths.item(driveId(), item.path("id").asText()) + "?$select="
-                + GraphPaths.driveItemSelect(false) + " ", new ArrayList<>(List.of(response)));
+        answers.put("GET " + run.path("graphBaseUrl").asText() + path + " ", new ArrayList<>(List.of(response)));
     }
 
     /**
@@ -303,9 +349,28 @@ final class RecordedGraph implements GraphTransport {
         }
         List<JsonNode> recorded = answers.get(key(Recordings.request(request, Recordings.body(request), null)));
         if (recorded == null) {
-            return response(NOT_FOUND);
+            return quiet && (url.contains("/delta?") || url.endsWith("/getchanges")) ? unchanged(request)
+                    : response(NOT_FOUND);
         }
         return recorded.size() == 1 ? recorded.getFirst() : recorded.removeFirst();
+    }
+
+    /** An answer to a request of the same route, without what it lists; a delta goes on from the same link. */
+    private JsonNode unchanged(HttpRequest request) {
+        String url = request.uri().toString();
+        String route = request.method() + " " + (url.contains("?") ? url.substring(0, url.indexOf('?')) : url);
+        ObjectNode answer = answers.entrySet().stream().filter(entry -> entry.getKey().startsWith(route))
+                .map(entry -> entry.getValue().getLast()).findFirst().orElseThrow().deepCopy();
+        ObjectNode body = (ObjectNode) answer.path("body").path("json");
+        ArrayNode changes = body.putArray("value");
+        if (body.has("@odata.deltaLink")) {
+            body.put("@odata.deltaLink", url);
+        }
+        if (tombstone != null && url.contains(DRIVE_DELTA)) {
+            changes.add(tombstone);
+            tombstone = null;
+        }
+        return answer;
     }
 
     private static String key(JsonNode request) {

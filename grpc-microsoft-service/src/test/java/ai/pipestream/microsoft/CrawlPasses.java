@@ -89,7 +89,7 @@ final class CrawlPasses {
                     folder.isBlank() ? session.config().folderPath() : folder, flags.listColumns(),
                     flags.permissions(), flags.retentionLabel(), flags.publication(), lists,
                     listItemInclude.getDriveItem(), listItemInclude.getPermissions(), preferences, system,
-                    security, cursor);
+                    security, false, cursor);
         }
     }
 

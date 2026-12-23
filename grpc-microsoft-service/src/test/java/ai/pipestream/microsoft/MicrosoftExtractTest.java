@@ -553,4 +553,16 @@ class MicrosoftExtractTest {
                         e -> assertThat(e.getStatus().getCode()).isEqualTo(code)));
         assertThat(graph.requestsTo("/sites/site-a")).isEmpty();
     }
+
+    @Test
+    void refusesToFollowAccessItDoesNotRead() {
+        ExtractRequest request = ExtractRequest.newBuilder().setConnection(siteA())
+                .setOptions(Any.pack(ExtractOptions.newBuilder().setFollowAccess(true).build())).build();
+
+        assertThatThrownBy(() -> extract(request)).isInstanceOfSatisfying(StatusRuntimeException.class, e -> {
+            assertThat(e.getStatus().getCode()).isEqualTo(Status.Code.INVALID_ARGUMENT);
+            assertThat(e.getStatus().getDescription()).contains("follow_access", "include_security");
+        });
+        assertThat(graph.requestsTo("/sites/site-a")).isEmpty();
+    }
 }

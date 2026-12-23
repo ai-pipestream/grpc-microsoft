@@ -22,7 +22,7 @@ import javax.net.ssl.SSLParameters;
  * was asked to send and the times it was shut down, and keeps the paths of the
  * requests that were answered 404.
  */
-final class CountingHttpClient extends HttpClient {
+class CountingHttpClient extends HttpClient {
 
     private final HttpClient real;
     private final AtomicInteger sends = new AtomicInteger();

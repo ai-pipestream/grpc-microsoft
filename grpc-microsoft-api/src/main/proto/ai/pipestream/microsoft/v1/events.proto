@@ -189,6 +189,21 @@ message CrawlCursor {
   // Ids of the Entra groups whose members the last pass that read group
   // members could not read.
   repeated string unread_group_members = 12;
+  // Drive id, or `site_id/list_id`, to who could read its items at its last
+  // sweep, when the pass had ExtractOptions.follow_access. The next pass
+  // with it emits the items whose readers differ.
+  map<string, ItemReaders> item_readers = 13;
+}
+
+// Who could read the items of one drive or list, as digests of the role
+// assignments that apply and let someone read, the groups they name and the
+// administrators.
+message ItemReaders {
+  // The items without role assignments of their own.
+  fixed64 inherited = 1;
+  // One for each item or folder that has its own, over its id too, in
+  // ascending order.
+  repeated fixed64 own = 2;
 }
 
 // The items of one drive or list a sweep could not read.
