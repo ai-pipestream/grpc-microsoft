@@ -13,7 +13,7 @@ final class ListItems implements ItemSweep.Items {
     private final ListItemReader reader;
     private final String siteId;
     private final String listId;
-    private final SiteSecurityReader.ListSecurity acls;
+    private final ListSecurity acls;
 
     /**
      * Binds a list.
@@ -23,7 +23,7 @@ final class ListItems implements ItemSweep.Items {
      * @param listId the list
      * @param acls the list's security; null when the pass reads none
      */
-    ListItems(ListItemReader reader, String siteId, String listId, SiteSecurityReader.ListSecurity acls) {
+    ListItems(ListItemReader reader, String siteId, String listId, ListSecurity acls) {
         this.reader = reader;
         this.siteId = siteId;
         this.listId = listId;

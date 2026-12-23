@@ -13,15 +13,19 @@ import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.CreateSiteGroupRequest;
 import ai.pipestream.microsoft.v1.DeleteSiteGroupRequest;
 import ai.pipestream.microsoft.v1.ListItemRef;
+import ai.pipestream.microsoft.v1.ListSiteChangesRequest;
 import ai.pipestream.microsoft.v1.RemoveSiteGroupMemberRequest;
 import ai.pipestream.microsoft.v1.SetSiteRoleInheritanceRequest;
 import ai.pipestream.microsoft.v1.SiteAcl;
 import ai.pipestream.microsoft.v1.SiteAdmins;
+import ai.pipestream.microsoft.v1.SiteChangeObject;
+import ai.pipestream.microsoft.v1.SiteChangeScope;
 import ai.pipestream.microsoft.v1.SiteGroupMembers;
 import ai.pipestream.microsoft.v1.SitePrincipal;
 import ai.pipestream.microsoft.v1.SiteRoleAssignment;
 import ai.pipestream.microsoft.v1.SiteSecurable;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.protobuf.Any;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
@@ -29,9 +33,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import microsoft.graph.connectors.contracts.grpc.ContentItem;
 import microsoft.graph.connectors.contracts.grpc.CrawlCheckpoint;
@@ -46,7 +53,8 @@ import org.junit.jupiter.api.Test;
  * Who may read, from the test site to Microsoft's crawl contract: crawls
  * through the Copilot adapter, the core and the connector, around a new file
  * that a new SharePoint group may read, while an Entra group joins and leaves
- * that group. Deletes the file's folder and the SharePoint group. Runs in
+ * that group, and around a folder that moves into and out of one that group
+ * may read. Deletes the folders and the SharePoint groups. Runs in
  * {@code liveWriteTest} with {@code MICROSOFT_LIVE_WRITE=1},
  * {@code MICROSOFT_SITE_ID} and {@code MICROSOFT_CLIENT_CERT_PEM}; skips
  * otherwise. {@link MicrosoftCopilotAccessTest} does the same on recorded
@@ -140,15 +148,7 @@ class MicrosoftCopilotAccessIT {
         report("a full crawl", items.size() + " items, each with its readers, the " + admins.size()
                 + " administrator(s) among them");
 
-        SiteSecurable securable = listItem(driveId, fileId);
-        core.invoke("set_site_role_inheritance", SetSiteRoleInheritanceRequest.newBuilder()
-                .setSecurable(securable).build());
-        core.invoke("create_site_group", CreateSiteGroupRequest.newBuilder().setSiteId(siteId).setTitle(name)
-                .setDescription(name + LiveLeftovers.NOTE).build()).forEach(receipt -> siteGroup =
-                        Integer.parseInt(receipt.getEntity().getNativeId()
-                                .substring(receipt.getEntity().getNativeId().lastIndexOf('/') + 1)));
-        core.invoke("add_site_role_assignment", AddSiteRoleAssignmentRequest.newBuilder().setSecurable(securable)
-                .setPrincipalId(siteGroup).setRoleDefinitionId(readLevel()).build());
+        letOneGroupRead(listItem(driveId, fileId));
         Crawled alone = crawlUntil(full.getLast().getCrawlProgressMarker(), itemId,
                 readers -> List.copyOf(readers).equals(admins));
         report("the file with role assignments of its own, for an empty group", "administrators alone, crawl "
@@ -192,6 +192,86 @@ class MicrosoftCopilotAccessIT {
             checkpoint = bits.getLast().getCrawlProgressMarker();
             Thread.sleep(BETWEEN_CRAWLS);
         }
+    }
+
+    @Test
+    void whatIsInAMovedFolderTakesTheReadersOfItsNewPlace() throws Exception {
+        String driveId = graph.get("/sites/" + GraphPaths.site(siteId) + "/drive?$select=id").path("id").asText();
+        GraphFiles files = new GraphFiles(graph);
+        String closed = upload(files, driveId, "closed", "kept.txt").path("parentReference").path("id").asText();
+        String top = graph.get("/drives/" + driveId + "/items/" + closed + "?$select=parentReference")
+                .path("parentReference").path("id").asText();
+        folder = "/drives/" + driveId + "/items/" + top;
+        JsonNode file = upload(files, driveId, "open", "inner.txt");
+        String open = file.path("parentReference").path("id").asText();
+        String itemId = driveId + "/" + file.path("id").asText();
+        letOneGroupRead(listItem(driveId, closed));
+        String entraGroup = entraGroup();
+        join(GROUP_CLAIM + entraGroup);
+        String entry = "Grant Group " + entraGroup;
+
+        List<CrawlStreamBit> full = agent.crawl(CopilotAgent.SECRET, CorePasses.CONNECTION);
+        assertThat(full.getLast().getStatus().getResult()).as("%s", full.getLast().getStatus())
+                .isEqualTo(OperationResult.Success);
+        Map<String, List<String>> readers = full.stream().filter(CrawlStreamBit::hasCrawlItem)
+                .collect(Collectors.toMap(bit -> bit.getCrawlItem().getItemId(),
+                        bit -> CopilotAgent.readers(bit.getCrawlItem().getContentItem())));
+        assertThat(readers.get(driveId + "/" + closed)).contains(entry);
+        assertThat(readers.get(itemId)).isNotEmpty().doesNotContain(entry);
+
+        Crawled moved = crawlUntil(move(driveId, open, closed, full.getLast().getCrawlProgressMarker()), itemId,
+                list -> list.contains(entry));
+        report("a folder moved into one the group may read", "the file in it has the group, crawl "
+                + moved.crawls());
+
+        Crawled back = crawlUntil(move(driveId, open, top, moved.checkpoint()), itemId,
+                list -> !list.contains(entry));
+        assertThat(back.readers()).isEqualTo(readers.get(itemId));
+        report("the folder moved back", "the file has its readers from before, crawl " + back.crawls());
+    }
+
+    private JsonNode upload(GraphFiles files, String driveId, String below, String file)
+            throws IOException, InterruptedException {
+        return files.upload(driveId, "/" + name + "/" + below, file,
+                (file + " of " + name).getBytes(StandardCharsets.UTF_8), "text/plain");
+    }
+
+    /** Moves a folder, and reports what Graph's delta and the site's change log say of it. */
+    private CrawlCheckpoint move(String driveId, String itemId, String into, CrawlCheckpoint checkpoint)
+            throws Exception {
+        String link = graph.get("/drives/" + driveId + "/root/delta?token=latest").path("@odata.deltaLink").asText();
+        try (MicrosoftGrpcService service = new MicrosoftGrpcService(MicrosoftConnectorConfig.fromEnvironment(),
+                new GraphFiles(LiveLeftovers.client()))) {
+            SharePointRest.Web web = service.siteWebs(service.sessions().session()).web(siteId);
+            ListSiteChangesRequest log = ListSiteChangesRequest.newBuilder().setSiteId(siteId)
+                    .setScope(SiteChangeScope.SITE_CHANGE_SCOPE_WEB)
+                    .addObjects(SiteChangeObject.SITE_CHANGE_OBJECT_ITEM).build();
+            String token = SiteChanges.read(web, log.toBuilder().setChangeToken(SiteChanges.LATEST).build(),
+                    change -> { });
+            ObjectNode parent = Recordings.JSON.createObjectNode();
+            parent.putObject("parentReference").put("id", into);
+            graph.patch("/drives/" + driveId + "/items/" + itemId, parent);
+            List<String> logged = new ArrayList<>();
+            SiteChanges.read(web, log.toBuilder().setChangeToken(token).build(),
+                    change -> logged.add(change.getType() + " of item " + change.getItemId()));
+            List<String> delta = StreamSupport.stream(graph.get(link).path("value").spliterator(), false)
+                    .map(item -> item.path("name").asText()).toList();
+            report("a move of folder " + listItem(driveId, itemId).getListItem().getItemId(),
+                    "the change log has " + logged + ", the delta " + delta);
+        }
+        return checkpoint;
+    }
+
+    /** Gives a file or folder role assignments of its own: a new SharePoint group may read it. */
+    private void letOneGroupRead(SiteSecurable securable) {
+        core.invoke("set_site_role_inheritance", SetSiteRoleInheritanceRequest.newBuilder()
+                .setSecurable(securable).build());
+        core.invoke("create_site_group", CreateSiteGroupRequest.newBuilder().setSiteId(siteId).setTitle(name)
+                .setDescription(name + LiveLeftovers.NOTE).build()).forEach(receipt -> siteGroup =
+                        Integer.parseInt(receipt.getEntity().getNativeId()
+                                .substring(receipt.getEntity().getNativeId().lastIndexOf('/') + 1)));
+        core.invoke("add_site_role_assignment", AddSiteRoleAssignmentRequest.newBuilder().setSecurable(securable)
+                .setPrincipalId(siteGroup).setRoleDefinitionId(readLevel()).build());
     }
 
     /**

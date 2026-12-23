@@ -61,6 +61,9 @@ class GraphHelpersTest {
                 .putDriveDeltaLinks("d1", BASE + "/drives/d2/root/delta?token=a").build());
         assertThatThrownBy(() -> CrawlCursors.decode(swapped, BASE))
                 .isInstanceOf(IllegalArgumentException.class);
+        String unlinked = CrawlCursors.encode(CrawlCursor.newBuilder().addRefusedSecurity("d1").build());
+        assertThatThrownBy(() -> CrawlCursors.decode(unlinked, BASE))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("refused drive or list");
         assertThatThrownBy(() -> CrawlCursors.decode("%%%", BASE))
                 .isInstanceOf(IllegalArgumentException.class);
     }

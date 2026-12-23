@@ -425,7 +425,7 @@ public final class MicrosoftCrawler {
                 .setDriveId(found.getId())
                 .setSiteId(found.getSiteId())
                 .setStartedAt(timestamp(Instant.now()));
-        SiteSecurityReader.ListSecurity acls = found.getSiteId().isEmpty() || found.getListId().isEmpty() ? null
+        ListSecurity acls = found.getSiteId().isEmpty() || found.getListId().isEmpty() ? null
                 : secure(found.getSiteId(), found.getListId(), SweepScope.drive(found.getId()), snapshot);
         Drive drive = acls == null ? found : found.toBuilder().setAclOwnerId(acls.listOwner()).build();
         upsert(drive(drive));
@@ -441,7 +441,7 @@ public final class MicrosoftCrawler {
                 .setSiteId(siteId)
                 .setListId(found.getId())
                 .setStartedAt(timestamp(Instant.now()));
-        SiteSecurityReader.ListSecurity acls = secure(siteId, found.getId(),
+        ListSecurity acls = secure(siteId, found.getId(),
                 SweepScope.list(siteId, found.getId()), snapshot);
         SharePointList list = acls == null ? found
                 : found.toBuilder().setAclOwnerId(acls.listOwner()).build();
@@ -458,13 +458,13 @@ public final class MicrosoftCrawler {
      *
      * @return its security; null when the pass reads none
      */
-    private SiteSecurityReader.ListSecurity secure(String siteId, String listId, SweepScope scope,
+    private ListSecurity secure(String siteId, String listId, SweepScope scope,
             MicrosoftSnapshot.Builder snapshot) throws IOException, InterruptedException {
         if (!options.security()) {
             return null;
         }
         PermissionMoves moves = securityOf(siteId).moves(scope);
-        SiteSecurityReader.ListSecurity acls = securityOf(siteId).reader().list(listId, moves.items(listId));
+        ListSecurity acls = securityOf(siteId).reader().list(listId, moves.items(listId));
         for (SiteAcl acl : acls.acls()) {
             upsert(acl(acl));
         }
@@ -477,13 +477,15 @@ public final class MicrosoftCrawler {
     }
 
     /** Sweeps the items of a drive or list and sends its marker. */
-    private boolean sweep(ItemSweep.Items items, SiteSecurityReader.ListSecurity acls, String siteId, String listId,
+    private boolean sweep(ItemSweep.Items items, ListSecurity acls, String siteId, String listId,
             MicrosoftSnapshot.Builder snapshot) throws IOException, InterruptedException {
         PermissionMoves moves = acls == null ? null : securityOf(siteId).moves(items.scope());
         FollowedAccess followed = acls == null || !options.followAccess() ? null : new FollowedAccess(
                 securityOf(siteId).readers(), acls, CrawlCursors.readers(cursor, items.scope()));
         Set<String> moved = acls == null ? new LinkedHashSet<>() : new LinkedHashSet<>(acls.moved());
-        boolean again = moves != null && moves.wholeList(listId);
+        ItemSweep.Position from = CrawlCursors.position(cursor, items.scope());
+        boolean refused = acls != null && !acls.available();
+        boolean again = moves != null && (moves.wholeList(listId) || from.refused() != refused);
         if (followed != null) {
             moved.addAll(followed.items());
             again |= followed.wholeList(!moves.token().isEmpty());
@@ -502,7 +504,6 @@ public final class MicrosoftCrawler {
                 failed(named, cause);
             }
         };
-        ItemSweep.Position from = CrawlCursors.position(cursor, items.scope());
         if (again && !from.link().isEmpty()) {
             // A full enumeration names no deleted item: those of the time since the link are read first.
             ItemSweep.Position changes = new ItemSweep.Position(from.link(), List.of());
@@ -515,8 +516,8 @@ public final class MicrosoftCrawler {
         if (outcome.resynced()) {
             resynced.add(items.scope());
         }
-        ItemSweep.Position next = outcome.settled() ? outcome.next().at(moves == null ? "" : moves.token())
-                : outcome.next();
+        ItemSweep.Position next = outcome.settled()
+                ? outcome.next().at(moves == null ? "" : moves.token(), refused) : outcome.next();
         ItemReaders readers = followed == null ? null : followed.next(outcome.settled());
         CrawlCursors.resume(cursor, items.scope(), next, readers);
         MicrosoftSnapshot marker = snapshot

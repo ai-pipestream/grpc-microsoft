@@ -18,12 +18,13 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * What a site's change log says happened to role assignments since a change
- * token was given out.
+ * What a site's change log says since a change token was given out of the
+ * role assignments that apply to its items: which items and lists got or lost
+ * their own, and which items moved to another folder.
  */
 final class PermissionMoves {
 
-    /** List id to the ids of its items that got or lost their own role assignments. */
+    /** List id to the ids of its items that got or lost their own role assignments, or moved. */
     private final Map<String, Set<String>> items = new HashMap<>();
     /** List id to the ids of its items that lost their own. */
     private final Map<String, Set<String>> dropped = new HashMap<>();
@@ -78,7 +79,9 @@ final class PermissionMoves {
                     .addObjects(SiteChangeObject.SITE_CHANGE_OBJECT_ITEM)
                     .addObjects(SiteChangeObject.SITE_CHANGE_OBJECT_LIST)
                     .addTypes(SiteChangeType.SITE_CHANGE_TYPE_SCOPE_ADD)
-                    .addTypes(SiteChangeType.SITE_CHANGE_TYPE_SCOPE_DELETE).build(), this::add);
+                    .addTypes(SiteChangeType.SITE_CHANGE_TYPE_SCOPE_DELETE)
+                    .addTypes(SiteChangeType.SITE_CHANGE_TYPE_RENAME)
+                    .addTypes(SiteChangeType.SITE_CHANGE_TYPE_MOVE_INTO).build(), this::add);
             return true;
         } catch (IllegalArgumentException e) {
             // The token is not one SharePoint can read.
@@ -95,7 +98,9 @@ final class PermissionMoves {
         boolean gone = change.getType() == SiteChangeType.SITE_CHANGE_TYPE_SCOPE_DELETE;
         String list = key(change.getListId());
         if (change.getObject() == SiteChangeObject.SITE_CHANGE_OBJECT_LIST) {
-            lists.add(list);
+            if (gone || change.getType() == SiteChangeType.SITE_CHANGE_TYPE_SCOPE_ADD) {
+                lists.add(list);
+            }
             if (gone) {
                 droppedLists.add(list);
             }
@@ -121,7 +126,7 @@ final class PermissionMoves {
         return token;
     }
 
-    /** Ids of the list's items that got or lost their own role assignments. */
+    /** Ids of the list's items that got or lost their own role assignments, or moved. */
     Set<String> items(String listId) {
         return items.getOrDefault(key(listId), Set.of());
     }
@@ -139,7 +144,7 @@ final class PermissionMoves {
      * @param acls the list's security as it is now
      * @return what no longer has role assignments; empty when the security could not be read
      */
-    List<SiteSecurable> gone(String siteId, String listId, SiteSecurityReader.ListSecurity acls) {
+    List<SiteSecurable> gone(String siteId, String listId, ListSecurity acls) {
         List<SiteSecurable> gone = new ArrayList<>();
         if (!acls.available()) {
             return gone;
