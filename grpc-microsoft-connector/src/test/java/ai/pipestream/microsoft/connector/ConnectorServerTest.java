@@ -12,7 +12,6 @@ import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.util.Iterator;
 import java.util.Map;
-import microsoft.graph.connectors.contracts.grpc.AuthenticationData;
 import microsoft.graph.connectors.contracts.grpc.ConnectionManagementServiceGrpc;
 import microsoft.graph.connectors.contracts.grpc.ConnectorCrawlerServiceGrpc;
 import microsoft.graph.connectors.contracts.grpc.ConnectorInfoServiceGrpc;
@@ -35,6 +34,9 @@ class ConnectorServerTest {
 
     /** More than gRPC accepts when no limit is set. */
     private static final int FIVE_MIB = 5 * 1024 * 1024;
+    /** Settings whose core is not called. */
+    private static final AdapterSettings SETTINGS = AdapterSettings.from(Map.of(
+            AdapterSettings.ENV_CONNECTION_IDS, "sharepoint-main", AdapterSettings.ENV_AGENT_SECRETS, "agent-secret"));
 
     private Server server;
     private ManagedChannel channel;
@@ -51,7 +53,7 @@ class ConnectorServerTest {
 
     @Test
     void bindsAndServesInfoAndHealth() throws Exception {
-        server = ConnectorServer.start(FakeIntegrationCore.PLAINTEXT, ConnectorServer.DEFAULT_GRPC_HOST, 0);
+        server = ConnectorServer.start(FakeIntegrationCore.PLAINTEXT, SETTINGS, ConnectorServer.DEFAULT_GRPC_HOST, 0);
         channel = FakeIntegrationCore.PLAINTEXT.channel("127.0.0.1:" + server.getPort()).build();
 
         assertThat(HealthGrpc.newBlockingStub(channel)
@@ -69,14 +71,16 @@ class ConnectorServerTest {
             Change change = FakeIntegrationCore.upsertFile("file-1", "notes.txt");
             core.changes.add(change.toBuilder().setEntity(change.getEntity().toBuilder()
                     .setFingerprint("x".repeat(FIVE_MIB))).build());
-            server = ConnectorServer.start(FakeIntegrationCore.PLAINTEXT, ConnectorServer.DEFAULT_GRPC_HOST, 0);
+            server = ConnectorServer.start(FakeIntegrationCore.PLAINTEXT, core.settings(),
+                    ConnectorServer.DEFAULT_GRPC_HOST, 0);
             channel = FakeIntegrationCore.PLAINTEXT.channel("127.0.0.1:" + server.getPort()).build();
             String marker = "m".repeat(FIVE_MIB);
 
             Iterator<CrawlStreamBit> bits = ConnectorCrawlerServiceGrpc.newBlockingStub(channel)
                     .getCrawlStream(GetCrawlStreamRequest.newBuilder()
+                            .setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                             .setCustomConfiguration(CustomConfiguration.newBuilder()
-                                    .setConfiguration(core.config(false)))
+                                    .setConfiguration(FakeIntegrationCore.config(false)))
                             .setCrawlProgressMarker(CrawlCheckpoint.newBuilder().setCustomMarkerData(marker))
                             .build());
 
@@ -102,12 +106,13 @@ class ConnectorServerTest {
         try {
             server = ConnectorServer.start(GrpcTransport.from(Map.of(
                     GrpcTransport.ENV_TLS_TRUST_FILE, authority.certificate().toString(),
-                    GrpcTransport.ENV_CALL_TOKEN, "adapter-token")), ConnectorServer.DEFAULT_GRPC_HOST, 0);
+                    GrpcTransport.ENV_CALL_TOKEN, "adapter-token")), core.settings(),
+                    ConnectorServer.DEFAULT_GRPC_HOST, 0);
             channel = FakeIntegrationCore.PLAINTEXT.channel("127.0.0.1:" + server.getPort()).build();
 
             ValidateAuthenticationResponse answer = ConnectionManagementServiceGrpc.newBlockingStub(channel)
                     .validateAuthentication(ValidateAuthenticationRequest.newBuilder()
-                            .setAuthenticationData(AuthenticationData.newBuilder().setDatasourceUrl(core.target()))
+                            .setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                             .build());
 
             assertThat(answer.getStatus().getResult()).isEqualTo(OperationResult.Success);
@@ -120,7 +125,8 @@ class ConnectorServerTest {
 
     @Test
     void aHostThatDoesNotResolveIsRefusedByName() {
-        assertThatThrownBy(() -> ConnectorServer.start(FakeIntegrationCore.PLAINTEXT, "no-such-host.invalid", 0))
+        assertThatThrownBy(() -> ConnectorServer.start(FakeIntegrationCore.PLAINTEXT, SETTINGS,
+                        "no-such-host.invalid", 0))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("CONNECTOR_GRPC_HOST").hasMessageContaining("no-such-host.invalid");
     }

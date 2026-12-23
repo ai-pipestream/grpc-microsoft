@@ -3,10 +3,10 @@ package ai.pipestream.microsoft.connector;
 import ai.pipestream.server.GrpcTransport;
 import io.grpc.InsecureServerCredentials;
 import io.grpc.Server;
+import io.grpc.ServerBuilder;
 import io.grpc.health.v1.HealthCheckResponse;
 import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import io.grpc.protobuf.services.HealthStatusManager;
-import io.grpc.protobuf.services.ProtoReflectionServiceV1;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -19,16 +19,22 @@ import java.util.concurrent.TimeUnit;
  * services. It reads Microsoft Graph through the connector platform's core,
  * which it calls as the {@link GrpcTransport} settings say.
  *
- * <p>The agent's gRPC client runs on the same computer. Its port has no TLS
- * and asks for no token, so it listens on the loopback address unless another
- * is set.</p>
+ * <p>The agent's gRPC client runs on the same computer and speaks no TLS, so
+ * the port has none and listens on the loopback address unless another is set.
+ * The agent sends one of the {@link AdapterSettings#agentSecrets() secrets} as
+ * the password of its Basic credentials; {@link AgentCheck} refuses a request
+ * without one. The port has no reflection service.</p>
  *
  * <p>Environment:</p>
  * <ul>
  *   <li>{@code CONNECTOR_GRPC_HOST}: listen address, default 127.0.0.1</li>
  *   <li>{@code CONNECTOR_GRPC_PORT}: listen port, default 30303</li>
- *   <li>{@code INTEGRATION_GRPC_TARGET}: default core {@code host:port}
- *   when custom configuration omits {@code target}</li>
+ *   <li>{@code INTEGRATION_GRPC_TARGET}: the core's {@code host:port},
+ *   default localhost:9098</li>
+ *   <li>{@code CONNECTOR_CONNECTION_IDS}: the catalog connections a crawl may
+ *   read, separated by commas; required</li>
+ *   <li>{@code CONNECTOR_AGENT_SECRETS}: the secrets taken from the agent,
+ *   separated by commas; required</li>
  *   <li>the settings of {@link GrpcTransport} for the channel to the core</li>
  * </ul>
  */
@@ -55,7 +61,8 @@ public final class ConnectorServer {
      * @throws Exception if the server fails to start or is interrupted
      */
     public static void main(String[] args) throws Exception {
-        Server server = start(GrpcTransport.from(System.getenv()),
+        AdapterSettings settings = AdapterSettings.from(System.getenv());
+        Server server = start(GrpcTransport.from(System.getenv()), settings,
                 firstNonBlank(System.getenv(ENV_GRPC_HOST), DEFAULT_GRPC_HOST).strip(),
                 port(System.getenv(ENV_GRPC_PORT)));
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -70,44 +77,47 @@ public final class ConnectorServer {
             }
         }, "connector-shutdown"));
         LOG.log(System.Logger.Level.INFO,
-                "copilot-connector {0} listening on {1} (core default {2})",
-                ConnectorId.VALUE, server.getListenSockets(),
-                firstNonBlank(System.getenv(ConnectorCustomConfig.ENV_TARGET),
-                        ConnectorCustomConfig.DEFAULT_TARGET));
+                "copilot-connector {0} listening on {1}, crawls {2} through the core at {3}",
+                ConnectorId.VALUE, server.getListenSockets(), settings.connectionIds(), settings.coreTarget());
         server.awaitTermination();
     }
 
     /**
-     * Starts a plaintext gRPC server with the four GCA services, health, and
-     * reflection.
+     * Starts a plaintext gRPC server with the four GCA services and health.
      *
      * @param transport the transport of the channels to the core, whose message limit is the
      *        server's too
+     * @param settings the core, the connections and the agent's secrets
      * @param host listen address
      * @param port listen port; {@code 0} picks a free one
      * @return the started server
      * @throws IOException if the address cannot be bound
      * @throws IllegalArgumentException if the host does not resolve
      */
-    public static Server start(GrpcTransport transport, String host, int port) throws IOException {
+    public static Server start(GrpcTransport transport, AdapterSettings settings, String host, int port)
+            throws IOException {
         InetSocketAddress address = new InetSocketAddress(host, port);
         if (address.isUnresolved()) {
             throw new IllegalArgumentException(ENV_GRPC_HOST + " does not resolve: " + host);
         }
         HealthStatusManager health = new HealthStatusManager();
-        Server server = NettyServerBuilder.forAddress(address, InsecureServerCredentials.create())
+        Server server = withServices(NettyServerBuilder.forAddress(address, InsecureServerCredentials.create())
                 .maxInboundMessageSize(transport.maxMessageBytes())
-                .executor(Executors.newVirtualThreadPerTaskExecutor())
-                .addService(new ConnectorInfoServiceImpl())
-                .addService(new ConnectionManagementServiceImpl(transport))
-                .addService(new ConnectorCrawlerServiceImpl(transport))
-                .addService(new ConnectorOAuthServiceImpl())
+                .executor(Executors.newVirtualThreadPerTaskExecutor()), transport, settings)
                 .addService(health.getHealthService())
-                .addService(ProtoReflectionServiceV1.newInstance())
                 .build()
                 .start();
         health.setStatus("", HealthCheckResponse.ServingStatus.SERVING);
         return server;
+    }
+
+    /** Adds the four GCA services, and the check of the agent's secret before every one of the server's. */
+    static ServerBuilder<?> withServices(ServerBuilder<?> server, GrpcTransport transport, AdapterSettings settings) {
+        return server.intercept(new AgentCheck(settings))
+                .addService(new ConnectorInfoServiceImpl())
+                .addService(new ConnectionManagementServiceImpl(transport, settings))
+                .addService(new ConnectorCrawlerServiceImpl(transport, settings))
+                .addService(new ConnectorOAuthServiceImpl());
     }
 
     private static String firstNonBlank(String value, String fallback) {

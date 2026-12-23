@@ -26,6 +26,7 @@ import com.google.protobuf.Duration;
 import io.grpc.ManagedChannel;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -33,8 +34,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.zip.GZIPInputStream;
+import microsoft.graph.connectors.contracts.grpc.CrawlItem;
+import microsoft.graph.connectors.contracts.grpc.CrawlStreamBit;
+import microsoft.graph.connectors.contracts.grpc.IncrementalCrawlStreamBit;
+import microsoft.graph.connectors.contracts.grpc.OperationResult;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +48,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Extract passes over the test site through the deployed images: the core,
  * the OKF sink and this connector, each in its container, under TLS and with
- * caller tokens. It reads the tenant and writes nothing there. Runs in
+ * caller tokens, then crawls of the same connection through the Copilot
+ * adapter. It reads the tenant and writes nothing there. Runs in
  * {@code liveStackTest}, which {@code scripts/live-stack.sh} starts with the
  * stack; skips without {@code STACK_DIR} or {@code MICROSOFT_SITE_ID}.
  */
@@ -67,6 +74,8 @@ class MicrosoftLiveStackIT {
     private MicrosoftConnectorConfig config;
     private boolean security;
     private Path bundle;
+    private GrpcTransport transport;
+    private String target;
     private ManagedChannel channel;
     private CoreClient core;
 
@@ -79,10 +88,11 @@ class MicrosoftLiveStackIT {
         config = MicrosoftConnectorConfig.fromEnvironment();
         security = !env.getOrDefault(MicrosoftConnectorConfig.ENV_CLIENT_CERT_PEM, "").isBlank();
         bundle = Path.of(stack, "bundles", "microsoft", CONNECTION);
-        channel = GrpcTransport.from(Map.of(
-                        GrpcTransport.ENV_TLS_TRUST_FILE, Path.of(stack, "tls", "ca.pem").toString(),
-                        GrpcTransport.ENV_CALL_TOKEN, env.getOrDefault(ENV_OPERATOR_TOKEN, "")))
-                .channel("localhost:" + env.getOrDefault(ENV_CORE_PORT, "9098")).build();
+        transport = GrpcTransport.from(Map.of(
+                GrpcTransport.ENV_TLS_TRUST_FILE, Path.of(stack, "tls", "ca.pem").toString(),
+                GrpcTransport.ENV_CALL_TOKEN, env.getOrDefault(ENV_OPERATOR_TOKEN, "")));
+        target = "localhost:" + env.getOrDefault(ENV_CORE_PORT, "9098");
+        channel = transport.channel(target).build();
         core = new CoreClient(channel, CONNECTION);
         CatalogServiceGrpc.CatalogServiceBlockingStub catalog = CatalogServiceGrpc.newBlockingStub(channel);
         catalog.registerConnector(RegisterConnectorRequest.newBuilder().setEndpoint("connector:9096").build());
@@ -137,6 +147,57 @@ class MicrosoftLiveStackIT {
         pass(false);
         assertNothingNew(first, written);
         report("a second full pass", "no new row, no delivery, the bundle not written again");
+
+        crawlForCopilot(first);
+        assertNothingNew(first, written);
+        report("after the Copilot crawls", "no new row, no delivery, the bundle not written again");
+    }
+
+    /**
+     * Crawls the connection through the Copilot adapter: refused without its
+     * secret or for another connection, else every drive item of the ledger
+     * with the text of the fixture file, then not that file in a crawl of
+     * what changed since.
+     */
+    private void crawlForCopilot(Map<String, Asset> rows) throws IOException, InterruptedException {
+        try (CopilotAgent agent = new CopilotAgent(transport, target, CONNECTION)) {
+            assertThat(agent.validateAuthentication("another secret").getResult())
+                    .isEqualTo(OperationResult.AuthenticationIssue);
+            assertThat(agent.crawl("another secret", CONNECTION)).singleElement().satisfies(bit ->
+                    assertThat(bit.getStatus().getResult()).isEqualTo(OperationResult.AuthenticationIssue));
+            assertThat(agent.crawl(CopilotAgent.SECRET, "another")).singleElement().satisfies(bit ->
+                    assertThat(bit.getStatus().getResult()).isEqualTo(OperationResult.ValidationFailure));
+            report("the Copilot adapter", "refuses another secret and another connection");
+
+            assertThat(agent.validateAuthentication(CopilotAgent.SECRET).getResult())
+                    .isEqualTo(OperationResult.Success);
+            assertThat(agent.validateConfiguration(CONNECTION).getResult()).isEqualTo(OperationResult.Success);
+            List<CrawlStreamBit> bits = agent.crawl(CopilotAgent.SECRET, CONNECTION);
+            CrawlStreamBit last = bits.getLast();
+            assertThat(last.getStatus().getResult()).as("%s", last.getStatus()).isEqualTo(OperationResult.Success);
+            Map<String, CrawlItem> items = bits.stream().filter(CrawlStreamBit::hasCrawlItem)
+                    .map(CrawlStreamBit::getCrawlItem)
+                    .collect(Collectors.toMap(CrawlItem::getItemId, Function.identity()));
+            List<Asset> driveItems = rows.values().stream()
+                    .filter(row -> row.getRef().getKind().equals("drive_item")).toList();
+            assertThat(items.keySet()).containsExactlyInAnyOrderElementsOf(
+                    driveItems.stream().map(row -> row.getRef().getNativeId()).toList());
+            Asset fixture = driveItems.stream().filter(row -> row.getTitle().equals(MicrosoftLiveFixtureIT.FILE_NAME))
+                    .findFirst().orElseThrow();
+            assertThat(items.get(fixture.getRef().getNativeId()).getContentItem().getContent().getContentValue())
+                    .isEqualTo(new String(download(fixture), StandardCharsets.UTF_8));
+            report("a full crawl with the secret", items.size() + " items, the fixture file with its text");
+
+            List<IncrementalCrawlStreamBit> since = agent.crawlSince(last.getCrawlProgressMarker(), CONNECTION);
+            assertThat(since.getLast().getStatus().getResult()).as("%s", since.getLast().getStatus())
+                    .isEqualTo(OperationResult.Success);
+            List<String> again = since.stream().filter(IncrementalCrawlStreamBit::hasCrawlItem)
+                    .map(bit -> bit.getCrawlItem().getItemId()).toList();
+            assertThat(again).as("Graph lists the root of a drive in every delta")
+                    .hasSizeLessThanOrEqualTo(Math.toIntExact(kinds(rows).get("drive")))
+                    .doesNotContain(fixture.getRef().getNativeId());
+            report("a crawl of what changed since", again.size() + " item(s), not the fixture file");
+        }
     }
 
     private void pass(boolean resume) {
@@ -212,17 +273,22 @@ class MicrosoftLiveStackIT {
         List<Asset> files = rows.values().stream().filter(row -> row.getRef().getKind().equals("drive_item"))
                 .filter(row -> row.getContent().getSizeBytes() > 0).toList();
         assertThat(files).extracting(Asset::getTitle).contains(MicrosoftLiveFixtureIT.FILE_NAME);
-        try (GraphClient graph = LiveLeftovers.client()) {
-            GraphFiles direct = new GraphFiles(graph);
-            for (Asset file : files) {
-                String id = file.getRef().getNativeId();
-                int slash = id.indexOf('/');
-                assertThat(file.getContent().hasReference()).as("%s is read by its claim check", id).isTrue();
-                assertThat(archived.get(file.getSourceUri())).as("the archived bytes of %s", id)
-                        .isEqualTo(direct.download(id.substring(0, slash), id.substring(slash + 1)));
-            }
+        for (Asset file : files) {
+            String id = file.getRef().getNativeId();
+            assertThat(file.getContent().hasReference()).as("%s is read by its claim check", id).isTrue();
+            assertThat(archived.get(file.getSourceUri())).as("the archived bytes of %s", id)
+                    .isEqualTo(download(file));
         }
         return files.size();
+    }
+
+    /** The bytes Graph serves for a drive item. */
+    private static byte[] download(Asset file) throws IOException, InterruptedException {
+        String id = file.getRef().getNativeId();
+        int slash = id.indexOf('/');
+        try (GraphClient graph = LiveLeftovers.client()) {
+            return new GraphFiles(graph).download(id.substring(0, slash), id.substring(slash + 1));
+        }
     }
 
     private void assertNothingNew(Map<String, Asset> before, FileTime written)

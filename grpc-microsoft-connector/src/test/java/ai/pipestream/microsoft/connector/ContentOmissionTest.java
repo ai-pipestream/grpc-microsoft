@@ -54,7 +54,7 @@ class ContentOmissionTest {
         String name = InProcessServerBuilder.generateName();
         connectorServer = InProcessServerBuilder.forName(name)
                 .directExecutor()
-                .addService(new ConnectorCrawlerServiceImpl(FakeIntegrationCore.PLAINTEXT))
+                .addService(new ConnectorCrawlerServiceImpl(FakeIntegrationCore.PLAINTEXT, core.settings()))
                 .build()
                 .start();
         connectorChannel = InProcessChannelBuilder.forName(name).directExecutor().build();
@@ -368,7 +368,7 @@ class ContentOmissionTest {
     }
 
     private CustomConfiguration config(boolean includeContent) {
-        return CustomConfiguration.newBuilder().setConfiguration(core.config(includeContent)).build();
+        return CustomConfiguration.newBuilder().setConfiguration(FakeIntegrationCore.config(includeContent)).build();
     }
 
     private Change file(String id, String name, String mimeType, byte[] content) {

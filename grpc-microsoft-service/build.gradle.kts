@@ -14,6 +14,7 @@ dependencies {
     testFixturesImplementation(libs.jackson.databind)
     testFixturesImplementation(libs.opennlp.api)
 
+    testImplementation(project(":grpc-microsoft-connector"))
     testImplementation(libs.integration.host)
     testImplementation(libs.integration.sinks)
     testImplementation(testFixtures(libs.integration.okf))
@@ -156,7 +157,7 @@ tasks.register<Test>("liveWriteTest") {
 }
 
 tasks.register<Test>("liveStackTest") {
-    description = "Runs Extract passes over the test site through the containers scripts/live-stack.sh started, and checks the OKF bundle they leave; reads the tenant only; skips without STACK_DIR"
+    description = "Runs Extract passes over the test site through the containers scripts/live-stack.sh started, checks the OKF bundle they leave, and crawls the site through the Copilot adapter; reads the tenant only; skips without STACK_DIR"
     group = "verification"
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
