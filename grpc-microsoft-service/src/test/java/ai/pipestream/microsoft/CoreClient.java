@@ -15,6 +15,7 @@ import ai.pipestream.integration.v1.ListAssetsResponse;
 import ai.pipestream.integration.v1.Run;
 import ai.pipestream.integration.v1.ScopeCursor;
 import ai.pipestream.integration.v1.StartExtractRequest;
+import ai.pipestream.integration.v1.StartWatchRequest;
 import ai.pipestream.integration.v1.WatchRunRequest;
 import ai.pipestream.integration.v1.WatchRunResponse;
 import ai.pipestream.integration.v1.WriteReceipt;
@@ -58,6 +59,11 @@ class CoreClient {
             }
         });
         return new Finished(entities.getRun(GetRunRequest.newBuilder().setRunId(id).build()).getRun(), errors);
+    }
+
+    /** Starts a watch run; {@code request} needs no connection. */
+    WatchedPasses watch(StartWatchRequest request) {
+        return new WatchedPasses(channel, request.toBuilder().setConnectionId(connection).build());
     }
 
     /**

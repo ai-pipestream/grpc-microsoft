@@ -290,7 +290,10 @@ minutes), and starts the next pass at once when a change notification
 arrives for the tenant the watch reads (a change, a missed notification or
 a removed subscription; within a second). Subscriptions belong to the
 environment's connection, so a watch of another tenant runs on its
-interval alone. Notifications need a receiver Graph can reach over HTTPS:
+interval alone. With `full_pass_interval` a pass sweeps every site, drive and
+list in full when that time has gone by, and the core deletes the rows of what
+is no longer there. The role assignments of a deleted file or folder are only
+found that way. Notifications need a receiver Graph can reach over HTTPS:
 
 | Variable | What |
 |---|---|
@@ -630,8 +633,10 @@ its files, and that a pass from the stored cursors and a second full pass
 deliver nothing. It then starts the Copilot connector and crawls the site
 through it with Microsoft's contracts, as the agent would: refused without the
 secret or for another connection, else every drive item with its readers, and
-the text of the fixture file. It reads the tenant only, and removes the stack
-at the end:
+the text of the fixture file. With `MICROSOFT_LIVE_WRITE=1` it also watches
+the site with a full sweep every two minutes, around a new file with role
+assignments of its own that it deletes; otherwise it reads the tenant only. It
+removes the stack at the end:
 
 ```
 CORE_IMAGE=grpc-integration SINKS_IMAGE=grpc-integration-sinks CONNECTOR_IMAGE=grpc-microsoft \

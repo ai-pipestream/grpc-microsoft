@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       run_live_stack:
-        description: Run the core, the OKF sink and this connector as containers over the test site and check the OKF bundle they leave (read-only)
+        description: Run the core, the OKF sink and this connector as containers over the test site and check the OKF bundle they leave (read-only without run_live_write)
         type: boolean
         default: false
       live_write_site_id:
@@ -665,6 +665,7 @@ jobs:
           MICROSOFT_CLIENT_SECRET: ${{ secrets.MICROSOFT_CLIENT_SECRET }}
           MICROSOFT_CLIENT_CERT_PEM: ${{ secrets.MICROSOFT_CLIENT_CERT_PEM }}
           MICROSOFT_SITE_ID: ${{ env.LIVE_SITE_ID }}
+          MICROSOFT_LIVE_WRITE: ${{ inputs.run_live_write && '1' || '' }}
           CORE_IMAGE: local/live-stack-core:ci
           SINKS_IMAGE: local/live-stack-sinks:ci
           CONNECTOR_IMAGE: local/live-stack-connector:ci
