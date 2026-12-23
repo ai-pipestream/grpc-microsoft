@@ -8,6 +8,7 @@ import ai.pipestream.microsoft.v1.UnreadItems;
 import com.google.protobuf.InvalidProtocolBufferException;
 
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -72,6 +73,10 @@ public final class CrawlCursors {
                 !cursor.containsDriveDeltaLinks(scope) && !cursor.containsListDeltaLinks(scope))) {
             throw new IllegalArgumentException("the cursor holds a change token of a drive or list it holds no link of");
         }
+        if (cursor.getRefusedSecurityList().stream().anyMatch(scope ->
+                !cursor.containsDriveDeltaLinks(scope) && !cursor.containsListDeltaLinks(scope))) {
+            throw new IllegalArgumentException("the cursor names a refused drive or list it holds no link of");
+        }
         if (cursor.getItemReadersMap().keySet().stream().anyMatch(scope ->
                 !cursor.containsDriveDeltaLinks(scope) && !cursor.containsListDeltaLinks(scope))) {
             throw new IllegalArgumentException("the cursor holds the readers of a drive or list it holds no link of");
@@ -101,7 +106,8 @@ public final class CrawlCursors {
      *
      * @param cursor the cursor of the last pass
      * @param scope the drive or list
-     * @return its link, unread items and change token; the start when the cursor holds no link of it
+     * @return its link, unread items, change token and whether its security was refused; the start when
+     *         the cursor holds no link of it
      */
     static ItemSweep.Position position(CrawlCursorOrBuilder cursor, SweepScope scope) {
         boolean drive = scope.kind() == MicrosoftEntity.EntityCase.DRIVE_ITEM;
@@ -111,7 +117,8 @@ public final class CrawlCursors {
                 ? cursor.getUnreadDriveItemsOrDefault(scope.id(), UnreadItems.getDefaultInstance())
                 : cursor.getUnreadListItemsOrDefault(scope.id(), UnreadItems.getDefaultInstance());
         return link.isEmpty() ? ItemSweep.Position.START : new ItemSweep.Position(link, unread.getItemIdsList(),
-                cursor.getSecurityChangeTokensOrDefault(scope.id(), ""));
+                cursor.getSecurityChangeTokensOrDefault(scope.id(), ""),
+                cursor.getRefusedSecurityList().contains(scope.id()));
     }
 
     /**
@@ -153,6 +160,11 @@ public final class CrawlCursors {
         cursor.removeSecurityChangeTokens(scope.id()).removeItemReaders(scope.id());
         if (!position.changeToken().isEmpty()) {
             cursor.putSecurityChangeTokens(scope.id(), position.changeToken());
+        }
+        List<String> refused = cursor.getRefusedSecurityList().stream().filter(id -> !id.equals(scope.id())).toList();
+        cursor.clearRefusedSecurity().addAllRefusedSecurity(refused);
+        if (position.refused()) {
+            cursor.addRefusedSecurity(scope.id());
         }
         if (scope.kind() == MicrosoftEntity.EntityCase.DRIVE_ITEM) {
             cursor.removeDriveDeltaLinks(scope.id()).removeUnreadDriveItems(scope.id());

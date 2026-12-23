@@ -96,11 +96,12 @@ final class ItemSweep {
      * @param unread Graph ids of what the last sweep could not read
      * @param changeToken the token of the site's change log the security of what the link covers was
      *        read at; empty when it was not read or the log is not readable
+     * @param refused whether SharePoint refused that security
      */
-    record Position(String link, List<String> unread, String changeToken) {
+    record Position(String link, List<String> unread, String changeToken, boolean refused) {
 
         /** Enumerates everything. */
-        static final Position START = new Position("", List.of(), "");
+        static final Position START = new Position("", List.of());
 
         /** Copies the ids. */
         Position {
@@ -109,12 +110,12 @@ final class ItemSweep {
 
         /** A position whose security was not read. */
         Position(String link, List<String> unread) {
-            this(link, unread, "");
+            this(link, unread, "", false);
         }
 
-        /** This position with another change token. */
-        Position at(String token) {
-            return new Position(link, unread, token);
+        /** This position with the change token its security was read at, or was refused at. */
+        Position at(String token, boolean refused) {
+            return new Position(link, unread, token, refused);
         }
     }
 

@@ -19,7 +19,7 @@ final class DriveItems implements ItemSweep.Items {
     private final DriveItemExpander expander;
     private final FolderScope folder;
     private final Drive drive;
-    private final SiteSecurityReader.ListSecurity acls;
+    private final ListSecurity acls;
     private final Map<String, String> headers;
     private final String select;
 
@@ -35,7 +35,7 @@ final class DriveItems implements ItemSweep.Items {
      * @param publication whether to select the publication facet
      */
     DriveItems(MicrosoftMapper mapper, DriveItemExpander expander, FolderScope folder, Drive drive,
-            SiteSecurityReader.ListSecurity acls, DeltaPreferences preferences, boolean publication) {
+            ListSecurity acls, DeltaPreferences preferences, boolean publication) {
         this.mapper = mapper;
         this.expander = expander;
         this.folder = folder;

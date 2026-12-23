@@ -10,9 +10,10 @@ import ai.pipestream.microsoft.v1.SiteGroupMembers;
 import ai.pipestream.microsoft.v1.SiteRoleAssignment;
 import ai.pipestream.microsoft.v1.SiteSecurable;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -29,32 +30,7 @@ final class SiteSecurityReader {
     private static final String ASSIGNMENTS = "/roleassignments?$expand=Member,RoleDefinitionBindings";
     private static final String ITEMS =
             "/items?$select=Id,HasUniqueRoleAssignments,FileRef,FileDirRef&$top=1000";
-
-    /**
-     * The security of one list.
-     *
-     * @param listOwner entity id of the role assignments that apply to the list
-     * @param itemOwners list item id to the entity id of the role assignments
-     *        that apply to it, for the items where that is not {@code listOwner}
-     * @param acls the role assignments of the list and its items that have their own
-     * @param moved ids of the list items whose role assignments may apply
-     *        differently than before: the items asked about that still exist,
-     *        and everything below them
-     */
-    record ListSecurity(String listOwner, Map<String, String> itemOwners, List<SiteAcl> acls,
-            Set<String> moved) {
-
-        /** Entity id of the role assignments that apply to a list item. */
-        String owner(String listItemId) {
-            return itemOwners.getOrDefault(listItemId, listOwner);
-        }
-
-        /** Whether the list's security could be read. */
-        boolean available() {
-            return acls.stream().noneMatch(acl -> acl.getSecurable().hasList()
-                    && acl.getCompleteness() == AclCompleteness.ACL_COMPLETENESS_UNAVAILABLE);
-        }
-    }
+    private static final String ITEM = "?$select=HasUniqueRoleAssignments,FileDirRef";
 
     private final SharePointRest.Web web;
     private final String siteId;
@@ -140,7 +116,7 @@ final class SiteSecurityReader {
      *
      * @param listId the list
      * @param rescoped ids of the list items that started or stopped having
-     *        their own role assignments since the last pass
+     *        their own role assignments, or moved, since the last pass
      * @return the list's security, with the items the change reaches; UNAVAILABLE when
      *         SharePoint refuses the read
      * @throws IOException when SharePoint fails
@@ -184,6 +160,8 @@ final class SiteSecurityReader {
         List<SiteAcl> acls = new ArrayList<>();
         String listOwner;
         Map<String, String> itemOwners = new HashMap<>();
+        Map<String, String> ownerByPath = new HashMap<>();
+        BitSet listed = new BitSet();
         Set<String> moved = new LinkedHashSet<>();
         try {
             if (unique(list)) {
@@ -195,10 +173,10 @@ final class SiteSecurityReader {
                 listOwner = MicrosoftEntityIds.siteAcl(SiteSecurable.newBuilder().setSiteId(siteId).build());
             }
             Map<String, String> folderOf = new HashMap<>();
-            Map<String, String> ownerByPath = new HashMap<>();
             List<String> rescopedPaths = new ArrayList<>();
             web.forEach(listPath + ITEMS, node -> {
                 String id = node.path("Id").asText("");
+                listed.set(node.path("Id").asInt());
                 folderOf.put(id, node.path("FileDirRef").asText(""));
                 if (rescoped.contains(id)) {
                     moved.add(id);
@@ -219,7 +197,7 @@ final class SiteSecurityReader {
             if (!ownerByPath.isEmpty()) {
                 folderOf.forEach((id, folder) -> {
                     if (!itemOwners.containsKey(id)) {
-                        String owner = nearest(ownerByPath, folder);
+                        String owner = ListSecurity.nearest(ownerByPath, folder);
                         if (owner != null) {
                             itemOwners.put(id, owner);
                         }
@@ -238,35 +216,38 @@ final class SiteSecurityReader {
                 throw e;
             }
             // Nothing of the list can be trusted: everything in it points at one unavailable record.
-            acls.clear();
-            itemOwners.clear();
-            moved.clear();
-            acls.add(SiteAcl.newBuilder().setSecurable(list)
-                    .setCompleteness(AclCompleteness.ACL_COMPLETENESS_UNAVAILABLE).build());
-            listOwner = MicrosoftEntityIds.siteAcl(list);
+            return ListSecurity.refused(list);
         }
-        return new ListSecurity(listOwner, Map.copyOf(itemOwners), List.copyOf(acls),
-                Collections.unmodifiableSet(moved));
+        return new ListSecurity(listOwner, itemOwners, acls, moved, new ListSecurity.Later(listed,
+                id -> later(listId, id, ownerByPath)));
+    }
+
+    /**
+     * The role assignments that apply to a list item the item listing did not have.
+     *
+     * @param ownerByPath the folders and files of the listing that have their own
+     * @return its own or the nearest folder's above it; null when the list's apply, or it is gone
+     */
+    private String later(String listId, String itemId, Map<String, String> ownerByPath)
+            throws IOException, InterruptedException {
+        SiteSecurable item = SiteSecurable.newBuilder().setListItem(ListItemRef.newBuilder()
+                .setSiteId(siteId).setListId(listId).setItemId(itemId)).build();
+        try {
+            JsonNode found = web.get(SharePointRest.path(item) + ITEM);
+            return found.path("HasUniqueRoleAssignments").asBoolean(false) ? MicrosoftEntityIds.siteAcl(item)
+                    : ListSecurity.nearest(ownerByPath, found.path("FileDirRef").asText(""));
+        } catch (GraphClient.GraphApiException e) {
+            if (e.status() == 404) {
+                return null;
+            }
+            throw e;
+        }
     }
 
     /** Whether {@code folder} is {@code path} or a folder below it. */
     private static boolean below(String folder, String path) {
         return !path.isEmpty() && folder.startsWith(path)
                 && (folder.length() == path.length() || folder.charAt(path.length()) == '/');
-    }
-
-    /** The owner of the nearest folder at or above {@code folder} that has one. */
-    private static String nearest(Map<String, String> ownerByPath, String folder) {
-        String path = folder;
-        while (!path.isEmpty()) {
-            String owner = ownerByPath.get(path);
-            if (owner != null) {
-                return owner;
-            }
-            int slash = path.lastIndexOf('/');
-            path = slash <= 0 ? "" : path.substring(0, slash);
-        }
-        return null;
     }
 
     /**

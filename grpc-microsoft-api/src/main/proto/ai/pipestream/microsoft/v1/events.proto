@@ -193,6 +193,11 @@ message CrawlCursor {
   // sweep, when the pass had ExtractOptions.follow_access. The next pass
   // with it emits the items whose readers differ.
   map<string, ItemReaders> item_readers = 13;
+  // Drive ids, and `site_id/list_id`s, whose security SharePoint refused at
+  // their last sweep, which read security. Every item of such a drive or
+  // list names one unavailable record; the first sweep it is not refused to
+  // is a full one, and so is the first it is refused to.
+  repeated string refused_security = 14;
 }
 
 // Who could read the items of one drive or list, as digests of the role

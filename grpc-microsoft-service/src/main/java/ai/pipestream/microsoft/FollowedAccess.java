@@ -84,7 +84,7 @@ final class FollowedAccess {
      * @param list the security of the drive's library or of the list
      * @param before who could read at the last sweep; null when that is not known
      */
-    FollowedAccess(SiteReaders site, SiteSecurityReader.ListSecurity list, ItemReaders before) {
+    FollowedAccess(SiteReaders site, ListSecurity list, ItemReaders before) {
         this.before = before;
         ItemReaders.Builder readers = ItemReaders.newBuilder();
         Map<String, Long> own = new HashMap<>();

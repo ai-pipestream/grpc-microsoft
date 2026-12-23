@@ -492,8 +492,9 @@ administrators or the owners of an Entra group that could not be read grant
 nothing, and the bit names them. The last bit counts such items.
 
 An incremental crawl also returns the items whose readers changed since the
-last one, whether or not the files did: a grant or its removal, a member who
-joined or left a SharePoint group, another administrator or group owner.
+last one, whether or not the files did: a grant or its removal, a move to a
+folder with other readers, a member who joined or left a SharePoint group,
+another administrator or group owner.
 Members who join or leave an Entra group change no item, because the group is
 on the list. When the readers of a whole library change, all of it is
 returned. What each library compares with is in the crawl's checkpoint: about

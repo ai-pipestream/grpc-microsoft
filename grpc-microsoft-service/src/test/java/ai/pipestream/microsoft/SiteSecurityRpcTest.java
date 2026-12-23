@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -559,6 +560,136 @@ class SiteSecurityRpcTest {
                 .satisfiesExactly(body -> assertThat(body).contains("\"t1\""),
                         body -> assertThat(body).contains("\"t0\""),
                         body -> assertThat(body).contains("\"t1\""));
+    }
+
+    @Test
+    void aListIsSweptInFullWhenItsSecurityIsNoLongerRefusedAndWhenItIsRefusedAgain() {
+        String items = WEB + "/web/lists(guid'" + LIST_ID + "')/items";
+        String listAcl = "site_acl/list/s1/" + LIST_ID;
+        String folderAcl = "site_acl/list_item/s1/" + LIST_ID + "/1";
+        securedLibrary(true);
+        fake.respond("/drives/drive-1/root/delta", r -> FakeGraphServer.Stub.json(r.query().contains("token=")
+                ? MicrosoftFixtures.deltaJson(fake.baseUrl() + "/drives/drive-1/root/delta?token=d1")
+                : MicrosoftFixtures.deltaJson(fake.baseUrl() + "/drives/drive-1/root/delta?token=d1",
+                        driveItem("folder-1", "1", true), driveItem("file-1", "2", false))));
+        fake.stub(WEB + "/web/getchanges", "{\"value\":[]}");
+        FakeGraphServer.Stub refusal = FakeGraphServer.json(403, """
+                {"odata.error":{"code":"-2147024891, System.UnauthorizedAccessException",
+                  "message":{"lang":"en-US","value":"Access denied."}}}""", Map.of());
+        fake.stub(items, refusal);
+        CrawlPasses.Pass refused = CrawlPasses.run(service, secured());
+        assertThat(owners(refused)).containsExactly(tuple("folder-1", listAcl), tuple("file-1", listAcl));
+        CrawlPasses.Pass still = CrawlPasses.run(service, secured().since(refused.cursor()));
+        assertThat(owners(still)).as("nothing changed").isEmpty();
+
+        securedLibrary(true);
+        CrawlPasses.Pass read = CrawlPasses.run(service, secured().since(still.cursor()));
+        assertThat(owners(read)).containsExactly(tuple("folder-1", folderAcl), tuple("file-1", folderAcl));
+        CrawlPasses.Pass quiet = CrawlPasses.run(service, secured().since(read.cursor()));
+        assertThat(owners(quiet)).as("nothing changed").isEmpty();
+
+        fake.stub(items, refusal);
+        CrawlPasses.Pass again = CrawlPasses.run(service, secured().since(quiet.cursor()));
+        assertThat(owners(again)).containsExactly(tuple("folder-1", listAcl), tuple("file-1", listAcl));
+    }
+
+    @Test
+    void whatIsInAMovedFolderIsReadAgainUnderTheRoleAssignmentsOfItsNewPlace() {
+        String list = WEB + "/web/lists(guid'" + LIST_ID + "')";
+        String closed = "site_acl/list_item/s1/" + LIST_ID + "/1";
+        securedLibrary(true);
+        fake.stub(list + "/items", library("/sites/Team/Docs"));
+        fake.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(
+                fake.baseUrl() + "/drives/drive-1/root/delta?token=d1", driveItem("closed", "1", true),
+                driveItem("open", "4", true), driveItem("inner", "5", false)));
+        String cursor = CrawlPasses.run(service, secured()).cursor();
+
+        // The folder is moved into the one with its own role assignments; delta reports the folder alone.
+        fake.stub(list + "/items", library("/sites/Team/Docs/Closed"));
+        fake.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(
+                fake.baseUrl() + "/drives/drive-1/root/delta?token=d2", driveItem("open", "4", true)));
+        fake.respond(WEB + "/web/getchanges", r -> FakeGraphServer.Stub.json(r.body().contains("\"t2\"")
+                ? "{\"value\":[]}"
+                : "{\"value\":[" + scopeChange("SP.ChangeItem", 4, "t2", ",\"ItemId\":4") + "]}"));
+        fake.stub("/sites/s1/lists/" + LIST_ID + "/items/5/driveItem", driveItem("inner", "5", false));
+
+        CrawlPasses.Pass resumed = CrawlPasses.run(service, secured().since(cursor));
+
+        assertThat(owners(resumed)).containsExactly(tuple("open", closed), tuple("inner", closed));
+        assertThat(resumed.changes()).noneMatch(c -> c.getOperation() == ChangeOperation.CHANGE_OPERATION_DELETE);
+    }
+
+    @Test
+    void aRenamedListIsNotSweptInFull() {
+        securedLibrary(true);
+        fake.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(
+                fake.baseUrl() + "/drives/drive-1/root/delta?token=d1", driveItem("file-1", "2", false)));
+        String cursor = CrawlPasses.run(service, secured()).cursor();
+        fake.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(
+                fake.baseUrl() + "/drives/drive-1/root/delta?token=d2"));
+        fake.respond(WEB + "/web/getchanges", r -> FakeGraphServer.Stub.json(r.body().contains("\"t2\"")
+                ? "{\"value\":[]}" : "{\"value\":[" + scopeChange("SP.ChangeList", 4, "t2", "") + "]}"));
+
+        assertThat(owners(CrawlPasses.run(service, secured().since(cursor)))).isEmpty();
+        assertThat(fake.requestsTo("/drives/drive-1/root/delta").getLast().query()).contains("token=d1");
+    }
+
+    @Test
+    void aFileMadeAfterTheItemsWereListedIsAskedForItsFolder() {
+        String list = WEB + "/web/lists(guid'" + LIST_ID + "')";
+        securedLibrary(true);
+        fake.stub(list + "/items(7)", """
+                {"HasUniqueRoleAssignments":false,"FileDirRef":"/sites/Team/Docs/Secret/in"}""");
+        fake.stub(list + "/items(8)", """
+                {"HasUniqueRoleAssignments":false,"FileDirRef":"/sites/Team/Docs"}""");
+        fake.stub(list + "/items(9)", """
+                {"HasUniqueRoleAssignments":true,"FileDirRef":"/sites/Team/Docs"}""");
+        fake.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(
+                fake.baseUrl() + "/drives/drive-1/root/delta?token=d1", driveItem("file-1", "2", false),
+                driveItem("in-the-folder", "7", false), driveItem("beside-it", "8", false),
+                driveItem("its-own", "9", false), driveItem("gone-already", "10", false),
+                driveItem("without-a-number", "", false)));
+
+        CrawlPasses.Pass pass = CrawlPasses.run(service, secured());
+
+        String folderAcl = "site_acl/list_item/s1/" + LIST_ID + "/1";
+        assertThat(owners(pass)).containsExactly(tuple("file-1", folderAcl), tuple("in-the-folder", folderAcl),
+                tuple("beside-it", "site_acl/site/s1"), tuple("its-own", "site_acl/list_item/s1/" + LIST_ID + "/9"),
+                tuple("gone-already", "site_acl/site/s1"), tuple("without-a-number", ""));
+        assertThat(fake.requestsTo(list + "/items(2)")).as("it was listed").isEmpty();
+    }
+
+    @Test
+    void aFileMadeAfterTheItemsWereListedIsReadAgainWhenItsFolderCannotBeAskedFor() {
+        securedLibrary(true);
+        fake.stub(WEB + "/web/lists(guid'" + LIST_ID + "')/items(7)",
+                FakeGraphServer.error(403, "accessDenied", Map.of()));
+        fake.stub("/drives/drive-1/root/delta", MicrosoftFixtures.deltaJson(
+                fake.baseUrl() + "/drives/drive-1/root/delta?token=d1", driveItem("late", "7", false)));
+
+        CrawlPasses.Pass pass = CrawlPasses.runAsFarAsReadable(service, secured());
+
+        assertThat(owners(pass)).isEmpty();
+        assertThat(pass.failures()).hasSize(1);
+        assertThat(CrawlCursors.decode(pass.cursor(), fake.baseUrl()).getUnreadDriveItemsOrThrow("drive-1")
+                .getItemIdsList()).containsExactly("late");
+    }
+
+    /** The drive items of a pass with the role assignments each names. */
+    private static List<Tuple> owners(CrawlPasses.Pass pass) {
+        return pass.changes().stream().map(MicrosoftChange::getEntity).filter(MicrosoftEntity::hasDriveItem)
+                .map(entity -> tuple(entity.getEntityId(), entity.getDriveItem().getAclOwnerId())).toList();
+    }
+
+    /** A library of a folder with its own role assignments (item 1), and of a folder (4) with a file (5) somewhere. */
+    private static String library(String place) {
+        return """
+                {"value":[
+                 {"Id":1,"HasUniqueRoleAssignments":true,"FileRef":"/sites/Team/Docs/Closed",
+                  "FileDirRef":"/sites/Team/Docs"},
+                 {"Id":4,"HasUniqueRoleAssignments":false,"FileRef":"%1$s/Open","FileDirRef":"%1$s"},
+                 {"Id":5,"HasUniqueRoleAssignments":false,"FileRef":"%1$s/Open/inner.txt",
+                  "FileDirRef":"%1$s/Open"}]}""".formatted(place);
     }
 
     /** A pass over site s1 that reads its security. */
