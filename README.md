@@ -185,7 +185,12 @@ drive, list and item the id of the `site_acl` that applies to it
 (`acl_owner_id`). A pass resumed from a cursor also reads the site's change
 log from where each drive and list last read it: a list item that stopped inheriting, or inherits again, is emitted
 again with everything below it even when no delta reports it, and role
-assignments that are gone are emitted as deletes. `SetSiteRoleInheritance` makes a list or list item stop
+assignments that are gone are emitted as deletes. A claim that stands for the
+owners of an Entra group carries them (`group_owners`), read from Entra. With
+the option `follow_access` such a pass also emits each item whose readers may
+have changed though the item did not: a caller that keeps the readers with the
+item, as the [Copilot connector](#who-may-read-an-item) does, needs no other
+way to follow them. `SetSiteRoleInheritance` makes a list or list item stop
 inheriting, or inherit again. `CreateSiteGroup` and `DeleteSiteGroup`,
 `AddSiteGroupMember` and `RemoveSiteGroupMember` change SharePoint groups;
 `AddSiteRoleAssignment` and `RemoveSiteRoleAssignment` grant or take one
@@ -436,7 +441,8 @@ decoded strictly, by the byte order mark, then the media type's `charset`,
 then the charset an HTML or XML document declares, then UTF-8. The crawl
 reads the bytes of a text file of at most 3 MiB through
 `EntityService.ReadContent`, at the revision its change carries, and sends
-at most 3 MiB of UTF-8 text per item; a file the core cannot read leaves
+at most 3 MiB of UTF-8 text per item, less when the item's readers leave less
+of the 4 MiB the agent takes in one message; a file the core cannot read leaves
 only that item without content. An item whose content is not sent is still emitted,
 and its crawl bit reports `PartialSuccess` with a message that names the
 item, the reason (`NOT_TEXT`, `TOO_LARGE`, `NOT_READ`, `NOT_DECODABLE`, `MALWARE`)
@@ -454,6 +460,46 @@ GRPC_TLS_TRUST_FILE=tls/ca.pem            # signs the core's certificate
 GRPC_CALL_TOKEN=<the connector's token>
 ./gradlew :grpc-microsoft-connector:run
 ```
+
+### Who may read an item
+
+Every item a crawl sends carries an access list made from the site's own
+security, so Microsoft 365 shows it to those who may read it in SharePoint.
+SharePoint gives its security to an app that signs in with a certificate only,
+so the connection needs `client_certificate_pem` and the site grant
+`fullcontrol` ([docs/permissions.md](docs/permissions.md)); without the
+certificate a crawl fails and says so.
+
+The list comes from the role assignments that apply to the item: its own, or
+those of the folder, library or site it inherits from.
+
+| SharePoint | On the access list |
+|---|---|
+| A user | The user, by user principal name |
+| An Entra group (security group or Microsoft 365 group) | The group, by object id |
+| The owners of an Entra group | Each owner who is a user |
+| A SharePoint group | Each of its members, as in the rows above |
+| A sharing link for named people | The people it was sent to |
+| A site collection administrator | The user or group, on every item |
+| A sharing link for the organization or for anyone | Nothing |
+| A claim that names nobody in Entra, such as Everyone or Everyone except external users | Nothing |
+| A permission level without View Items and Open Items, such as Limited Access | Nothing |
+
+An item nobody is left for carries one entry that denies everyone. So does an
+item whose role assignments the site would not give, and its crawl bit reports
+`PartialSuccess` with what was not read. A SharePoint group, the
+administrators or the owners of an Entra group that could not be read grant
+nothing, and the bit names them. The last bit counts such items.
+
+An incremental crawl also returns the items whose readers changed since the
+last one, whether or not the files did: a grant or its removal, a member who
+joined or left a SharePoint group, another administrator or group owner.
+Members who join or leave an Entra group change no item, because the group is
+on the list. When the readers of a whole library change, all of it is
+returned. What each library compares with is in the crawl's checkpoint: about
+14 bytes for each file or folder with role assignments of its own. The agent
+takes 4 MiB in one message, so a crawl whose checkpoint is over 3 MiB fails
+and asks for a connection with fewer sites.
 
 ### Who may call the Copilot connector
 
@@ -500,8 +546,9 @@ connections there are. What it leaves:
   but loopback, so can whoever sees the network's traffic.
 - The secret is inside the request, so a request is received before it is
   refused. `GRPC_MAX_MESSAGE_BYTES` is the most memory one can take.
-- The secret decides who may crawl, not who may see what was crawled. The
-  items of a crawl carry no access list.
+- The secret decides who may crawl. Who may see what was crawled is on
+  [each item's access list](#who-may-read-an-item), for Microsoft 365 to
+  enforce: whoever holds the secret reads every item.
 
 ## MCP tools
 
@@ -581,15 +628,17 @@ checks that every row reaches the OKF bundle with the bytes Graph serves for
 its files, and that a pass from the stored cursors and a second full pass
 deliver nothing. It then starts the Copilot connector and crawls the site
 through it with Microsoft's contracts, as the agent would: refused without the
-secret or for another connection, else every drive item, with the text of the
-fixture file. It reads the tenant only, and removes the stack at the end:
+secret or for another connection, else every drive item with its readers, and
+the text of the fixture file. It reads the tenant only, and removes the stack
+at the end:
 
 ```
 CORE_IMAGE=grpc-integration SINKS_IMAGE=grpc-integration-sinks CONNECTOR_IMAGE=grpc-microsoft \
   MICROSOFT_SITE_ID=... scripts/live-stack.sh
 ```
 
-With `MICROSOFT_CLIENT_CERT_PEM` set the passes read site security too.
+With `MICROSOFT_CLIENT_CERT_PEM` set the passes read site security too;
+without it the Copilot crawl is expected to fail.
 
 ### GitHub Actions secrets
 

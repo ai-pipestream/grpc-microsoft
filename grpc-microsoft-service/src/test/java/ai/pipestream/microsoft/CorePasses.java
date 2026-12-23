@@ -22,7 +22,8 @@ import java.util.concurrent.Executors;
  */
 final class CorePasses extends CoreClient implements AutoCloseable {
 
-    private static final String CONNECTION = "conn-1";
+    /** The id of the saved connection. */
+    static final String CONNECTION = "conn-1";
 
     private final ExecutorService calls;
     private final MicrosoftConnectorGrpcService connector;
@@ -73,6 +74,11 @@ final class CorePasses extends CoreClient implements AutoCloseable {
                 .setConnectionId(CONNECTION).setConnectorId("microsoft").setDisplayName("Test tenant")
                 .setSettings(connection.getSettings()).setSecrets(connection.getSecrets())).build());
         return new CorePasses(calls, connector, server, core, channel);
+    }
+
+    /** The core's {@code host:port}. */
+    String target() {
+        return "localhost:" + core.port();
     }
 
     @Override

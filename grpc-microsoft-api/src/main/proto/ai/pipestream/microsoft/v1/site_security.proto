@@ -45,6 +45,23 @@ message SiteSharingLinkGroup {
   string scope = 4;
 }
 
+// An owner of an Entra group.
+message EntraGroupOwner {
+  // Graph object id.
+  string id = 1;
+  // User principal name; empty for an owner that is no user, such as an
+  // application.
+  string user_principal_name = 2;
+}
+
+// The owners of an Entra group.
+message EntraGroupOwners {
+  // The owners. A group that does not exist has none.
+  repeated EntraGroupOwner owners = 1;
+  // Whether `owners` is all of them.
+  ai.pipestream.integration.v1.AclCompleteness completeness = 2;
+}
+
 // A user, directory group or SharePoint group as a site knows it.
 message SitePrincipal {
   // Id of the principal within the site collection.
@@ -71,6 +88,10 @@ message SitePrincipal {
   bool directory_group_owners = 10;
   // Set when the principal is the group of a sharing link.
   SiteSharingLinkGroup sharing_link = 11;
+  // Who the claim stands for when `directory_group_owners` is true. Set in
+  // the records of a pass and of Fetch, which read them from Entra; the
+  // site security rpcs return SharePoint's answer alone and leave it unset.
+  EntraGroupOwners group_owners = 12;
   // Extensible key-value metadata (extension-metadata map - see convention).
   map<string, string> metadata = 99;
 }

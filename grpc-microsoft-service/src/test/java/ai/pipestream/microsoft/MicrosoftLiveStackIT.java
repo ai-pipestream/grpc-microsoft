@@ -9,6 +9,7 @@ import ai.pipestream.integration.v1.Asset;
 import ai.pipestream.integration.v1.CatalogServiceGrpc;
 import ai.pipestream.integration.v1.Connection;
 import ai.pipestream.integration.v1.CreateConnectionRequest;
+import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.integration.v1.PutSinkBindingRequest;
 import ai.pipestream.integration.v1.RegisterConnectorRequest;
 import ai.pipestream.integration.v1.RegisterSinkRequest;
@@ -19,10 +20,13 @@ import ai.pipestream.integration.v1.StartExtractRequest;
 import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.ExtractOptions;
+import ai.pipestream.microsoft.v1.SiteAdmins;
+import ai.pipestream.microsoft.v1.SitePrincipal;
 import ai.pipestream.okf.warc.WarcParse;
 import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.protobuf.Duration;
+import com.google.protobuf.InvalidProtocolBufferException;
 import io.grpc.ManagedChannel;
 import java.io.IOException;
 import java.io.InputStream;
@@ -156,8 +160,9 @@ class MicrosoftLiveStackIT {
     /**
      * Crawls the connection through the Copilot adapter: refused without its
      * secret or for another connection, else every drive item of the ledger
-     * with the text of the fixture file, then not that file in a crawl of
-     * what changed since.
+     * with its readers and the fixture file with its text, then not that file
+     * in a crawl of what changed since. A connection without a certificate
+     * cannot read who may read, so its crawl fails.
      */
     private void crawlForCopilot(Map<String, Asset> rows) throws IOException, InterruptedException {
         try (CopilotAgent agent = new CopilotAgent(transport, target, CONNECTION)) {
@@ -174,6 +179,13 @@ class MicrosoftLiveStackIT {
             assertThat(agent.validateConfiguration(CONNECTION).getResult()).isEqualTo(OperationResult.Success);
             List<CrawlStreamBit> bits = agent.crawl(CopilotAgent.SECRET, CONNECTION);
             CrawlStreamBit last = bits.getLast();
+            if (!security) {
+                assertThat(bits).noneMatch(CrawlStreamBit::hasCrawlItem);
+                assertThat(last.getStatus().getResult()).isEqualTo(OperationResult.DatasourceError);
+                assertThat(last.getStatus().getStatusMessage()).contains("certificate");
+                report("a full crawl without a certificate", "refused: " + last.getStatus().getStatusMessage());
+                return;
+            }
             assertThat(last.getStatus().getResult()).as("%s", last.getStatus()).isEqualTo(OperationResult.Success);
             Map<String, CrawlItem> items = bits.stream().filter(CrawlStreamBit::hasCrawlItem)
                     .map(CrawlStreamBit::getCrawlItem)
@@ -186,7 +198,14 @@ class MicrosoftLiveStackIT {
                     .findFirst().orElseThrow();
             assertThat(items.get(fixture.getRef().getNativeId()).getContentItem().getContent().getContentValue())
                     .isEqualTo(new String(download(fixture), StandardCharsets.UTF_8));
-            report("a full crawl with the secret", items.size() + " items, the fixture file with its text");
+            assertThat(last.getStatus().getStatusMessage()).doesNotContain("readers");
+            List<String> admins = rows.values().stream().map(Asset::getRef)
+                    .filter(ref -> ref.getKind().equals("site_admins")).flatMap(ref -> admins(ref).stream()).toList();
+            assertThat(admins).as("the administrators of the site").isNotEmpty();
+            assertThat(items.values()).allSatisfy(item -> assertThat(CopilotAgent.readers(item.getContentItem()))
+                    .containsAll(admins).allMatch(entry -> entry.startsWith("Grant ")));
+            report("a full crawl with the secret", items.size() + " items, each with its readers, the fixture file"
+                    + " with its text");
 
             List<IncrementalCrawlStreamBit> since = agent.crawlSince(last.getCrawlProgressMarker(), CONNECTION);
             assertThat(since.getLast().getStatus().getResult()).as("%s", since.getLast().getStatus())
@@ -197,6 +216,17 @@ class MicrosoftLiveStackIT {
                     .hasSizeLessThanOrEqualTo(Math.toIntExact(kinds(rows).get("drive")))
                     .doesNotContain(fixture.getRef().getNativeId());
             report("a crawl of what changed since", again.size() + " item(s), not the fixture file");
+        }
+    }
+
+    /** The entries of an access list for a site's administrators. */
+    private List<String> admins(EntityRef site) {
+        try {
+            return core.fetch(site).getPayload().unpack(SiteAdmins.class).getAdminsList().stream()
+                    .map(SitePrincipal::getUserPrincipalName).filter(user -> !user.isEmpty())
+                    .map(user -> "Grant User " + user).toList();
+        } catch (InvalidProtocolBufferException e) {
+            throw new AssertionError(e);
         }
     }
 

@@ -2,6 +2,7 @@ package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.CrawlCursor;
 import ai.pipestream.microsoft.v1.CrawlCursorOrBuilder;
+import ai.pipestream.microsoft.v1.ItemReaders;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.UnreadItems;
 import com.google.protobuf.InvalidProtocolBufferException;
@@ -71,6 +72,10 @@ public final class CrawlCursors {
                 !cursor.containsDriveDeltaLinks(scope) && !cursor.containsListDeltaLinks(scope))) {
             throw new IllegalArgumentException("the cursor holds a change token of a drive or list it holds no link of");
         }
+        if (cursor.getItemReadersMap().keySet().stream().anyMatch(scope ->
+                !cursor.containsDriveDeltaLinks(scope) && !cursor.containsListDeltaLinks(scope))) {
+            throw new IllegalArgumentException("the cursor holds the readers of a drive or list it holds no link of");
+        }
         if (!cursor.getSitesDeltaLink().isEmpty()) {
             GraphLinks.requireDeltaLink(graphBaseUrl, cursor.getSitesDeltaLink(), "sites");
         }
@@ -110,6 +115,33 @@ public final class CrawlCursors {
     }
 
     /**
+     * Who could read the items of a drive or list at its last sweep.
+     *
+     * @param cursor the cursor of the last pass
+     * @param scope the drive or list
+     * @return their digests; null when the last pass did not follow access
+     */
+    static ItemReaders readers(CrawlCursorOrBuilder cursor, SweepScope scope) {
+        return cursor.getItemReadersMap().get(scope.id());
+    }
+
+    /**
+     * Replaces where the next sweep of a drive or list resumes, and with whom it compares its readers.
+     *
+     * @param cursor the cursor to change
+     * @param scope the drive or list
+     * @param position where it resumes
+     * @param readers who can read its items; null when the pass did not follow access
+     */
+    static void resume(CrawlCursor.Builder cursor, SweepScope scope, ItemSweep.Position position,
+            ItemReaders readers) {
+        resume(cursor, scope, position);
+        if (readers != null && !position.link().isEmpty()) {
+            cursor.putItemReaders(scope.id(), readers);
+        }
+    }
+
+    /**
      * Replaces where the next sweep of a drive or list resumes.
      *
      * @param cursor the cursor to change
@@ -118,7 +150,7 @@ public final class CrawlCursors {
      */
     static void resume(CrawlCursor.Builder cursor, SweepScope scope, ItemSweep.Position position) {
         UnreadItems unread = UnreadItems.newBuilder().addAllItemIds(position.unread()).build();
-        cursor.removeSecurityChangeTokens(scope.id());
+        cursor.removeSecurityChangeTokens(scope.id()).removeItemReaders(scope.id());
         if (!position.changeToken().isEmpty()) {
             cursor.putSecurityChangeTokens(scope.id(), position.changeToken());
         }

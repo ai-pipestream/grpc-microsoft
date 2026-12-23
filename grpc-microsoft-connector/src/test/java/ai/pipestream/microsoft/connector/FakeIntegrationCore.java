@@ -10,6 +10,8 @@ import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.integration.v1.EntityServiceGrpc;
 import ai.pipestream.integration.v1.ExtractCompleted;
 import ai.pipestream.integration.v1.ExtractEvent;
+import ai.pipestream.integration.v1.GetRunRequest;
+import ai.pipestream.integration.v1.GetRunResponse;
 import ai.pipestream.integration.v1.ListConnectorsRequest;
 import ai.pipestream.integration.v1.ListConnectorsResponse;
 import ai.pipestream.integration.v1.ProbeConnectionRequest;
@@ -60,6 +62,8 @@ final class FakeIntegrationCore {
     /** The credentials the agent sends such an adapter. */
     static final AuthenticationData CREDENTIALS = basic(SECRET);
 
+    /** The permission records every run streams before {@link #changes}. */
+    final List<Change> permissions = new ArrayList<>(SitePermissions.readable());
     /** Changes every Extract run streams, in order. */
     final List<Change> changes = new ArrayList<>();
     /** Cursors every run ends with. */
@@ -71,6 +75,8 @@ final class FakeIntegrationCore {
     RunState endState = RunState.RUN_STATE_COMPLETED;
     /** How many entities every run could not read. */
     int errors;
+    /** Why a run that did not complete failed. */
+    String runError = "";
     /** Whether a run sends its terminal frame. */
     boolean completes = true;
     /** Refuses StartExtract when set. */
@@ -177,7 +183,7 @@ final class FakeIntegrationCore {
                 .build());
     }
 
-    /** An upsert of {@code item}, as the core streams a connector's change. */
+    /** An upsert of {@code item} in the library of {@link SitePermissions}, as the core streams a connector's change. */
     static Change upsert(DriveItem item) {
         return Change.newBuilder()
                 .setChangeId("c-" + item.getId())
@@ -186,6 +192,7 @@ final class FakeIntegrationCore {
                         .setRef(driveItem(item.getDriveId().isEmpty() ? item.getId()
                                 : item.getDriveId() + "/" + item.getId()))
                         .setRevisionId("r-" + item.getId())
+                        .setAccess(SitePermissions.ofLibrary())
                         .setPayload(Any.pack(item)))
                 .build();
     }
@@ -231,7 +238,9 @@ final class FakeIntegrationCore {
         @Override
         public void watchRun(WatchRunRequest request, StreamObserver<WatchRunResponse> observer) {
             long sequence = 0;
-            for (Change change : changes) {
+            List<Change> streamed = new ArrayList<>(permissions);
+            streamed.addAll(changes);
+            for (Change change : streamed) {
                 observer.onNext(WatchRunResponse.newBuilder().setSequence(++sequence)
                         .setConnector(ExtractEvent.newBuilder().setChange(change)).build());
             }
@@ -243,6 +252,13 @@ final class FakeIntegrationCore {
                                 .setState(endState))
                         .build());
             }
+            observer.onCompleted();
+        }
+
+        @Override
+        public void getRun(GetRunRequest request, StreamObserver<GetRunResponse> observer) {
+            observer.onNext(GetRunResponse.newBuilder().setRun(Run.newBuilder().setRunId(request.getRunId())
+                    .setState(endState).setError(com.google.rpc.Status.newBuilder().setMessage(runError))).build());
             observer.onCompleted();
         }
 

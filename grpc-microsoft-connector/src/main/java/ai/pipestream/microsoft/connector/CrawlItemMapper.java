@@ -17,7 +17,9 @@ import microsoft.graph.connectors.contracts.grpc.IncrementalCrawlItem;
 import microsoft.graph.connectors.contracts.grpc.ScdPrincipal;
 import microsoft.graph.connectors.contracts.grpc.SourcePropertyValueMap;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * The connector platform's drive item changes onto GCA crawl items.
@@ -28,6 +30,10 @@ import java.util.Optional;
  * connector can decode and send (see {@link FileContent}). When a crawl
  * asked for content and a file's content is not on its item, the mapping
  * says why in {@link Mapped#omittedContent()}.
+ *
+ * <p>Every item carries an access list, {@link AccessLists}. When the list
+ * does not fit on the item together with the content, the content is left
+ * out; when it does not fit alone, the item denies everyone.
  */
 public final class CrawlItemMapper {
 
@@ -40,18 +46,41 @@ public final class CrawlItemMapper {
      */
     static final int CONTENT_CAP_BYTES = 3 * 1024 * 1024;
 
+    /** Room for the tags and lengths of an item's own fields. */
+    private static final int ITEM_OVERHEAD_BYTES = 64;
+
     private CrawlItemMapper() {
     }
 
     /**
-     * A mapped crawl item and what became of its file content.
+     * What a crawl puts on its items.
+     *
+     * @param content whether the crawl asked for file bytes
+     * @param itemBytes the most bytes of one item
+     */
+    record Asked(boolean content, int itemBytes) {
+    }
+
+    /**
+     * A mapped crawl item, and what of the drive item is not on it.
      *
      * @param item the GCA item
      * @param omittedContent present when the crawl asked for content and
      *        this file's content is not on the item
+     * @param unknownReaders the permissions that were not read and grant
+     *        nothing; empty when the access list is whole
      * @param <T> {@link CrawlItem} or {@link IncrementalCrawlItem}
      */
-    public record Mapped<T>(T item, Optional<OmittedContent> omittedContent) {
+    public record Mapped<T>(T item, Optional<OmittedContent> omittedContent, List<String> unknownReaders) {
+
+        /** Copies the permissions that were not read. */
+        public Mapped {
+            unknownReaders = List.copyOf(unknownReaders);
+        }
+
+        private <R> Mapped<R> as(Function<T, R> wrap) {
+            return new Mapped<>(wrap.apply(item), omittedContent, unknownReaders);
+        }
     }
 
     /**
@@ -107,17 +136,18 @@ public final class CrawlItemMapper {
      *
      * @param item the drive item
      * @param read the file's bytes, when they were read
-     * @param contentRequested whether the crawl asked for file bytes
-     * @return the incremental item and what became of its content
+     * @param asked what the crawl puts on its items
+     * @param access who may read the item
+     * @return the incremental item and what is not on it
      */
-    public static Mapped<IncrementalCrawlItem> toIncrementalCrawlItem(DriveItem item, Optional<ByteString> read,
-            boolean contentRequested) {
-        FileContent.Outcome content = FileContent.of(item, read, contentRequested);
-        return new Mapped<>(IncrementalCrawlItem.newBuilder()
-                .setItemType(IncrementalCrawlItem.ItemType.ContentItem)
-                .setItemId(itemId(item))
-                .setContentItem(contentItem(item, content))
-                .build(), content.omitted());
+    static Mapped<IncrementalCrawlItem> toIncrementalCrawlItem(DriveItem item, Optional<ByteString> read,
+            Asked asked, AccessLists.ItemAccess access) {
+        return contentItem(item, FileContent.of(item, read, asked.content()), access, asked.itemBytes())
+                .as(content -> IncrementalCrawlItem.newBuilder()
+                        .setItemType(IncrementalCrawlItem.ItemType.ContentItem)
+                        .setItemId(itemId(item))
+                        .setContentItem(content)
+                        .build());
     }
 
     /**
@@ -125,17 +155,18 @@ public final class CrawlItemMapper {
      *
      * @param item the drive item
      * @param read the file's bytes, when they were read
-     * @param contentRequested whether the crawl asked for file bytes
-     * @return the crawl item and what became of its content
+     * @param asked what the crawl puts on its items
+     * @param access who may read the item
+     * @return the crawl item and what is not on it
      */
-    public static Mapped<CrawlItem> toCrawlItem(DriveItem item, Optional<ByteString> read,
-            boolean contentRequested) {
-        FileContent.Outcome content = FileContent.of(item, read, contentRequested);
-        return new Mapped<>(CrawlItem.newBuilder()
-                .setItemType(CrawlItem.ItemType.ContentItem)
-                .setItemId(itemId(item))
-                .setContentItem(contentItem(item, content))
-                .build(), content.omitted());
+    static Mapped<CrawlItem> toCrawlItem(DriveItem item, Optional<ByteString> read,
+            Asked asked, AccessLists.ItemAccess access) {
+        return contentItem(item, FileContent.of(item, read, asked.content()), access, asked.itemBytes())
+                .as(content -> CrawlItem.newBuilder()
+                        .setItemType(CrawlItem.ItemType.ContentItem)
+                        .setItemId(itemId(item))
+                        .setContentItem(content)
+                        .build());
     }
 
     /**
@@ -152,11 +183,23 @@ public final class CrawlItemMapper {
         return item.getDriveId() + "/" + item.getId();
     }
 
-    private static ContentItem contentItem(DriveItem item, FileContent.Outcome content) {
-        ContentItem.Builder builder = ContentItem.newBuilder()
-                .setPropertyValues(properties(item));
-        content.content().ifPresent(builder::setContent);
-        return builder.build();
+    private static Mapped<ContentItem> contentItem(DriveItem item, FileContent.Outcome content,
+            AccessLists.ItemAccess access, int itemBytes) {
+        ContentItem.Builder builder = ContentItem.newBuilder().setPropertyValues(properties(item));
+        int room = itemBytes - ITEM_OVERHEAD_BYTES - itemId(item).length() - builder.build().getSerializedSize();
+        String over = "with " + access.list().getEntriesCount() + " readers the item is over the " + itemBytes
+                + " bytes it may take";
+        AccessLists.ItemAccess sent = access.list().getSerializedSize() <= room ? access
+                : AccessLists.ItemAccess.denied("all of them: " + over);
+        builder.setAccessList(sent.list());
+        if (content.content().isEmpty()) {
+            return new Mapped<>(builder.build(), content.omitted(), sent.unknown());
+        }
+        if (content.content().get().getSerializedSize() > room - sent.list().getSerializedSize()) {
+            return new Mapped<>(builder.build(), Optional.of(new OmittedContent(OmittedContent.Reason.TOO_LARGE,
+                    over)), sent.unknown());
+        }
+        return new Mapped<>(builder.setContent(content.content().get()).build(), content.omitted(), sent.unknown());
     }
 
     private static SourcePropertyValueMap properties(DriveItem item) {

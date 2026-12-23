@@ -320,8 +320,12 @@ public final class MicrosoftConnectorGrpcService
     }
 
     private static ExtractOptions options(ExtractRequest request) {
-        return request.hasOptions() ? unpack(request.getOptions(), ExtractOptions.class, "options")
+        ExtractOptions options = request.hasOptions() ? unpack(request.getOptions(), ExtractOptions.class, "options")
                 : ExtractOptions.getDefaultInstance();
+        if (options.getFollowAccess() && !request.getIncludeSecurity()) {
+            throw invalid("options.follow_access needs include_security");
+        }
+        return options;
     }
 
     @Override

@@ -194,7 +194,7 @@ class MicrosoftCrawlerTest {
         fake.stub(lists + "/L1/items/delta", MicrosoftFixtures.deltaJson(listLink,
                 "{\"id\":\"1\",\"fields\":{\"Title\":\"T\"}}"));
         MicrosoftCrawler.Options options = new MicrosoftCrawler.Options(List.of(), List.of(site), "", true, false,
-                false, false, true, false, false, DeltaPreferences.getDefaultInstance(), false, false,
+                false, false, true, false, false, DeltaPreferences.getDefaultInstance(), false, false, false,
                 CrawlCursor.getDefaultInstance());
 
         InMemoryMicrosoftChangeSink first = new InMemoryMicrosoftChangeSink();
@@ -227,7 +227,7 @@ class MicrosoftCrawlerTest {
     void withSinceKeepsEveryOtherOption() {
         MicrosoftCrawler.Options security = new MicrosoftCrawler.Options(List.of("d"), List.of("s"),
                 "/f", true, true, true, true, true, true, true,
-                DeltaPreferences.getDefaultInstance(), true, true, CrawlCursor.getDefaultInstance());
+                DeltaPreferences.getDefaultInstance(), true, true, true, CrawlCursor.getDefaultInstance());
         CrawlCursor since = CrawlCursor.newBuilder().putDriveDeltaLinks("d", "link").build();
 
         MicrosoftCrawler.Options resumed = security.withSince(since);
@@ -238,7 +238,7 @@ class MicrosoftCrawlerTest {
 
     private MicrosoftCrawler.Options options(CrawlCursor since, DeltaPreferences prefs) {
         return new MicrosoftCrawler.Options(List.of(), List.of(), "", true, false, false,
-                false, false, false, false, prefs, false, false, since);
+                false, false, false, false, prefs, false, false, false, since);
     }
 
     private static DriveItem item(InMemoryMicrosoftChangeSink sink, String id) {

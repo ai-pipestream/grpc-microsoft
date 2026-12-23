@@ -4,12 +4,14 @@ import ai.pipestream.microsoft.v1.ChangeOperation;
 import ai.pipestream.microsoft.v1.ChangeSource;
 import ai.pipestream.microsoft.v1.DeltaPreferences;
 import ai.pipestream.microsoft.v1.Drive;
+import ai.pipestream.microsoft.v1.ItemReaders;
 import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.MicrosoftSnapshot;
 import ai.pipestream.microsoft.v1.SharePointList;
 import ai.pipestream.microsoft.v1.Site;
 import ai.pipestream.microsoft.v1.SiteAcl;
+import ai.pipestream.microsoft.v1.SiteAdmins;
 import ai.pipestream.microsoft.v1.SiteGroupMembers;
 import ai.pipestream.microsoft.v1.SiteSecurable;
 import ai.pipestream.microsoft.v1.CrawlCursor;
@@ -21,6 +23,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -65,13 +68,14 @@ public final class MicrosoftCrawler {
      * @param preferences Graph {@code Prefer} preferences for drive sweeps
      * @param includeSystem also sweep system drives and hidden / system lists
      * @param security read the SharePoint security of the sites in scope
+     * @param followAccess also emit the items whose readers may have changed since the cursor
      * @param since the previous pass's cursor; empty = full enumeration
      */
     public record Options(List<String> driveIds, List<String> siteIds, String folderPath,
             boolean listColumns, boolean permissions,
             boolean retentionLabel, boolean publication, boolean includeLists,
             boolean listItemDriveItem, boolean listItemPermissions, DeltaPreferences preferences,
-            boolean includeSystem, boolean security, CrawlCursor since) {
+            boolean includeSystem, boolean security, boolean followAccess, CrawlCursor since) {
 
         /** Copies the lists and defaults nulls. */
         public Options {
@@ -91,7 +95,8 @@ public final class MicrosoftCrawler {
         public Options withSince(CrawlCursor since) {
             return new Options(driveIds, siteIds, folderPath, listColumns, permissions,
                     retentionLabel, publication, includeLists,
-                    listItemDriveItem, listItemPermissions, preferences, includeSystem, security, since);
+                    listItemDriveItem, listItemPermissions, preferences, includeSystem, security,
+                    followAccess, since);
         }
 
         /**
@@ -102,7 +107,7 @@ public final class MicrosoftCrawler {
          */
         public static Options defaults(MicrosoftConnectorConfig config) {
             return new Options(List.of(), List.of(), config.folderPath(), true, false, false, false, false, false, false,
-                    DeltaPreferences.getDefaultInstance(), false, false,
+                    DeltaPreferences.getDefaultInstance(), false, false, false,
                     CrawlCursor.getDefaultInstance());
         }
     }
@@ -140,6 +145,7 @@ public final class MicrosoftCrawler {
     private final MicrosoftConnectorConfig config;
     private final GraphFiles files;
     private final GraphPager pager;
+    private final GroupOwners owners;
     private final MicrosoftMapper mapper;
     private final MicrosoftChangeSink sink;
     private final Options options;
@@ -187,10 +193,14 @@ public final class MicrosoftCrawler {
         if (options.security() && webs == null) {
             throw new IllegalArgumentException("a security sync needs the SharePoint REST API");
         }
+        if (options.followAccess() && !options.security()) {
+            throw new IllegalArgumentException("a pass that follows access has to read security");
+        }
         this.webs = webs;
         this.config = Objects.requireNonNull(config, "config");
         this.files = Objects.requireNonNull(files, "files");
         this.pager = new GraphPager(files.client());
+        this.owners = new GroupOwners(pager);
         this.mapper = new MicrosoftMapper();
         this.sink = Objects.requireNonNull(sink, "sink");
         this.options = Objects.requireNonNull(options, "options");
@@ -348,6 +358,8 @@ public final class MicrosoftCrawler {
             }
             failed(entity(site[0].getId()).setSite(site[0]).build(), e);
             return false;
+        } finally {
+            security.remove(site[0].getId());
         }
     }
 
@@ -355,13 +367,13 @@ public final class MicrosoftCrawler {
             throws IOException, InterruptedException {
         upsert(entity(site.getId()).setSite(site).build());
         if (options.security()) {
-            SiteSecurityReader reader = securityOf(site.getId()).reader();
-            for (SiteGroupMembers group : reader.groups()) {
+            SiteSecurity read = securityOf(site.getId());
+            for (SiteGroupMembers group : read.groups()) {
                 upsert(entity(MicrosoftEntityIds.siteGroup(site.getId(), group.getGroup().getId()))
                         .setSiteGroup(group).build());
             }
-            upsert(entity(MicrosoftEntityIds.siteAdmins(site.getId())).setSiteAdmins(reader.admins()).build());
-            upsert(acl(reader.site()));
+            upsert(entity(MicrosoftEntityIds.siteAdmins(site.getId())).setSiteAdmins(read.admins()).build());
+            upsert(acl(read.site()));
         }
         boolean full = true;
         for (Drive drive : drives(site)) {
@@ -468,7 +480,15 @@ public final class MicrosoftCrawler {
     private boolean sweep(ItemSweep.Items items, SiteSecurityReader.ListSecurity acls, String siteId, String listId,
             MicrosoftSnapshot.Builder snapshot) throws IOException, InterruptedException {
         PermissionMoves moves = acls == null ? null : securityOf(siteId).moves(items.scope());
-        boolean again = moves != null && (moves.wholeList(listId) || acls.moved().size() > MOVED_READ_LIMIT);
+        FollowedAccess followed = acls == null || !options.followAccess() ? null : new FollowedAccess(
+                securityOf(siteId).readers(), acls, CrawlCursors.readers(cursor, items.scope()));
+        Set<String> moved = acls == null ? new LinkedHashSet<>() : new LinkedHashSet<>(acls.moved());
+        boolean again = moves != null && moves.wholeList(listId);
+        if (followed != null) {
+            moved.addAll(followed.items());
+            again |= followed.wholeList(!moves.token().isEmpty());
+        }
+        again |= moved.size() > MOVED_READ_LIMIT;
         ItemSweep.Output output = new ItemSweep.Output() {
             @Override
             public void item(ItemSweep.Found found, ChangeSource source, String readUnder) {
@@ -482,15 +502,23 @@ public final class MicrosoftCrawler {
                 failed(named, cause);
             }
         };
-        ItemSweep.Outcome outcome = new ItemSweep(pager, files.client().limits().maxInFlight(), items, output, runId,
-                failOnExpiredLink).run(again ? ItemSweep.Position.START : CrawlCursors.position(cursor, items.scope()),
-                        acls == null ? List.of() : acls.moved());
+        ItemSweep.Position from = CrawlCursors.position(cursor, items.scope());
+        if (again && !from.link().isEmpty()) {
+            // A full enumeration names no deleted item: those of the time since the link are read first.
+            ItemSweep.Position changes = new ItemSweep.Position(from.link(), List.of());
+            if (itemSweep(new DeletedItems(items), output).run(changes, List.of()).resynced()) {
+                resynced.add(items.scope());
+            }
+            from = ItemSweep.Position.START;
+        }
+        ItemSweep.Outcome outcome = itemSweep(items, output).run(from, again ? List.of() : moved);
         if (outcome.resynced()) {
             resynced.add(items.scope());
         }
         ItemSweep.Position next = outcome.settled() ? outcome.next().at(moves == null ? "" : moves.token())
                 : outcome.next();
-        CrawlCursors.resume(cursor, items.scope(), next);
+        ItemReaders readers = followed == null ? null : followed.next(outcome.settled());
+        CrawlCursors.resume(cursor, items.scope(), next, readers);
         MicrosoftSnapshot marker = snapshot
                 .setCursor(outcome.deltaLink())
                 .setCompletedAt(timestamp(Instant.now()))
@@ -498,9 +526,13 @@ public final class MicrosoftCrawler {
                 .build();
         validator.requireValid(marker);
         CrawlCursor.Builder resume = CrawlCursor.newBuilder();
-        CrawlCursors.resume(resume, items.scope(), next);
+        CrawlCursors.resume(resume, items.scope(), next, readers);
         sink.snapshot(marker, resume.build());
         return outcome.full();
+    }
+
+    private ItemSweep itemSweep(ItemSweep.Items items, ItemSweep.Output output) {
+        return new ItemSweep(pager, files.client().limits().maxInFlight(), items, output, runId, failOnExpiredLink);
     }
 
     private static void count(MicrosoftSnapshot.Builder snapshot, String key, long more) {
@@ -536,15 +568,51 @@ public final class MicrosoftCrawler {
         private final SiteSecurityReader reader;
         /** Change token to what moved since then. */
         private final Map<String, PermissionMoves> moves = new HashMap<>();
+        private List<SiteGroupMembers> groups;
+        private SiteAdmins admins;
+        private SiteAcl site;
+        private FollowedAccess.SiteReaders readers;
 
         SiteSecurity(String siteId, SharePointRest.Web web) {
             this.siteId = siteId;
             this.web = web;
-            this.reader = new SiteSecurityReader(web, siteId);
+            this.reader = new SiteSecurityReader(web, siteId, owners);
         }
 
         SiteSecurityReader reader() {
             return reader;
+        }
+
+        /** The site's SharePoint groups with their members, read once in a pass. */
+        List<SiteGroupMembers> groups() throws IOException, InterruptedException {
+            if (groups == null) {
+                groups = reader.groups();
+            }
+            return groups;
+        }
+
+        /** The site collection administrators, read once in a pass. */
+        SiteAdmins admins() throws IOException, InterruptedException {
+            if (admins == null) {
+                admins = reader.admins();
+            }
+            return admins;
+        }
+
+        /** The site's own role assignments, read once in a pass. */
+        SiteAcl site() throws IOException, InterruptedException {
+            if (site == null) {
+                site = reader.site();
+            }
+            return site;
+        }
+
+        /** What the role assignments of the site refer to. */
+        FollowedAccess.SiteReaders readers() throws IOException, InterruptedException {
+            if (readers == null) {
+                readers = new FollowedAccess.SiteReaders(groups(), admins(), site());
+            }
+            return readers;
         }
 
         /**

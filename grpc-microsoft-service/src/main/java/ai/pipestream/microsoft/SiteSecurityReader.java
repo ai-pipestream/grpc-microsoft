@@ -7,6 +7,7 @@ import ai.pipestream.microsoft.v1.SiteAcl;
 import ai.pipestream.microsoft.v1.SiteAdmins;
 import ai.pipestream.microsoft.v1.SiteGroup;
 import ai.pipestream.microsoft.v1.SiteGroupMembers;
+import ai.pipestream.microsoft.v1.SiteRoleAssignment;
 import ai.pipestream.microsoft.v1.SiteSecurable;
 
 import java.io.IOException;
@@ -57,10 +58,19 @@ final class SiteSecurityReader {
 
     private final SharePointRest.Web web;
     private final String siteId;
+    private final GroupOwners owners;
 
-    SiteSecurityReader(SharePointRest.Web web, String siteId) {
+    /**
+     * Creates the reader of one site.
+     *
+     * @param web the site's SharePoint REST API
+     * @param siteId the site
+     * @param owners names who a claim for a group's owners stands for
+     */
+    SiteSecurityReader(SharePointRest.Web web, String siteId, GroupOwners owners) {
         this.web = web;
         this.siteId = siteId;
+        this.owners = owners;
     }
 
     /** Every SharePoint group of the site with its members. */
@@ -90,7 +100,7 @@ final class SiteSecurityReader {
         SiteGroupMembers.Builder members = SiteGroupMembers.newBuilder().setSiteId(siteId).setGroup(group);
         try {
             web.forEach("/web/sitegroups/getbyid(" + group.getId() + ")/users", node -> {
-                members.addMembers(SiteSecurityMapper.toPrincipal(node));
+                members.addMembers(owners.name(SiteSecurityMapper.toPrincipal(node)));
                 return true;
             });
             members.setCompleteness(AclCompleteness.ACL_COMPLETENESS_COMPLETE);
@@ -105,7 +115,7 @@ final class SiteSecurityReader {
         SiteAdmins.Builder admins = SiteAdmins.newBuilder().setSiteId(siteId);
         try {
             web.forEach("/web/siteusers?$filter=IsSiteAdmin%20eq%20true", node -> {
-                admins.addAdmins(SiteSecurityMapper.toPrincipal(node));
+                admins.addAdmins(owners.name(SiteSecurityMapper.toPrincipal(node)));
                 return true;
             });
             admins.setCompleteness(AclCompleteness.ACL_COMPLETENESS_COMPLETE);
@@ -271,7 +281,9 @@ final class SiteSecurityReader {
         SiteAcl.Builder acl = SiteAcl.newBuilder().setSecurable(securable);
         try {
             web.forEach(SharePointRest.path(securable) + ASSIGNMENTS, node -> {
-                acl.addAssignments(SiteSecurityMapper.toRoleAssignment(node));
+                SiteRoleAssignment assignment = SiteSecurityMapper.toRoleAssignment(node);
+                acl.addAssignments(assignment.hasMember()
+                        ? assignment.toBuilder().setMember(owners.name(assignment.getMember())).build() : assignment);
                 return true;
             });
             acl.setCompleteness(AclCompleteness.ACL_COMPLETENESS_COMPLETE);
