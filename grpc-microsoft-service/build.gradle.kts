@@ -48,6 +48,7 @@ tasks.named<Test>("test") {
     exclude("**/MicrosoftLivePassIT.class")
     exclude("**/MicrosoftCopilotAccessIT.class")
     exclude("**/MicrosoftLiveStackIT.class")
+    exclude("**/MicrosoftLiveWatchIT.class")
     // -PreplayRecordsDir=<dir> makes the write replay save the records it read there.
     providers.gradleProperty("replayRecordsDir").orNull?.let {
         systemProperty("replay.records.dir", file(it).path)
@@ -159,13 +160,16 @@ tasks.register<Test>("liveWriteTest") {
 }
 
 tasks.register<Test>("liveStackTest") {
-    description = "Runs Extract passes over the test site through the containers scripts/live-stack.sh started, checks the OKF bundle they leave, and crawls the site through the Copilot adapter; reads the tenant only; skips without STACK_DIR"
+    description = "Runs Extract passes over the test site through the containers scripts/live-stack.sh started, checks the OKF bundle they leave, crawls the site through the Copilot adapter and, with MICROSOFT_LIVE_WRITE=1, watches it around a file it makes and deletes; skips without STACK_DIR"
     group = "verification"
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     filter {
         includeTestsMatching("ai.pipestream.microsoft.MicrosoftLiveStackIT")
+        includeTestsMatching("ai.pipestream.microsoft.MicrosoftLiveWatchIT")
     }
+    // The passes that must find nothing new run before the watch writes to the site.
+    systemProperty("junit.jupiter.testclass.order.default", "org.junit.jupiter.api.ClassOrderer\$ClassName")
     outputs.upToDateWhen { false }
     testLogging {
         showStandardStreams = true

@@ -1,33 +1,24 @@
 package ai.pipestream.microsoft;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import ai.pipestream.integration.sinks.v1.FilesystemSinkSettings;
 import ai.pipestream.integration.sinks.v1.OkfSinkSettings;
 import ai.pipestream.integration.v1.Asset;
-import ai.pipestream.integration.v1.CatalogServiceGrpc;
-import ai.pipestream.integration.v1.Connection;
-import ai.pipestream.integration.v1.CreateConnectionRequest;
 import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.integration.v1.PutSinkBindingRequest;
-import ai.pipestream.integration.v1.RegisterConnectorRequest;
 import ai.pipestream.integration.v1.RegisterSinkRequest;
 import ai.pipestream.integration.v1.RunState;
 import ai.pipestream.integration.v1.SinkBinding;
 import ai.pipestream.integration.v1.SinkDelivery;
 import ai.pipestream.integration.v1.StartExtractRequest;
-import ai.pipestream.microsoft.v1.ConnectorSecrets;
-import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.ExtractOptions;
 import ai.pipestream.microsoft.v1.SiteAdmins;
 import ai.pipestream.microsoft.v1.SitePrincipal;
 import ai.pipestream.okf.warc.WarcParse;
-import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.protobuf.Duration;
 import com.google.protobuf.InvalidProtocolBufferException;
-import io.grpc.ManagedChannel;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -59,13 +50,6 @@ import org.junit.jupiter.api.Test;
  */
 class MicrosoftLiveStackIT {
 
-    /** The directory of the stack: its certificates and its bundles. */
-    private static final String ENV_STACK_DIR = "STACK_DIR";
-    /** The token the core takes from this test. */
-    private static final String ENV_OPERATOR_TOKEN = "OPERATOR_TOKEN";
-    /** The port the core is published at. */
-    private static final String ENV_CORE_PORT = "CORE_PORT";
-
     private static final String CONNECTION = "live-stack";
     private static final String BINDING = "live-stack-okf";
     private static final java.time.Duration DELIVERED_WITHIN = java.time.Duration.ofMinutes(10);
@@ -74,60 +58,29 @@ class MicrosoftLiveStackIT {
     private static final java.time.Duration SETTLED = java.time.Duration.ofSeconds(5);
     private static final java.time.Duration BETWEEN_LOOKS = java.time.Duration.ofMillis(500);
 
-    private final Map<String, String> env = System.getenv();
-    private MicrosoftConnectorConfig config;
+    private LiveStack stack;
     private boolean security;
     private Path bundle;
-    private GrpcTransport transport;
-    private String target;
-    private ManagedChannel channel;
     private CoreClient core;
 
     @BeforeEach
     void connect() {
-        String stack = env.getOrDefault(ENV_STACK_DIR, "");
-        assumeTrue(!stack.isBlank(), "no " + ENV_STACK_DIR + "; skipping");
-        assumeTrue(!env.getOrDefault(MicrosoftConnectorConfig.ENV_SITE_ID, "").isBlank(),
-                "no MICROSOFT_SITE_ID; skipping");
-        config = MicrosoftConnectorConfig.fromEnvironment();
-        security = !env.getOrDefault(MicrosoftConnectorConfig.ENV_CLIENT_CERT_PEM, "").isBlank();
-        bundle = Path.of(stack, "bundles", "microsoft", CONNECTION);
-        transport = GrpcTransport.from(Map.of(
-                GrpcTransport.ENV_TLS_TRUST_FILE, Path.of(stack, "tls", "ca.pem").toString(),
-                GrpcTransport.ENV_CALL_TOKEN, env.getOrDefault(ENV_OPERATOR_TOKEN, "")));
-        target = "localhost:" + env.getOrDefault(ENV_CORE_PORT, "9098");
-        channel = transport.channel(target).build();
-        core = new CoreClient(channel, CONNECTION);
-        CatalogServiceGrpc.CatalogServiceBlockingStub catalog = CatalogServiceGrpc.newBlockingStub(channel);
-        catalog.registerConnector(RegisterConnectorRequest.newBuilder().setEndpoint("connector:9096").build());
-        catalog.registerSink(RegisterSinkRequest.newBuilder().setEndpoint("sinks:9099").build());
-        catalog.createConnection(CreateConnectionRequest.newBuilder().setConnection(Connection.newBuilder()
-                .setConnectionId(CONNECTION).setConnectorId("microsoft").setDisplayName("Test site")
-                .setSettings(Any.pack(settings())).setSecrets(Any.pack(secrets()))).build());
-        catalog.putSinkBinding(PutSinkBindingRequest.newBuilder().setBinding(SinkBinding.newBuilder()
+        stack = LiveStack.connect(CONNECTION);
+        security = stack.security();
+        bundle = stack.bundle(CONNECTION);
+        core = stack.core();
+        stack.catalog().registerSink(RegisterSinkRequest.newBuilder().setEndpoint("sinks:9099").build());
+        stack.catalog().putSinkBinding(PutSinkBindingRequest.newBuilder().setBinding(SinkBinding.newBuilder()
                 .setBindingId(BINDING).setSinkId("okf").setConnectionId(CONNECTION)
                 .setSettings(Any.pack(OkfSinkSettings.newBuilder()
                         .setFilesystem(FilesystemSinkSettings.newBuilder().setDirectory("/bundles"))
                         .setQuiet(Duration.newBuilder().setSeconds(1)).build()))).build());
     }
 
-    private ConnectorSettings settings() {
-        return ConnectorSettings.newBuilder().setTenantId(config.tenantId()).setClientId(config.clientId())
-                .addSiteIds(config.siteId()).setGraphBaseUrl(config.graphBaseUrl())
-                .setAuthority(env.getOrDefault(MicrosoftConnectorConfig.ENV_AUTHORITY, "")).build();
-    }
-
-    private ConnectorSecrets secrets() {
-        return security
-                ? ConnectorSecrets.newBuilder()
-                        .setClientCertificatePem(env.get(MicrosoftConnectorConfig.ENV_CLIENT_CERT_PEM)).build()
-                : ConnectorSecrets.newBuilder().setClientSecret(config.clientSecret()).build();
-    }
-
     @AfterEach
     void disconnect() {
-        if (channel != null) {
-            channel.shutdownNow();
+        if (stack != null) {
+            stack.close();
         }
     }
 
@@ -165,7 +118,7 @@ class MicrosoftLiveStackIT {
      * cannot read who may read, so its crawl fails.
      */
     private void crawlForCopilot(Map<String, Asset> rows) throws IOException, InterruptedException {
-        try (CopilotAgent agent = new CopilotAgent(transport, target, CONNECTION)) {
+        try (CopilotAgent agent = new CopilotAgent(stack.transport(), stack.target(), CONNECTION)) {
             assertThat(agent.validateAuthentication("another secret").getResult())
                     .isEqualTo(OperationResult.AuthenticationIssue);
             assertThat(agent.crawl("another secret", CONNECTION)).singleElement().satisfies(bit ->

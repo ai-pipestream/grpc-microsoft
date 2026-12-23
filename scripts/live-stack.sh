@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Runs the core, the OKF sink and this connector in the core's docker compose
 # stack, and MicrosoftLiveStackIT against them: Extract passes over the test
-# site and the OKF bundle they leave. Reads the tenant only. Removes the
-# stack, its volumes and its directory at the end.
+# site and the OKF bundle they leave. Reads the tenant only, unless
+# MICROSOFT_LIVE_WRITE=1: then MicrosoftLiveWatchIT also watches the site
+# around a file it makes and deletes. Removes the stack, its volumes and its
+# directory at the end.
 #   CORE_IMAGE=... SINKS_IMAGE=... CONNECTOR_IMAGE=... scripts/live-stack.sh
 # INTEGRATION_DIR is the core checkout (default ../grpc-integration). Needs
 # the MICROSOFT_ credentials and MICROSOFT_SITE_ID in the environment.

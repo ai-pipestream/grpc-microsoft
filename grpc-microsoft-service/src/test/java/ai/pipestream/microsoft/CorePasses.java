@@ -7,11 +7,22 @@ import ai.pipestream.integration.v1.Connection;
 import ai.pipestream.integration.v1.ConnectionContext;
 import ai.pipestream.integration.v1.CreateConnectionRequest;
 import ai.pipestream.integration.v1.RegisterConnectorRequest;
+import ai.pipestream.microsoft.v1.ConnectorSecrets;
+import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.server.GrpcTransport;
+import com.google.protobuf.Any;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.http.HttpHeaders;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.time.InstantSource;
 import java.util.Base64;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -24,6 +35,10 @@ final class CorePasses extends CoreClient implements AutoCloseable {
 
     /** The id of the saved connection. */
     static final String CONNECTION = "conn-1";
+
+    private static final HttpHeaders NO_HEADERS = HttpHeaders.of(Map.of(), (name, value) -> true);
+    private static final byte[] TOKEN = "{\"access_token\":\"tok\",\"expires_in\":3600}"
+            .getBytes(StandardCharsets.UTF_8);
 
     private final ExecutorService calls;
     private final MicrosoftConnectorGrpcService connector;
@@ -75,6 +90,33 @@ final class CorePasses extends CoreClient implements AutoCloseable {
                 .setConnectionId(CONNECTION).setConnectorId("microsoft").setDisplayName("Test tenant")
                 .setSettings(connection.getSettings()).setSecrets(connection.getSecrets())).build());
         return new CorePasses(calls, connector, server, core, channel);
+    }
+
+    /**
+     * Starts the connector and the core over recorded answers, and saves a
+     * connection of the recorded site that signs in with a certificate.
+     *
+     * @param graph what Graph and SharePoint answer
+     */
+    static CorePasses over(RecordedGraph graph) throws Exception {
+        String certificate;
+        try (InputStream in = CorePasses.class.getResourceAsStream("/certs/test-only-pkcs8.pem")) {
+            certificate = new String(in.readAllBytes(), StandardCharsets.US_ASCII);
+        }
+        return start(new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS, TestTransport.PLAINTEXT,
+                        new CountingHttpClient(MicrosoftSessions.newHttpClient()) {
+                            @Override
+                            public <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> handler)
+                                    throws IOException {
+                                return request.uri().getPath().endsWith("/oauth2/v2.0/token")
+                                        ? Recordings.respond(request, 200, NO_HEADERS, TOKEN, handler)
+                                        : graph.send(request, handler);
+                            }
+                        }, InstantSource.system()),
+                ConnectionContext.newBuilder().setSettings(Any.pack(ConnectorSettings.newBuilder()
+                                .setTenantId("tenant-1").setClientId("client-1").addSiteIds(graph.siteId()).build()))
+                        .setSecrets(Any.pack(ConnectorSecrets.newBuilder().setClientCertificatePem(certificate)
+                                .build())).build());
     }
 
     /** The core's {@code host:port}. */
