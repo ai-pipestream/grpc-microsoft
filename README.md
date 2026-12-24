@@ -414,7 +414,9 @@ and the data source URL are not read. The custom configuration is this JSON
 `false`) may be left out. A configuration with any other field, or a value of
 another type, is a `ValidationFailure` that names it. `ValidateAuthentication`
 checks that the core serves the Microsoft connector;
-`ValidateCustomConfiguration` probes the connection `connectionId` names.
+`ValidateCustomConfiguration` probes the connection `connectionId` names and
+refuses a `folderPath` that no document library of it has. The admin center
+does not let the configuration be changed once the connection exists.
 
 Crawl checkpoints: `customMarkerData` is only ever the cursors an Extract
 run ended with (base64url), or empty. Every checkpoint written while a crawl
@@ -427,7 +429,14 @@ never sends cursors. A run that does not end completed fails the crawl
 with `DatasourceError` and no new checkpoint. When a completed run could not
 read some entities, an incremental crawl ends with `PartialSuccess` and a full
 crawl with `DatasourceError`, both with the run's cursors: GCA deletes what a
-successful full crawl did not return, and retries after that error.
+successful full crawl did not return, and retries after that error. The status
+names the first entities that could not be read, with the reason.
+
+The agent opens the first full crawl of a connection as two streams at the same
+moment. The second follows the run of the first, and both carry the whole
+crawl. While a run with another request covers the connection, a crawl ends
+with `DatasourceError` and asks to be tried again: `ValidationFailure` would
+make Microsoft give the connection up.
 
 Item ids: an item is indexed as `<drive id>/<item id>`, and a `DeletedItem`
 is sent under that same id, the native id of the deleted entity. A

@@ -1,6 +1,7 @@
 package ai.pipestream.microsoft.connector;
 
 import ai.pipestream.integration.v1.Change;
+import ai.pipestream.integration.v1.EntityError;
 import ai.pipestream.integration.v1.EntityRevision;
 import ai.pipestream.integration.v1.EntityServiceGrpc;
 import ai.pipestream.integration.v1.ExtractCompleted;
@@ -56,6 +57,11 @@ import java.util.Optional;
  * pass, which carries no deletes. A full crawl never sends cursors; GCA
  * works out its deletes from what the crawl did not return.
  *
+ * <p>A crawl asked for while a run answers the same request follows that
+ * run. While a run with another request covers the connection, a full crawl
+ * ends with {@link OperationResult#DatasourceError} and asks to be tried
+ * again.
+ *
  * <p>A run that does not end completed fails the crawl with an error status
  * and no new checkpoint. A run that ends completed but could not read some
  * entities ends an incremental crawl with {@link OperationResult#PartialSuccess}
@@ -92,6 +98,8 @@ public final class ConnectorCrawlerServiceImpl
     static final int MARKER_BYTES = 3 * 1024 * 1024;
     /** How many permissions that were not read a status names. */
     private static final int NAMED_UNKNOWN = 5;
+    /** How many entities a run could not read a status names. */
+    private static final int NAMED_UNREAD = 3;
 
     private final GrpcTransport transport;
     private final AdapterSettings settings;
@@ -140,17 +148,22 @@ public final class ConnectorCrawlerServiceImpl
      * @param emitted the items sent
      * @param withoutContent those whose content was left out
      * @param withoutReaders those whose readers are not known in full
-     * @param unread the entities the run could not read
+     * @param unread how many entities the run could not read
+     * @param named the first of those, with the reason
      * @param marker the marker of its cursors
      */
-    private record Crawled(int emitted, int withoutContent, int withoutReaders, int unread, String marker) {
+    private record Crawled(int emitted, int withoutContent, int withoutReaders, int unread, List<String> named,
+            String marker) {
 
         /** What the last bit of the crawl says. */
         String summary() {
             return "emitted " + emitted
                     + (withoutContent == 0 ? "" : ", content not sent for " + withoutContent)
                     + (withoutReaders == 0 ? "" : ", readers not known in full for " + withoutReaders)
-                    + (unread == 0 ? "" : ", " + unread + " could not be read");
+                    + (unread == 0 ? "" : ", " + unread + " could not be read"
+                            + (named.isEmpty() ? "" : ": " + String.join("; ", named))
+                            + (named.isEmpty() || unread <= named.size() ? ""
+                                    : " and " + (unread - named.size()) + " more"));
         }
 
         /** Success, or {@code incomplete} when the run could not read everything. */
@@ -253,12 +266,12 @@ public final class ConnectorCrawlerServiceImpl
                 .setIncludeSecurity(true)
                 .setMetadataOnly(!config.includeContent())
                 .setOptions(Any.pack(ExtractOptions.newBuilder().setFollowAccess(true)
-                        .setFolderPath(config.folderPath().equals("/") ? "" : config.folderPath()).build()))
+                        .setFolderPath(config.wholeDrives() ? "" : config.folderPath()).build()))
                 .addAllSince(since);
         ManagedChannel channel = IntegrationClients.channel(transport, settings);
         try {
             EntityServiceGrpc.EntityServiceBlockingStub entities = IntegrationClients.entities(channel);
-            String runId = entities.startExtract(start.build()).getRun().getRunId();
+            String runId = run(entities, start.build());
             ContentReader content = (change, item) -> config.includeContent() && FileContent.wanted(item)
                     ? read(entities, change) : Optional.empty();
             Iterator<WatchRunResponse> frames = entities.watchRun(WatchRunRequest.newBuilder().setRunId(runId).build());
@@ -266,11 +279,16 @@ public final class ConnectorCrawlerServiceImpl
             int emitted = 0;
             int withoutContent = 0;
             int withoutReaders = 0;
+            List<String> unread = new ArrayList<>();
             ExtractCompleted completed = null;
             while (frames.hasNext()) {
                 WatchRunResponse frame = frames.next();
                 if (frame.hasCompleted()) {
                     completed = frame.getCompleted();
+                } else if (frame.hasConnector() && frame.getConnector().hasEntityError()) {
+                    if (unread.size() < NAMED_UNREAD) {
+                        unread.add(unread(frame.getConnector().getEntityError()));
+                    }
                 } else if (frame.hasConnector() && frame.getConnector().hasChange()) {
                     Change change = frame.getConnector().getChange();
                     access.take(change);
@@ -291,11 +309,39 @@ public final class ConnectorCrawlerServiceImpl
                 throw new IllegalStateException("Extract run " + runId + " ended " + completed.getState()
                         + (error.isEmpty() ? "" : ": " + error));
             }
-            return new Crawled(emitted, withoutContent, withoutReaders, completed.getErrors(),
+            return new Crawled(emitted, withoutContent, withoutReaders, completed.getErrors(), unread,
                     marker(completed.getCursorsList()));
         } finally {
             IntegrationClients.shutdown(channel);
         }
+    }
+
+    /**
+     * Starts a run, or finds the one in progress that answers the same
+     * request. The agent opens the first crawl of a connection twice at once,
+     * and starts one again while the run of a stream it lost goes on; each
+     * stream carries every frame of the run it follows.
+     *
+     * @return the id of the run
+     * @throws StatusRuntimeException when it cannot start, one with another request in progress included
+     */
+    private static String run(EntityServiceGrpc.EntityServiceBlockingStub entities, StartExtractRequest start) {
+        try {
+            return entities.startExtract(start).getRun().getRunId();
+        } catch (StatusRuntimeException e) {
+            Optional<String> active = OperationStatuses.activeRun(e);
+            if (active.isEmpty() || !entities.getRun(GetRunRequest.newBuilder().setRunId(active.get()).build())
+                    .getRun().getRequest().equals(start)) {
+                throw e;
+            }
+            LOG.log(System.Logger.Level.INFO, "following {0}, which answers the same request", active.get());
+            return active.get();
+        }
+    }
+
+    /** Why a run could not read an entity. */
+    private static String unread(EntityError error) {
+        return error.getRef().getKind() + " " + error.getRef().getNativeId() + ": " + error.getStatus().getMessage();
     }
 
     /**

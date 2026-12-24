@@ -313,6 +313,22 @@ class MicrosoftConnectorServiceTest {
     }
 
     @Test
+    void underASiteDiscoverReturnsTheDrivesThatHoldAFolder() throws Exception {
+        graph.stub("/sites/" + SITE_A + "/drives", "{\"value\":["
+                + "{\"id\":\"drive-1\",\"name\":\"Documents\",\"eTag\":\"d1\"},"
+                + "{\"id\":\"drive-2\",\"name\":\"Other\",\"eTag\":\"d2\"}]}");
+        graph.stub("/drives/drive-1/root:/Shared:", FakeGraphServer.json(404,
+                "{\"error\":{\"code\":\"itemNotFound\",\"message\":\"The resource could not be found.\"}}", Map.of()));
+        graph.stub("/drives/drive-2/root:/Shared:", "{\"id\":\"folder-1\"}");
+
+        List<Entity> holding = discover(DiscoverRequest.newBuilder().setConnection(connection())
+                .setParent(MicrosoftEntities.ref("conn-1", "site", SITE_A))
+                .setOptions(Any.pack(DiscoverOptions.newBuilder().setFolderPath("/Shared").build())).build());
+
+        assertThat(holding).extracting(entity -> entity.getRef().getNativeId()).containsExactly("drive-2");
+    }
+
+    @Test
     void discoverRefusesWhatItDoesNotReturn() {
         assertThatThrownBy(() -> discover(DiscoverRequest.newBuilder().setConnection(connection())
                 .addKinds("drive").build()))

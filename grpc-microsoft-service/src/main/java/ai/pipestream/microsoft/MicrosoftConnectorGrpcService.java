@@ -253,7 +253,8 @@ public final class MicrosoftConnectorGrpcService
                 String siteId = request.getParent().getNativeId();
                 boolean more = !kinds.contains(MicrosoftKinds.DRIVE) || drives(tenant, siteId, options,
                         drive -> send.test(MicrosoftEntities.drive(connection, drive, clock.instant())));
-                if (more && kinds.contains(MicrosoftKinds.LIST)) {
+                if (more && GraphPaths.encodePath(options.getFolderPath()).isEmpty()
+                        && kinds.contains(MicrosoftKinds.LIST)) {
                     lists(tenant, siteId, options, list -> send.test(
                             MicrosoftEntities.list(connection, list, clock.instant())));
                 }
@@ -558,13 +559,34 @@ public final class MicrosoftConnectorGrpcService
     private boolean drives(Tenant tenant, String siteId, DiscoverOptions options, Predicate<Drive> visitor)
             throws IOException, InterruptedException {
         List<String> allowed = tenant.settings().getDriveIdsList();
+        GraphPager pager = tenant.session().pager();
         String base = "/sites/" + GraphPaths.site(siteId) + "/drives";
-        return forEach(tenant.session().pager(), base, "?", GraphPaths.DRIVE_SELECT, node -> {
+        List<Drive> found = new ArrayList<>();
+        forEach(pager, base, "?", GraphPaths.DRIVE_SELECT, node -> {
             Drive drive = valid(mapper.toDrive(node, siteId));
             boolean covered = allowed.isEmpty() || allowed.contains(drive.getId());
-            boolean shown = options.getIncludeSystem() || !drive.getIsSystem();
-            return !covered || !shown || visitor.test(drive);
+            if (covered && (options.getIncludeSystem() || !drive.getIsSystem())) {
+                found.add(drive);
+            }
+            return true;
         });
+        for (Drive drive : found) {
+            if (holds(pager, drive, options.getFolderPath()) && !visitor.test(drive)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether a drive holds a folder at a path; every drive does at a blank one. */
+    private static boolean holds(GraphPager pager, Drive drive, String folderPath)
+            throws IOException, InterruptedException {
+        try {
+            FolderScope.of(pager, drive.getId(), folderPath);
+            return true;
+        } catch (FolderScope.MissingFolderException e) {
+            return false;
+        }
     }
 
     /** Reads the lists of a site. */

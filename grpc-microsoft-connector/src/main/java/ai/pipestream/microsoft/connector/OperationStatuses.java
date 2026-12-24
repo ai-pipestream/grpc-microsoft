@@ -1,7 +1,12 @@
 package ai.pipestream.microsoft.connector;
 
+import com.google.protobuf.Any;
+import com.google.protobuf.InvalidProtocolBufferException;
+import com.google.rpc.ErrorInfo;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
+import io.grpc.protobuf.StatusProto;
+import java.util.Optional;
 import microsoft.graph.connectors.contracts.grpc.OperationResult;
 import microsoft.graph.connectors.contracts.grpc.OperationStatus;
 import microsoft.graph.connectors.contracts.grpc.RetryDetails;
@@ -11,6 +16,12 @@ import microsoft.graph.connectors.contracts.grpc.RetryDetails;
  * {@link OperationStatus} vocabulary.
  */
 public final class OperationStatuses {
+
+    /** The core's reason for refusing a run while another covers its scope. */
+    private static final String RUN_ACTIVE = "RUN_ACTIVE";
+    /** How often and how far apart a crawl is tried again while another run covers the connection. */
+    private static final int ACTIVE_RUN_RETRIES = 5;
+    private static final int ACTIVE_RUN_PAUSE_MILLIS = 60_000;
 
     private OperationStatuses() {
     }
@@ -62,6 +73,13 @@ public final class OperationStatuses {
             return of(OperationResult.ValidationFailure, e.getMessage());
         }
         if (t instanceof StatusRuntimeException e) {
+            if (activeRun(e).isPresent()) {
+                return of(OperationResult.DatasourceError, e.getStatus().getDescription()).toBuilder()
+                        .setRetryInfo(RetryDetails.newBuilder().setType(RetryDetails.RetryType.Standard)
+                                .setNumberOfRetries(ACTIVE_RUN_RETRIES)
+                                .setPauseBetweenRetriesInMilliseconds(ACTIVE_RUN_PAUSE_MILLIS))
+                        .build();
+            }
             return fromStatus(e.getStatus());
         }
         if (t instanceof InterruptedException e) {
@@ -69,6 +87,32 @@ public final class OperationStatuses {
             return of(OperationResult.Cancelled, e.getMessage());
         }
         return of(OperationResult.DatasourceError, String.valueOf(t.getMessage()));
+    }
+
+    /**
+     * The run in progress that kept another one from starting.
+     *
+     * @param e what the core answered
+     * @return the run's id; empty when the call failed for another reason
+     */
+    static Optional<String> activeRun(StatusRuntimeException e) {
+        com.google.rpc.Status status = StatusProto.fromThrowable(e);
+        if (status == null) {
+            return Optional.empty();
+        }
+        for (Any detail : status.getDetailsList()) {
+            if (detail.is(ErrorInfo.class)) {
+                try {
+                    ErrorInfo info = detail.unpack(ErrorInfo.class);
+                    if (info.getReason().equals(RUN_ACTIVE)) {
+                        return Optional.of(info.getMetadataOrDefault("run_id", ""));
+                    }
+                } catch (InvalidProtocolBufferException broken) {
+                    return Optional.empty();
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     /**

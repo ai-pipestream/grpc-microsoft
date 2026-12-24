@@ -1,7 +1,11 @@
 package ai.pipestream.microsoft.connector;
 
+import ai.pipestream.integration.v1.EntityError;
+import ai.pipestream.integration.v1.EntityRef;
+import ai.pipestream.integration.v1.Run;
 import ai.pipestream.integration.v1.RunState;
 import ai.pipestream.integration.v1.ScopeCursor;
+import ai.pipestream.integration.v1.StartExtractRequest;
 import ai.pipestream.microsoft.v1.ExtractOptions;
 import ai.pipestream.microsoft.v1.SiteRoleAssignment;
 import io.grpc.ManagedChannel;
@@ -24,6 +28,7 @@ import microsoft.graph.connectors.contracts.grpc.GetIncrementalCrawlStreamReques
 import microsoft.graph.connectors.contracts.grpc.HealthCheckRequest;
 import microsoft.graph.connectors.contracts.grpc.IncrementalCrawlStreamBit;
 import microsoft.graph.connectors.contracts.grpc.OperationResult;
+import microsoft.graph.connectors.contracts.grpc.OperationStatus;
 import microsoft.graph.connectors.contracts.grpc.Principal;
 import microsoft.graph.connectors.contracts.grpc.RefreshAccessTokenRequest;
 import microsoft.graph.connectors.contracts.grpc.ValidateAuthenticationRequest;
@@ -325,6 +330,63 @@ class ConnectorServicesTest {
         assertThat(changed.getLast().getStatus().getResult()).isEqualTo(OperationResult.PartialSuccess);
         assertThat(changed.getLast().getStatus().getStatusMessage()).contains("2 could not be read");
         assertThat(cursorsOf(changed.getLast().getCrawlProgressMarker())).isEqualTo(core.cursors);
+    }
+
+    @Test
+    void theEndOfACrawlNamesWhatItCouldNotReadAndWhy() {
+        for (int drive = 1; drive <= 5; drive++) {
+            core.unread.add(EntityError.newBuilder()
+                    .setRef(EntityRef.newBuilder().setKind("drive").setNativeId("drive-" + drive))
+                    .setStatus(com.google.rpc.Status.newBuilder().setCode(Status.Code.NOT_FOUND.value())
+                            .setMessage("the drive has no folder /Shaerd")).build());
+        }
+
+        assertThat(fullCrawl(CrawlCheckpoint.getDefaultInstance()).getLast().getStatus().getStatusMessage())
+                .contains("5 could not be read: drive drive-1: the drive has no folder /Shaerd; drive drive-2",
+                        "drive-3", "and 2 more")
+                .doesNotContain("drive-4");
+    }
+
+    @Test
+    void aSecondStreamOfTheSameCrawlFollowsTheRunOfTheFirst() {
+        List<CrawlStreamBit> first = fullCrawl(CrawlCheckpoint.getDefaultInstance());
+        core.active = Run.newBuilder().setRunId("run-1").setRequest(core.startRequests.getFirst()).build();
+
+        assertThat(fullCrawl(CrawlCheckpoint.getDefaultInstance())).isEqualTo(first);
+    }
+
+    @Test
+    void aCrawlWhileAnotherRunCoversTheConnectionIsTriedAgainLater() {
+        core.active = Run.newBuilder().setRunId("run-9")
+                .setRequest(StartExtractRequest.newBuilder().setConnectionId(FakeIntegrationCore.CONNECTION)).build();
+
+        // GCA gives a connection up after a ValidationFailure.
+        assertThat(fullCrawl(CrawlCheckpoint.getDefaultInstance())).singleElement().satisfies(bit -> {
+            assertThat(bit.getStatus().getResult()).isEqualTo(OperationResult.DatasourceError);
+            assertThat(bit.getStatus().getStatusMessage()).contains("run-9");
+            assertThat(bit.getStatus().getRetryInfo().getNumberOfRetries()).isPositive();
+            assertThat(bit.getStatus().getRetryInfo().getPauseBetweenRetriesInMilliseconds()).isPositive();
+        });
+        assertThat(incremental(GetIncrementalCrawlStreamRequest.newBuilder()
+                .setAuthenticationData(FakeIntegrationCore.CREDENTIALS).setCustomConfiguration(config()).build()))
+                .singleElement().satisfies(bit -> assertThat(bit.getStatus().getResult())
+                        .isEqualTo(OperationResult.DatasourceError));
+    }
+
+    @Test
+    void aFolderNoDocumentLibraryHasFailsValidation() {
+        assertThat(validated("/Shared").getResult()).isEqualTo(OperationResult.Success);
+        assertThat(validated("/Shared").getStatusMessage()).contains("/Shared");
+        assertThat(validated("/Shaerd").getResult()).isEqualTo(OperationResult.ValidationFailure);
+        assertThat(validated("/Shaerd").getStatusMessage()).contains("/Shaerd", FakeIntegrationCore.CONNECTION);
+    }
+
+    private OperationStatus validated(String folderPath) {
+        return management.validateCustomConfiguration(ValidateCustomConfigurationRequest.newBuilder()
+                .setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
+                .setCustomConfiguration(CustomConfiguration.newBuilder().setConfiguration("{\"connectionId\":\""
+                        + FakeIntegrationCore.CONNECTION + "\",\"folderPath\":\"" + folderPath + "\"}"))
+                .build()).getStatus();
     }
 
     @Test

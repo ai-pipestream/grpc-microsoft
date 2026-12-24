@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -158,6 +159,10 @@ public final class MicrosoftCrawler {
     private boolean failOnExpiredLink;
     /** Drives and lists of the current pass whose delta link Graph no longer accepted. */
     private final Set<SweepScope> resynced = new HashSet<>();
+    /** The drives of the pass without the folder it is restricted to, and what says so. */
+    private final Map<MicrosoftEntity, Exception> withoutFolder = new LinkedHashMap<>();
+    /** Whether a drive of the pass has the folder it is restricted to, or the pass has none. */
+    private boolean folderFound;
     private String runId = "";
     /** Where the next pass resumes, as far as the current one got. */
     private CrawlCursor.Builder cursor = CrawlCursor.newBuilder();
@@ -254,7 +259,8 @@ public final class MicrosoftCrawler {
     /**
      * Runs the pass. A site, drive or list that cannot be read, and an item
      * that cannot, is reported to the sink, and the pass goes on with the
-     * next one. The request budget the connection's clients used while it ran
+     * next one. A drive without the folder the pass is restricted to is
+     * reported only when no drive of the pass has it. The request budget the connection's clients used while it ran
      * is logged when it ends.
      *
      * @return whether it was a full sweep, and the next cursor
@@ -267,6 +273,8 @@ public final class MicrosoftCrawler {
         cursor = options.since().toBuilder();
         security.clear();
         resynced.clear();
+        withoutFolder.clear();
+        folderFound = false;
         GraphClient.Usage usage = files.client().measure();
         try {
             return new Result(pass(), cursor.build());
@@ -308,6 +316,9 @@ public final class MicrosoftCrawler {
         if (sites.isEmpty() && explicit.isEmpty()) {
             full &= sweepDrive(mapper.toDrive(files.meDrive()));
         }
+        if (!folderFound) {
+            withoutFolder.forEach(this::failed);
+        }
         return full;
     }
 
@@ -318,6 +329,9 @@ public final class MicrosoftCrawler {
     private boolean attempt(MicrosoftEntity container, Read read) throws IOException, InterruptedException {
         try {
             return read.run();
+        } catch (FolderScope.MissingFolderException e) {
+            withoutFolder.put(container, e);
+            return false;
         } catch (IOException | RuntimeException e) {
             if (ReadFailures.endsPass(e)) {
                 throw e;
@@ -431,6 +445,7 @@ public final class MicrosoftCrawler {
         upsert(drive(drive));
         count(snapshot, "drive", 1);
         FolderScope folder = FolderScope.of(pager, drive.getId(), options.folderPath());
+        folderFound = true;
         return sweep(new DriveItems(mapper, expander, folder, drive, acls, options.preferences(),
                 options.publication()), acls, drive.getSiteId(), drive.getListId(), snapshot);
     }

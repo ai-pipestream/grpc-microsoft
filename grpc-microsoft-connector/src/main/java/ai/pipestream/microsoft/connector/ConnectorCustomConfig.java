@@ -58,6 +58,11 @@ public record ConnectorCustomConfig(
         return connectionId;
     }
 
+    /** Whether the drives are crawled whole: the folder path is the root. */
+    boolean wholeDrives() {
+        return folderPath.equals("/");
+    }
+
     /**
      * Decodes the JSON the administrator entered.
      *
