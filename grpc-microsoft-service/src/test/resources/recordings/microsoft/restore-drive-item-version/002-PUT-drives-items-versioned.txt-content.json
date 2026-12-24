@@ -20,10 +20,10 @@
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items/$entity",
         "@microsoft.graph.downloadUrl" : "https://redacted.example/url/37",
-        "createdDateTime" : "2026-12-24T17:34:03Z",
+        "createdDateTime" : "2026-12-24T19:34:01Z",
         "eTag" : "\"{00000000-0000-4000-8000-000000000022},2\"",
         "id" : "item-0008",
-        "lastModifiedDateTime" : "2026-12-24T17:34:03Z",
+        "lastModifiedDateTime" : "2026-12-24T19:34:01Z",
         "name" : "versioned.txt",
         "webUrl" : "https://redacted.example/url/36",
         "cTag" : "\"c:{00000000-0000-4000-8000-000000000022},2\"",
@@ -51,8 +51,8 @@
           "driveType" : "documentLibrary",
           "driveId" : "b!drive-0001",
           "id" : "item-0001",
-          "name" : "pipestream-live-write-20261224-173343-b481496e",
-          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261224-173343-b481496e",
+          "name" : "pipestream-live-write-20261224-193344-668a7673",
+          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261224-193344-668a7673",
           "siteId" : "00000000-0000-4000-8000-000000000001"
         },
         "file" : {
@@ -62,8 +62,8 @@
           }
         },
         "fileSystemInfo" : {
-          "createdDateTime" : "2026-12-24T17:34:03Z",
-          "lastModifiedDateTime" : "2026-12-24T17:34:03Z"
+          "createdDateTime" : "2026-12-24T19:34:01Z",
+          "lastModifiedDateTime" : "2026-12-24T19:34:01Z"
         },
         "shared" : {
           "scope" : "users"

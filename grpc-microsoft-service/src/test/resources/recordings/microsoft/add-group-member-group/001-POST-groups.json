@@ -8,11 +8,11 @@
     },
     "body" : {
       "json" : {
-        "displayName" : "pipestream-live-write-20261224-173343-b481496e-entra-member",
-        "mailNickname" : "pipestream-live-write-20261224-173343-b481496e-entra-member",
+        "displayName" : "pipestream-live-write-20261224-193344-668a7673-entra-member",
+        "mailNickname" : "pipestream-live-write-20261224-193344-668a7673-entra-member",
         "mailEnabled" : false,
         "securityEnabled" : true,
-        "description" : "pipestream-live-write-20261224-173343-b481496e-entra-member created by a live test run; safe to delete",
+        "description" : "pipestream-live-write-20261224-193344-668a7673-entra-member created by a live test run; safe to delete",
         "groupTypes" : [ ]
       }
     }
@@ -20,26 +20,26 @@
   "response" : {
     "status" : 201,
     "headers" : {
-      "location" : "https://graph.microsoft.com/v1.0/00000000-0000-4000-8000-000000000010/directoryObjects/00000000-0000-4000-8000-000000000135/Microsoft.DirectoryServices.Group",
+      "location" : "https://graph.microsoft.com/v1.0/00000000-0000-4000-8000-000000000010/directoryObjects/00000000-0000-4000-8000-000000000134/Microsoft.DirectoryServices.Group",
       "content-type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8"
     },
     "body" : {
       "json" : {
         "@odata.context" : "Directory value 29",
-        "id" : "00000000-0000-4000-8000-000000000135",
+        "id" : "00000000-0000-4000-8000-000000000134",
         "deletedDateTime" : null,
         "classification" : null,
-        "createdDateTime" : "2026-12-24T17:34:26Z",
+        "createdDateTime" : "2026-12-24T19:34:16Z",
         "creationOptions" : [ ],
-        "description" : "pipestream-live-write-20261224-173343-b481496e-entra-member created by a live test run; safe to delete",
-        "displayName" : "pipestream-live-write-20261224-173343-b481496e-entra-member",
+        "description" : "pipestream-live-write-20261224-193344-668a7673-entra-member created by a live test run; safe to delete",
+        "displayName" : "pipestream-live-write-20261224-193344-668a7673-entra-member",
         "expirationDateTime" : null,
         "groupTypes" : [ ],
         "infoCatalogs" : [ ],
         "isAssignableToRole" : null,
         "mail" : null,
         "mailEnabled" : false,
-        "mailNickname" : "pipestream-live-write-20261224-173343-b481496e-entra-member",
+        "mailNickname" : "pipestream-live-write-20261224-193344-668a7673-entra-member",
         "membershipRule" : null,
         "membershipRuleProcessingState" : null,
         "onPremisesDomainName" : null,
@@ -51,7 +51,7 @@
         "preferredDataLocation" : null,
         "preferredLanguage" : null,
         "proxyAddresses" : [ ],
-        "renewedDateTime" : "2026-12-24T17:34:26Z",
+        "renewedDateTime" : "2026-12-24T19:34:16Z",
         "resourceBehaviorOptions" : [ ],
         "resourceProvisioningOptions" : [ ],
         "securityEnabled" : true,

@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://graph.microsoft.com/v1.0/groups/delta?$deltatoken=cursor-0044",
+    "url" : "https://graph.microsoft.com/v1.0/groups/delta?$deltatoken=cursor-0009",
     "authorized" : true,
     "headers" : { }
   },
@@ -13,15 +13,12 @@
     "body" : {
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#groups",
-        "@odata.deltaLink" : "https://graph.microsoft.com/v1.0/groups/delta?$deltatoken=cursor-0045",
+        "@odata.deltaLink" : "https://graph.microsoft.com/v1.0/groups/delta?$deltatoken=cursor-0010",
         "value" : [ {
-          "id" : "00000000-0000-4000-8000-000000000128",
+          "id" : "00000000-0000-4000-8000-000000000131",
           "members@delta" : [ {
-            "@odata.type" : "#microsoft.graph.user",
-            "id" : "00000000-0000-4000-8000-000000000019",
-            "@removed" : {
-              "reason" : "deleted"
-            }
+            "@odata.type" : "#microsoft.graph.group",
+            "id" : "00000000-0000-4000-8000-000000000134"
           } ]
         } ]
       }

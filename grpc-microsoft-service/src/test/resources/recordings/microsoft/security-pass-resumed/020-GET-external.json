@@ -1,19 +1,19 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://redacted.example/url/3/_api/web/lists(guid%2700000000-0000-4000-8000-000000000008%27)/items?%24skiptoken=cursor-0048&%24select=Id%2cHasUniqueRoleAssignments%2cFileRef%2cFileDirRef&%24top=1000",
+    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000156')?$select=HasUniqueRoleAssignments",
     "authorized" : true,
     "headers" : { }
   },
   "response" : {
     "status" : 200,
     "headers" : {
+      "etag" : "\"0\"",
       "content-type" : "application/json;odata=nometadata;streaming=true;charset=utf-8"
     },
     "body" : {
       "json" : {
-        "odata.nextLink" : "https://redacted.example/url/3/_api/web/lists(guid%2700000000-0000-4000-8000-000000000008%27)/items?%24skiptoken=cursor-0049&%24select=Id%2cHasUniqueRoleAssignments%2cFileRef%2cFileDirRef&%24top=1000",
-        "value" : [ ]
+        "HasUniqueRoleAssignments" : false
       }
     }
   }

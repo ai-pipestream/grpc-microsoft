@@ -25,10 +25,10 @@
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000025')/items/$entity",
         "@odata.etag" : "\"00000000-0000-4000-8000-000000000055,1\"",
-        "createdDateTime" : "2026-12-24T17:34:07Z",
+        "createdDateTime" : "2026-12-24T19:34:05Z",
         "eTag" : "\"00000000-0000-4000-8000-000000000055,1\"",
         "id" : "1",
-        "lastModifiedDateTime" : "2026-12-24T17:34:07Z",
+        "lastModifiedDateTime" : "2026-12-24T19:34:05Z",
         "webUrl" : "https://redacted.example/url/49",
         "createdBy" : {
           "user" : {
@@ -49,7 +49,7 @@
           "siteId" : "tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002"
         },
         "contentType" : {
-          "id" : "0x0100E7557B1B733DAA439E5F69806A02D7C6",
+          "id" : "0x0100874BFECC6D474243B6EB0E61F5BAF2C4",
           "name" : "Item"
         },
         "fields@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000025')/items('1')/fields/$entity",
@@ -58,8 +58,8 @@
           "Title" : "live write",
           "id" : "1",
           "ContentType" : "Item",
-          "Modified" : "2026-12-24T17:34:07Z",
-          "Created" : "2026-12-24T17:34:07Z",
+          "Modified" : "2026-12-24T19:34:05Z",
+          "Created" : "2026-12-24T19:34:05Z",
           "AuthorLookupId" : "1073741822",
           "EditorLookupId" : "1073741822",
           "_UIVersionString" : "1.0",

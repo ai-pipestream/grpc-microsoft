@@ -1,34 +1,19 @@
 {
   "request" : {
     "method" : "POST",
-    "url" : "https://graph.microsoft.com/v1.0/groups/00000000-0000-4000-8000-000000000128/members/$ref",
+    "url" : "https://graph.microsoft.com/v1.0/groups/00000000-0000-4000-8000-000000000131/members/$ref",
     "authorized" : true,
     "headers" : {
       "content-type" : "application/json"
     },
     "body" : {
       "json" : {
-        "@odata.id" : "https://graph.microsoft.com/v1.0/directoryObjects/00000000-0000-4000-8000-000000000135"
+        "@odata.id" : "https://graph.microsoft.com/v1.0/directoryObjects/00000000-0000-4000-8000-000000000134"
       }
     }
   },
   "response" : {
-    "status" : 404,
-    "headers" : {
-      "content-type" : "application/json"
-    },
-    "body" : {
-      "json" : {
-        "error" : {
-          "code" : "Request_ResourceNotFound",
-          "message" : "Resource '00000000-0000-4000-8000-000000000135' does not exist or one of its queried reference-property objects are not present.",
-          "innerError" : {
-            "date" : "2026-12-24T17:34:30",
-            "request-id" : "00000000-0000-4000-8000-000000000138",
-            "client-request-id" : "00000000-0000-4000-8000-000000000138"
-          }
-        }
-      }
-    }
+    "status" : 204,
+    "headers" : { }
   }
 }

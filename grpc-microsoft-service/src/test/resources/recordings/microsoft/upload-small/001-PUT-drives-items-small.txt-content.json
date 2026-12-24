@@ -7,7 +7,7 @@
       "content-type" : "application/octet-stream"
     },
     "body" : {
-      "sha256" : "574a513aa8f96e33f5c85df4aeaa5e668e527509dafb7567d5d6b887ae150a5b",
+      "sha256" : "5102bf1b2ce942ebeca4391c04ca984af5b968e3cc0c4be7085c7f37b42043f4",
       "length" : 58
     }
   },
@@ -20,10 +20,10 @@
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items/$entity",
         "@microsoft.graph.downloadUrl" : "https://redacted.example/url/4",
-        "createdDateTime" : "2026-12-24T17:33:44Z",
+        "createdDateTime" : "2026-12-24T19:33:45Z",
         "eTag" : "\"{00000000-0000-4000-8000-000000000011},1\"",
         "id" : "item-0003",
-        "lastModifiedDateTime" : "2026-12-24T17:33:44Z",
+        "lastModifiedDateTime" : "2026-12-24T19:33:45Z",
         "name" : "small.txt",
         "webUrl" : "https://redacted.example/url/5",
         "cTag" : "\"c:{00000000-0000-4000-8000-000000000011},1\"",
@@ -51,19 +51,19 @@
           "driveType" : "documentLibrary",
           "driveId" : "b!drive-0001",
           "id" : "item-0001",
-          "name" : "pipestream-live-write-20261224-173343-b481496e",
-          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261224-173343-b481496e",
+          "name" : "pipestream-live-write-20261224-193344-668a7673",
+          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261224-193344-668a7673",
           "siteId" : "00000000-0000-4000-8000-000000000001"
         },
         "file" : {
           "mimeType" : "text/plain",
           "hashes" : {
-            "quickXorHash" : "CRVPUcSPbPcpWk5d1C/CV/XMRH0="
+            "quickXorHash" : "CRVPUSSPbFerWk5dUS7+d/WaRGE="
           }
         },
         "fileSystemInfo" : {
-          "createdDateTime" : "2026-12-24T17:33:44Z",
-          "lastModifiedDateTime" : "2026-12-24T17:33:44Z"
+          "createdDateTime" : "2026-12-24T19:33:45Z",
+          "lastModifiedDateTime" : "2026-12-24T19:33:45Z"
         },
         "shared" : {
           "scope" : "users"

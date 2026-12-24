@@ -23,7 +23,7 @@
             "displayName" : "Identity 2"
           }
         },
-        "createdDateTime" : "2026-12-24T17:33:56Z",
+        "createdDateTime" : "2026-12-24T19:33:55Z",
         "eTag" : "\"{00000000-0000-4000-8000-000000000018},2\"",
         "id" : "item-0006",
         "lastModifiedBy" : {
@@ -35,14 +35,14 @@
             "displayName" : "Identity 2"
           }
         },
-        "lastModifiedDateTime" : "2026-12-24T17:33:57Z",
+        "lastModifiedDateTime" : "2026-12-24T19:33:56Z",
         "name" : "no-size.bin",
         "parentReference" : {
           "driveType" : "documentLibrary",
           "driveId" : "b!drive-0001",
           "id" : "item-0001",
-          "name" : "pipestream-live-write-20261224-173343-b481496e",
-          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261224-173343-b481496e",
+          "name" : "pipestream-live-write-20261224-193344-668a7673",
+          "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261224-193344-668a7673",
           "sharepointIds" : {
             "listId" : "00000000-0000-4000-8000-000000000008",
             "listItemUniqueId" : "00000000-0000-4000-8000-000000000006",
@@ -57,20 +57,20 @@
         "file" : {
           "fileExtension" : ".bin",
           "hashes" : {
-            "quickXorHash" : "KHet1f+3bhXioWdpyzBtIbl+7/8="
+            "quickXorHash" : "OJ7M/OYln+ToYn+q9AjzLGcSxN4="
           },
           "mimeType" : "application/octet-stream"
         },
         "fileSystemInfo" : {
-          "createdDateTime" : "2026-12-24T17:33:56Z",
-          "lastModifiedDateTime" : "2026-12-24T17:33:57Z"
+          "createdDateTime" : "2026-12-24T19:33:55Z",
+          "lastModifiedDateTime" : "2026-12-24T19:33:56Z"
         },
         "shared" : {
           "scope" : "users"
         },
         "sharepointIds" : {
           "listId" : "00000000-0000-4000-8000-000000000008",
-          "listItemId" : "5822",
+          "listItemId" : "5847",
           "listItemUniqueId" : "00000000-0000-4000-8000-000000000018",
           "siteId" : "00000000-0000-4000-8000-000000000001",
           "siteUrl" : "https://redacted.example/url/3",

@@ -40,7 +40,7 @@
           "status" : 200,
           "headers" : {
             "Cache-Control" : "no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000353",
+            "SPLogId" : "00000000-0000-4000-8000-000000000348",
             "OData-Version" : "4.0",
             "Content-Type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8",
             "ETag" : "\"00000000-0000-4000-8000-000000000055,15\""
@@ -55,21 +55,21 @@
           "id" : "0",
           "status" : 201,
           "headers" : {
-            "Location" : "https://redacted.example/url/251",
+            "Location" : "https://redacted.example/url/247",
             "Cache-Control" : "no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000354",
+            "SPLogId" : "00000000-0000-4000-8000-000000000349",
             "OData-Version" : "4.0",
             "Content-Type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8",
-            "ETag" : "\"00000000-0000-4000-8000-000000000355,1\""
+            "ETag" : "\"00000000-0000-4000-8000-000000000350,1\""
           },
           "body" : {
             "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000025')/items/$entity",
-            "@odata.etag" : "\"00000000-0000-4000-8000-000000000355,1\"",
-            "createdDateTime" : "2026-12-24T17:36:19Z",
-            "eTag" : "\"00000000-0000-4000-8000-000000000355,1\"",
+            "@odata.etag" : "\"00000000-0000-4000-8000-000000000350,1\"",
+            "createdDateTime" : "2026-12-24T19:36:04Z",
+            "eTag" : "\"00000000-0000-4000-8000-000000000350,1\"",
             "id" : "5",
-            "lastModifiedDateTime" : "2026-12-24T17:36:19Z",
-            "webUrl" : "https://redacted.example/url/252",
+            "lastModifiedDateTime" : "2026-12-24T19:36:04Z",
+            "webUrl" : "https://redacted.example/url/248",
             "createdBy" : {
               "user" : {
                 "displayName" : "Identity 2"
@@ -89,19 +89,19 @@
               "siteId" : "tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002"
             },
             "contentType" : {
-              "id" : "0x0100E7557B1B733DAA439E5F69806A02D7C6",
+              "id" : "0x0100874BFECC6D474243B6EB0E61F5BAF2C4",
               "name" : "Item"
             },
             "fields@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000025')/items('5')/fields/$entity",
             "fields" : {
-              "@odata.etag" : "\"00000000-0000-4000-8000-000000000355,1\"",
+              "@odata.etag" : "\"00000000-0000-4000-8000-000000000350,1\"",
               "Title" : "batch link",
               "PsLookups" : [ ],
               "PsTerms" : [ ],
               "id" : "5",
               "ContentType" : "Item",
-              "Modified" : "2026-12-24T17:36:19Z",
-              "Created" : "2026-12-24T17:36:19Z",
+              "Modified" : "2026-12-24T19:36:04Z",
+              "Created" : "2026-12-24T19:36:04Z",
               "AuthorLookupId" : "1073741822",
               "EditorLookupId" : "1073741822",
               "_UIVersionString" : "1.0",

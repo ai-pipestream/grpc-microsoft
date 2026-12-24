@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://redacted.example/url/3/_api/web/lists(guid%2700000000-0000-4000-8000-000000000008%27)/items?%24skiptoken=cursor-0047&%24select=Id%2cHasUniqueRoleAssignments%2cFileRef%2cFileDirRef&%24top=1000",
+    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000008')/items(5850)/roleassignments?$expand=Member,RoleDefinitionBindings&$select=*,Member/*,Member/AadObjectId,RoleDefinitionBindings/*",
     "authorized" : true,
     "headers" : { }
   },
@@ -12,31 +12,206 @@
     },
     "body" : {
       "json" : {
-        "odata.nextLink" : "https://redacted.example/url/3/_api/web/lists(guid%2700000000-0000-4000-8000-000000000008%27)/items?%24skiptoken=cursor-0048&%24select=Id%2cHasUniqueRoleAssignments%2cFileRef%2cFileDirRef&%24top=1000",
         "value" : [ {
-          "HasUniqueRoleAssignments" : false,
-          "Id" : 2693,
-          "ID" : 2693,
-          "FileRef" : "/sites/WelcomeToPipestream/Shared Documents/coplot-gca-test",
-          "FileDirRef" : "/sites/WelcomeToPipestream/Shared Documents"
+          "Member" : {
+            "Id" : 3,
+            "IsHiddenInUI" : false,
+            "LoginName" : "Principal 3",
+            "Title" : "Principal 3",
+            "PrincipalType" : 8,
+            "AllowMembersEditMembership" : false,
+            "AllowRequestToJoinLeave" : false,
+            "AutoAcceptRequestToJoinLeave" : false,
+            "Description" : null,
+            "OnlyAllowMembersViewMembership" : false,
+            "OwnerTitle" : "Principal 3",
+            "RequestToJoinLeaveEmailSetting" : ""
+          },
+          "RoleDefinitionBindings" : [ {
+            "BasePermissions" : {
+              "High" : "2147483647",
+              "Low" : "4294967295"
+            },
+            "Description" : "Has full control.",
+            "Hidden" : false,
+            "Id" : 1073741829,
+            "Name" : "Full Control",
+            "Order" : 1,
+            "RoleTypeKind" : 5
+          } ],
+          "PrincipalId" : 3
         }, {
-          "HasUniqueRoleAssignments" : false,
-          "Id" : 2694,
-          "ID" : 2694,
-          "FileRef" : "/sites/WelcomeToPipestream/Shared Documents/coplot-gca-test/inherited.txt",
-          "FileDirRef" : "/sites/WelcomeToPipestream/Shared Documents/coplot-gca-test"
+          "Member" : {
+            "Id" : 4,
+            "IsHiddenInUI" : false,
+            "LoginName" : "Principal 4",
+            "Title" : "Principal 4",
+            "PrincipalType" : 8,
+            "AllowMembersEditMembership" : false,
+            "AllowRequestToJoinLeave" : false,
+            "AutoAcceptRequestToJoinLeave" : false,
+            "Description" : null,
+            "OnlyAllowMembersViewMembership" : false,
+            "OwnerTitle" : "Principal 3",
+            "RequestToJoinLeaveEmailSetting" : ""
+          },
+          "RoleDefinitionBindings" : [ {
+            "BasePermissions" : {
+              "High" : "176",
+              "Low" : "138612833"
+            },
+            "Description" : "Can view pages and list items and download documents.",
+            "Hidden" : false,
+            "Id" : 1073741826,
+            "Name" : "Read",
+            "Order" : 128,
+            "RoleTypeKind" : 2
+          } ],
+          "PrincipalId" : 4
         }, {
-          "HasUniqueRoleAssignments" : false,
-          "Id" : 2695,
-          "ID" : 2695,
-          "FileRef" : "/sites/WelcomeToPipestream/Shared Documents/coplot-gca-test/edit-me.txt",
-          "FileDirRef" : "/sites/WelcomeToPipestream/Shared Documents/coplot-gca-test"
+          "Member" : {
+            "Id" : 5,
+            "IsHiddenInUI" : false,
+            "LoginName" : "Principal 2",
+            "Title" : "Principal 2",
+            "PrincipalType" : 8,
+            "AllowMembersEditMembership" : true,
+            "AllowRequestToJoinLeave" : false,
+            "AutoAcceptRequestToJoinLeave" : false,
+            "Description" : null,
+            "OnlyAllowMembersViewMembership" : false,
+            "OwnerTitle" : "Principal 3",
+            "RequestToJoinLeaveEmailSetting" : ""
+          },
+          "RoleDefinitionBindings" : [ {
+            "BasePermissions" : {
+              "High" : "432",
+              "Low" : "1011030767"
+            },
+            "Description" : "Can add, edit and delete lists; can view, add, update and delete list items and documents.",
+            "Hidden" : false,
+            "Id" : 1073741830,
+            "Name" : "Edit",
+            "Order" : 48,
+            "RoleTypeKind" : 6
+          } ],
+          "PrincipalId" : 5
         }, {
-          "HasUniqueRoleAssignments" : true,
-          "Id" : 2697,
-          "ID" : 2697,
-          "FileRef" : "/sites/WelcomeToPipestream/Shared Documents/coplot-gca-test/restricted.txt",
-          "FileDirRef" : "/sites/WelcomeToPipestream/Shared Documents/coplot-gca-test"
+          "Member" : {
+            "Id" : 11,
+            "IsHiddenInUI" : false,
+            "LoginName" : "Limited Access System Group For List 00000000-0000-4000-8000-000000000008",
+            "Title" : "Limited Access System Group For List 00000000-0000-4000-8000-000000000008",
+            "PrincipalType" : 8,
+            "AllowMembersEditMembership" : false,
+            "AllowRequestToJoinLeave" : false,
+            "AutoAcceptRequestToJoinLeave" : false,
+            "Description" : "Limited Access System Group For List 00000000-0000-4000-8000-000000000008",
+            "OnlyAllowMembersViewMembership" : true,
+            "OwnerTitle" : "Principal 1",
+            "RequestToJoinLeaveEmailSetting" : null
+          },
+          "RoleDefinitionBindings" : [ {
+            "BasePermissions" : {
+              "High" : "48",
+              "Low" : "134287360"
+            },
+            "Description" : "Can view specific lists, document libraries, list items, folders, or documents when given permissions.",
+            "Hidden" : true,
+            "Id" : 1073741825,
+            "Name" : "Limited Access",
+            "Order" : 160,
+            "RoleTypeKind" : 1
+          } ],
+          "PrincipalId" : 11
+        }, {
+          "Member" : {
+            "Id" : 41,
+            "IsHiddenInUI" : false,
+            "LoginName" : "c:0o.c|federateddirectoryclaimprovider|00000000-0000-4000-8000-000000000057",
+            "Title" : "Principal 6",
+            "PrincipalType" : 4,
+            "AadObjectId" : {
+              "NameId" : "00000000-0000-4000-8000-000000000057",
+              "NameIdIssuer" : "urn:federation:microsoftonline"
+            },
+            "Email" : "email-4@example.invalid",
+            "Expiration" : "",
+            "IsEmailAuthenticationGuestUser" : false,
+            "IsShareByEmailGuestUser" : false,
+            "IsSiteAdmin" : false,
+            "UserId" : null,
+            "UserPrincipalName" : null
+          },
+          "RoleDefinitionBindings" : [ {
+            "BasePermissions" : {
+              "High" : "432",
+              "Low" : "1011028719"
+            },
+            "Description" : "Can view, add, update, and delete list items and documents.",
+            "Hidden" : false,
+            "Id" : 1073741827,
+            "Name" : "Contribute",
+            "Order" : 64,
+            "RoleTypeKind" : 3
+          } ],
+          "PrincipalId" : 41
+        }, {
+          "Member" : {
+            "Id" : 189,
+            "IsHiddenInUI" : false,
+            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000139.OrganizationView.00000000-0000-4000-8000-000000000140",
+            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000139.OrganizationView.00000000-0000-4000-8000-000000000140",
+            "PrincipalType" : 8,
+            "AllowMembersEditMembership" : false,
+            "AllowRequestToJoinLeave" : false,
+            "AutoAcceptRequestToJoinLeave" : false,
+            "Description" : "Principal 7",
+            "OnlyAllowMembersViewMembership" : true,
+            "OwnerTitle" : "Principal 1",
+            "RequestToJoinLeaveEmailSetting" : null
+          },
+          "RoleDefinitionBindings" : [ {
+            "BasePermissions" : {
+              "High" : "176",
+              "Low" : "138612833"
+            },
+            "Description" : "Can view pages and list items and download documents.",
+            "Hidden" : false,
+            "Id" : 1073741826,
+            "Name" : "Read",
+            "Order" : 128,
+            "RoleTypeKind" : 2
+          } ],
+          "PrincipalId" : 189
+        }, {
+          "Member" : {
+            "Id" : 190,
+            "IsHiddenInUI" : false,
+            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000139.Flexible.00000000-0000-4000-8000-000000000142",
+            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000139.Flexible.00000000-0000-4000-8000-000000000142",
+            "PrincipalType" : 8,
+            "AllowMembersEditMembership" : false,
+            "AllowRequestToJoinLeave" : false,
+            "AutoAcceptRequestToJoinLeave" : false,
+            "Description" : "Principal 7",
+            "OnlyAllowMembersViewMembership" : true,
+            "OwnerTitle" : "Principal 1",
+            "RequestToJoinLeaveEmailSetting" : null
+          },
+          "RoleDefinitionBindings" : [ {
+            "BasePermissions" : {
+              "High" : "176",
+              "Low" : "138612833"
+            },
+            "Description" : "Can view pages and list items and download documents.",
+            "Hidden" : false,
+            "Id" : 1073741826,
+            "Name" : "Read",
+            "Order" : 128,
+            "RoleTypeKind" : 2
+          } ],
+          "PrincipalId" : 190
         } ]
       }
     }

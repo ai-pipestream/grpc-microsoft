@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000008')/items(5825)/roleassignments?$expand=Member,RoleDefinitionBindings&$select=*,Member/*,Member/AadObjectId,RoleDefinitionBindings/*",
+    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000008')/items(5850)/roleassignments?$expand=Member,RoleDefinitionBindings&$select=*,Member/*,Member/AadObjectId,RoleDefinitionBindings/*",
     "authorized" : true,
     "headers" : { }
   },
@@ -132,7 +132,7 @@
             "Title" : "Principal 6",
             "PrincipalType" : 4,
             "AadObjectId" : {
-              "NameId" : "nameid-0003",
+              "NameId" : "00000000-0000-4000-8000-000000000057",
               "NameIdIssuer" : "urn:federation:microsoftonline"
             },
             "Email" : "email-4@example.invalid",
@@ -158,10 +158,10 @@
           "PrincipalId" : 41
         }, {
           "Member" : {
-            "Id" : 183,
+            "Id" : 189,
             "IsHiddenInUI" : false,
-            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000140.OrganizationView.00000000-0000-4000-8000-000000000141",
-            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000140.OrganizationView.00000000-0000-4000-8000-000000000141",
+            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000139.OrganizationView.00000000-0000-4000-8000-000000000140",
+            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000139.OrganizationView.00000000-0000-4000-8000-000000000140",
             "PrincipalType" : 8,
             "AllowMembersEditMembership" : false,
             "AllowRequestToJoinLeave" : false,
@@ -183,13 +183,13 @@
             "Order" : 128,
             "RoleTypeKind" : 2
           } ],
-          "PrincipalId" : 183
+          "PrincipalId" : 189
         }, {
           "Member" : {
-            "Id" : 184,
+            "Id" : 190,
             "IsHiddenInUI" : false,
-            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000140.Flexible.00000000-0000-4000-8000-000000000143",
-            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000140.Flexible.00000000-0000-4000-8000-000000000143",
+            "LoginName" : "SharingLinks.00000000-0000-4000-8000-000000000139.Flexible.00000000-0000-4000-8000-000000000142",
+            "Title" : "SharingLinks.00000000-0000-4000-8000-000000000139.Flexible.00000000-0000-4000-8000-000000000142",
             "PrincipalType" : 8,
             "AllowMembersEditMembership" : false,
             "AllowRequestToJoinLeave" : false,
@@ -211,7 +211,7 @@
             "Order" : 128,
             "RoleTypeKind" : 2
           } ],
-          "PrincipalId" : 184
+          "PrincipalId" : 190
         } ]
       }
     }
