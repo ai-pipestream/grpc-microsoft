@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.InstantSource;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -63,7 +64,7 @@ final class CorePasses extends CoreClient implements AutoCloseable {
      * @param connection the settings and secrets of the connection
      */
     static CorePasses start(MicrosoftConnectorGrpcService connector, ConnectionContext connection) throws Exception {
-        return start(connector, connection, TestTransport.PLAINTEXT);
+        return start(connector, connection, Map.of(GrpcTransport.ENV_SECURITY, "plaintext"));
     }
 
     /**
@@ -71,18 +72,20 @@ final class CorePasses extends CoreClient implements AutoCloseable {
      *
      * @param connector the connector; closed with this
      * @param connection the settings and secrets of the connection
-     * @param transport the core's transport, whose limit the connector is told
+     * @param transport the environment variables of the core's transport, whose limit the connector is told
      */
     static CorePasses start(MicrosoftConnectorGrpcService connector, ConnectionContext connection,
-            GrpcTransport transport) throws Exception {
+            Map<String, String> transport) throws Exception {
+        GrpcTransport channels = GrpcTransport.from(transport);
         ExecutorService calls = Executors.newVirtualThreadPerTaskExecutor();
-        Server server = transport.server(0).executor(calls).addService(connector).build().start();
+        Server server = channels.server(0).executor(calls).addService(connector).build().start();
         byte[] key = new byte[32];
         new SecureRandom().nextBytes(key);
-        IntegrationHost core = IntegrationHost.start(new HostSettings(0, "",
-                HostSettings.DEFAULT_LEDGER_BATCH_SIZE, "", "", HostSettings.DEFAULT_RUN_LOG_FRAMES, "",
-                Base64.getEncoder().encodeToString(key), transport));
-        ManagedChannel channel = transport.channel("localhost:" + core.port()).build();
+        Map<String, String> env = new HashMap<>(transport);
+        env.put(HostSettings.ENV_GRPC_PORT, "0");
+        env.put(HostSettings.ENV_SECRET_KEY, Base64.getEncoder().encodeToString(key));
+        IntegrationHost core = IntegrationHost.start(HostSettings.from(env));
+        ManagedChannel channel = channels.channel("localhost:" + core.port()).build();
         CatalogServiceGrpc.CatalogServiceBlockingStub catalog = CatalogServiceGrpc.newBlockingStub(channel);
         catalog.registerConnector(RegisterConnectorRequest.newBuilder()
                 .setEndpoint("localhost:" + server.getPort()).build());
