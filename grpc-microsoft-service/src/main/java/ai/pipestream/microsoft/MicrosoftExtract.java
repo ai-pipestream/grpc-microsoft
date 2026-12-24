@@ -13,12 +13,17 @@ import ai.pipestream.integration.v1.ExtractRequest;
 import ai.pipestream.integration.v1.PassCompleted;
 import ai.pipestream.integration.v1.ScopeCompleted;
 import ai.pipestream.integration.v1.ScopeCursor;
+import ai.pipestream.integration.v1.ScopeProgress;
 import ai.pipestream.microsoft.v1.ExtractOptions;
 import ai.pipestream.microsoft.v1.ListItemInclude;
 import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.MicrosoftSnapshot;
 import ai.pipestream.microsoft.v1.CrawlCursor;
+import ai.pipestream.microsoft.v1.SweepProgress;
+import ai.pipestream.server.SweepCursors;
+import com.google.protobuf.Any;
+import com.google.protobuf.ByteString;
 import com.google.protobuf.Timestamp;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
@@ -43,7 +48,9 @@ import static ai.pipestream.microsoft.ConnectorErrors.invalid;
  * One Extract pass of the connector platform: runs the crawler over the sites
  * a request covers, each drive and list from its cursor when the request
  * holds one and in full otherwise, and turns what the crawler emits into the
- * platform's changes, scope markers and the pass marker. Entra users, groups
+ * platform's changes, scope markers and the pass marker. After each page of a
+ * drive or list it sweeps in full it sends where the sweep goes on, and a
+ * request that holds that goes on with the sweep. Entra users, groups
  * and group members are read ({@link DirectoryPass}) only when the request's
  * kinds name them, from the connection-wide cursor.
  */
@@ -53,6 +60,8 @@ final class MicrosoftExtract {
     static final Set<String> EXTRACTED = Set.of(MicrosoftKinds.SITE, MicrosoftKinds.DRIVE, "drive_item",
             MicrosoftKinds.LIST, "list_item", "site_group", "site_acl", "site_admins", DirectoryPass.USER,
             DirectoryPass.GROUP, DirectoryPass.GROUP_MEMBER);
+
+    private static final System.Logger LOG = System.getLogger(MicrosoftExtract.class.getName());
 
     private final MicrosoftSessions.Session session;
     private final MicrosoftCrawler.SiteWebs webs;
@@ -92,7 +101,7 @@ final class MicrosoftExtract {
      * @param request the pass
      * @param namedSites the connection's {@code site_ids}; empty = every site
      * @param certificate whether the connection signs in with a certificate
-     * @return the drive and list links and security tokens of {@code since}, merged
+     * @return the drive and list links, security tokens and sweeps that go on of {@code since}, merged
      * @throws StatusRuntimeException INVALID_ARGUMENT for a request the connector
      *         cannot run; FAILED_PRECONDITION for security without a certificate
      */
@@ -118,8 +127,17 @@ final class MicrosoftExtract {
                     .asRuntimeException();
         }
         CrawlCursor.Builder since = CrawlCursor.newBuilder();
-        for (ScopeCursor cursor : request.getSinceList()) {
+        List<ScopeCursor> entries;
+        try {
+            entries = SweepCursors.own(request.getSinceList());
+        } catch (IllegalArgumentException e) {
+            throw invalid("since: " + e.getMessage());
+        }
+        for (ScopeCursor cursor : entries) {
             if (!cursor.hasScope()) {
+                if (!cursor.getSweepCursor().isEmpty()) {
+                    throw invalid("since holds a sweep_cursor for no drive or list");
+                }
                 mergeDirectory(since, cursor.getCursor());
                 continue;
             }
@@ -127,6 +145,9 @@ final class MicrosoftExtract {
                     Set.of(MicrosoftKinds.DRIVE, MicrosoftKinds.LIST), "since.scope");
             if (!cursor.getCursor().isEmpty()) {
                 merge(since, cursor.getScope().getKind(), id, cursor.getCursor());
+            }
+            if (!cursor.getSweepCursor().isEmpty()) {
+                mergeSweep(since, id, cursor.getSweepCursor());
             }
         }
         return since.build();
@@ -151,13 +172,21 @@ final class MicrosoftExtract {
         Instant started = clock.instant();
         String connectionId = request.getConnection().getConnectionId();
         boolean wholeDrives = options.getFolderPath().isBlank() || options.getFolderPath().equals("/");
+        ByteString selection = selection(request, options);
+        CrawlCursor.Builder resumed = since.toBuilder();
+        since.getSweepsMap().forEach((id, sweep) -> {
+            if (!sweep.getSelection().equals(selection)) {
+                resumed.removeSweeps(id);
+            }
+        });
         PassSink sink = new PassSink(connectionId, Set.copyOf(request.getKindsList()), request.getIncludeSecurity(),
-                partialKinds(request.getMetadataOnly(), options), wholeDrives, options.getIncludeLists(), out, cancelled);
+                partialKinds(request.getMetadataOnly(), options), wholeDrives, options.getIncludeLists(), selection,
+                resumed.getSweepsMap(), out, cancelled);
         PassCompleted.Builder pass = PassCompleted.newBuilder().setStartedAt(timestamp(started));
         MicrosoftCrawler.Result result = null;
         if (!sites.isEmpty()) {
             MicrosoftCrawler crawler = new MicrosoftCrawler(session.config(), session.files(), sink,
-                    crawlerOptions(request, options, since, sites), request.getIncludeSecurity() ? webs : null);
+                    crawlerOptions(request, options, resumed.build(), sites), request.getIncludeSecurity() ? webs : null);
             if (request.getOnExpiredCursor() != ExpiredCursorPolicy.EXPIRED_CURSOR_POLICY_RESWEEP) {
                 crawler.failOnExpiredLink();
             }
@@ -203,13 +232,25 @@ final class MicrosoftExtract {
         return Set.copyOf(partial);
     }
 
+    /** Digest of what a pass reads of a drive or list, whatever it reads it from. */
+    private ByteString selection(ExtractRequest request, ExtractOptions options) {
+        return Digests.sha256(ExtractRequest.newBuilder()
+                .addAllKinds(request.getKindsList().stream().distinct().sorted().toList())
+                .setMetadataOnly(request.getMetadataOnly()).setIncludeSecurity(request.getIncludeSecurity())
+                .setOptions(Any.pack(options.toBuilder().setFolderPath(folder(options)).build())).build());
+    }
+
+    /** The folder a pass reads: its own, or the connection's. */
+    private String folder(ExtractOptions options) {
+        return options.getFolderPath().isBlank() ? session.config().folderPath() : options.getFolderPath();
+    }
+
     /** What the crawler covers and reads for a pass. */
     private MicrosoftCrawler.Options crawlerOptions(ExtractRequest request, ExtractOptions options, CrawlCursor since,
             List<String> sites) {
         DriveItemExpander.Flags flags = DriveItemExpander.Flags.of(options.hasItemInclude(),
                 options.getItemInclude(), true);
-        String folder = options.getFolderPath().isBlank() ? session.config().folderPath() : options.getFolderPath();
-        return new MicrosoftCrawler.Options(List.of(), sites, folder, flags.listColumns(),
+        return new MicrosoftCrawler.Options(List.of(), sites, folder(options), flags.listColumns(),
                 flags.permissions(), flags.retentionLabel(), flags.publication(), options.getIncludeLists(),
                 options.getListItemInclude().getDriveItem(), options.getListItemInclude().getPermissions(),
                 options.getDeltaPreferences(), options.getIncludeSystem(), request.getIncludeSecurity(),
@@ -233,6 +274,21 @@ final class MicrosoftExtract {
             throw invalid("since holds a cursor of " + kind + " " + nativeId + " that names another scope");
         }
         since.mergeFrom(cursor);
+    }
+
+    /** Adds where the sweep of one drive or list goes on; the cursor must hold that alone. */
+    private void mergeSweep(CrawlCursor.Builder since, String nativeId, String encoded) {
+        CrawlCursor cursor;
+        try {
+            cursor = CrawlCursors.decode(encoded, session.config().graphBaseUrl());
+        } catch (IllegalArgumentException e) {
+            throw invalid("since holds a sweep_cursor this connector did not send: " + e.getMessage());
+        }
+        if (!cursor.containsSweeps(nativeId)
+                || !cursor.toBuilder().removeSweeps(nativeId).build().equals(CrawlCursor.getDefaultInstance())) {
+            throw invalid("since holds a sweep_cursor of another scope than " + nativeId);
+        }
+        since.putAllSweeps(cursor.getSweepsMap());
     }
 
     /** Adds the connection-wide cursor to the merged cursor; it must hold the directory's alone. */
@@ -290,6 +346,9 @@ final class MicrosoftExtract {
         private final Set<String> partialKinds;
         private final boolean wholeDrives;
         private final boolean lists;
+        private final ByteString selection;
+        /** The sweeps that may go on, by drive id or list key. */
+        private final Map<String, SweepProgress> sweeps;
         private final Consumer<ExtractEvent> out;
         private final BooleanSupplier cancelled;
         /** Entities sent, by scope ("kind/native id", "" for none) and kind. */
@@ -307,13 +366,16 @@ final class MicrosoftExtract {
         private MicrosoftCrawler crawler;
 
         PassSink(String connectionId, Set<String> kinds, boolean security, Set<String> partialKinds,
-                boolean wholeDrives, boolean lists, Consumer<ExtractEvent> out, BooleanSupplier cancelled) {
+                boolean wholeDrives, boolean lists, ByteString selection, Map<String, SweepProgress> sweeps,
+                Consumer<ExtractEvent> out, BooleanSupplier cancelled) {
             this.connectionId = connectionId;
             this.kinds = kinds;
             this.security = security;
             this.partialKinds = partialKinds;
             this.wholeDrives = wholeDrives;
             this.lists = lists;
+            this.selection = selection;
+            this.sweeps = sweeps;
             this.out = out;
             this.cancelled = cancelled;
         }
@@ -410,6 +472,36 @@ final class MicrosoftExtract {
                     : siteOf.getOrDefault(scope.getKind() + "/" + scope.getNativeId(), "");
         }
 
+        /** The entities of a drive or list sent since its sweep began, on whichever pass, by kind. */
+        private Map<String, Long> sent(String kind, SweepScope sweep) {
+            Map<String, Long> sent = new TreeMap<>(counts.getOrDefault(kind + "/" + sweep.id(), Map.of()));
+            if (crawler != null && crawler.goesOn(sweep)) {
+                sweeps.get(sweep.id()).getEntityCountsMap().forEach((of, count) -> sent.merge(of, count, Long::sum));
+            }
+            return sent;
+        }
+
+        /** A page of a drive or list being swept in full was sent: where the sweep goes on. */
+        @Override
+        public void progress(SweepScope sweep, SweepProgress progress) {
+            String kind = sweep.kind() == MicrosoftEntity.EntityCase.DRIVE_ITEM ? MicrosoftKinds.DRIVE
+                    : MicrosoftKinds.LIST;
+            try {
+                CrawlCursors.requireRoute(session.config().graphBaseUrl(), sweep.id(), progress.getNextLink());
+            } catch (IllegalArgumentException e) {
+                LOG.log(System.Logger.Level.WARNING, "the sweep of {0} {1} cannot go on from its next page: {2}", kind,
+                        sweep.id(), e.getMessage());
+                return;
+            }
+            synchronized (lock) {
+                String cursor = CrawlCursors.encode(CrawlCursor.newBuilder().putSweeps(sweep.id(),
+                        progress.toBuilder().clearEntityCounts().putAllEntityCounts(sent(kind, sweep))
+                                .setSelection(selection).build()).build());
+                out.accept(ExtractEvent.newBuilder().setScopeProgress(ScopeProgress.newBuilder()
+                        .setScope(MicrosoftEntities.ref(connectionId, kind, sweep.id())).setCursor(cursor)).build());
+            }
+        }
+
         /** One drive or list sweep ended: its marker, with its cursor. */
         @Override
         public void snapshot(MicrosoftSnapshot snapshot, CrawlCursor resume) {
@@ -431,7 +523,7 @@ final class MicrosoftExtract {
                 completed(ScopeCompleted.newBuilder()
                         .setScope(scope)
                         .setSnapshotId(snapshot.getSnapshotId())
-                        .putAllEntityCounts(counts.getOrDefault(kind + "/" + nativeId, Map.of()))
+                        .putAllEntityCounts(sent(kind, sweep))
                         .setStartedAt(snapshot.getStartedAt())
                         .setCompletedAt(snapshot.getCompletedAt())
                         .addAllEnumeratedKinds(listed)

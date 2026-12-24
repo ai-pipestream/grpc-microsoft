@@ -6,14 +6,20 @@
 # around a file it makes and deletes. Removes the stack, its volumes and its
 # directory at the end. With --scale it runs MicrosoftLiveScaleIT instead,
 # which uploads SCALE_FILES numbered files (default 2000) to the site's
-# library, left there, and times passes over them.
-#   CORE_IMAGE=... SINKS_IMAGE=... CONNECTOR_IMAGE=... scripts/live-stack.sh [--scale]
+# library, left there, and times passes over them. With --sweep it runs
+# MicrosoftLiveSweepIT instead, on a stack with a second sink that it freezes:
+# that test kills the core and then the connector inside the document library
+# of a full pass and lets it go on.
+#   CORE_IMAGE=... SINKS_IMAGE=... CONNECTOR_IMAGE=... scripts/live-stack.sh [--scale | --sweep]
 # INTEGRATION_DIR is the core checkout (default ../grpc-integration). Needs
 # the MICROSOFT_ credentials and MICROSOFT_SITE_ID in the environment.
 set -euo pipefail
 task=liveStackTest
 if [[ "${1:-}" == --scale ]]; then
   task=liveStackScaleTest
+elif [[ "${1:-}" == --sweep ]]; then
+  task=liveStackSweepTest
+  export COMPOSE_PROFILES=stuck-sink
 fi
 : "${CORE_IMAGE:?CORE_IMAGE is not set}" "${SINKS_IMAGE:?SINKS_IMAGE is not set}"
 : "${CONNECTOR_IMAGE:?CONNECTOR_IMAGE is not set}" "${MICROSOFT_SITE_ID:?MICROSOFT_SITE_ID is not set}"
@@ -34,6 +40,8 @@ cleanup() {
   result=$?
   trap - EXIT
   if [[ -e "$stack/stack.env" ]]; then
+    # A failed test can leave the second sink frozen; it cannot stop then.
+    compose unpause > /dev/null 2>&1 || true
     if (( result != 0 )); then compose logs --no-color --tail 100 >&2 || true; fi
     compose down --volumes --timeout 10 || result=1
   fi

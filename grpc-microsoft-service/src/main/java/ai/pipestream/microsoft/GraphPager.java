@@ -75,6 +75,14 @@ public final class GraphPager {
                 item(item);
             }
         }
+
+        /**
+         * The elements before {@code nextLink} were handed over, and more follow.
+         *
+         * @param nextLink the {@code @odata.nextLink} of the next page
+         */
+        default void more(String nextLink) {
+        }
     }
 
     /**
@@ -198,8 +206,8 @@ public final class GraphPager {
      * Runs one delta enumeration to its delta link.
      *
      * @param fresh candidate URLs for a fresh enumeration (no token)
-     * @param startLink an already-validated delta link to resume from, or empty
-     *        for a fresh enumeration
+     * @param startLink an already-validated delta link, or next link of an earlier
+     *        enumeration, to resume from, or empty for a fresh enumeration
      * @param headers request headers ({@code Prefer}) sent on every page
      * @param visitor receives the resync notice and every element
      * @return the terminal delta link and whether a resync happened
@@ -238,6 +246,7 @@ public final class GraphPager {
             String nextLink = page.path("@odata.nextLink").asText("");
             if (!nextLink.isBlank()) {
                 next = admit(seen, nextLink);
+                visitor.more(next);
                 continue;
             }
             String deltaLink = page.path("@odata.deltaLink").asText("");

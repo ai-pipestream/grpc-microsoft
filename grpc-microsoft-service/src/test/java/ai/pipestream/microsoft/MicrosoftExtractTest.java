@@ -28,6 +28,7 @@ import ai.pipestream.microsoft.v1.DegradedProjections;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.DriveItemInclude;
 import ai.pipestream.microsoft.v1.ExtractOptions;
+import ai.pipestream.microsoft.v1.SweepProgress;
 import ai.pipestream.microsoft.v1.ListItemInclude;
 import ai.pipestream.microsoft.v1.CrawlCursor;
 import com.google.protobuf.Any;
@@ -513,6 +514,113 @@ class MicrosoftExtractTest {
 
         assertThat(pass(changed).getErrors()).isEqualTo(ItemSweep.UNREAD_LIMIT + 1);
         assertThat(PassCursors.of(changed)).containsExactly(driveCursor("drive-1", "d0"));
+    }
+
+    private static List<ScopeCursor> progress(List<ExtractEvent> events) {
+        return events.stream().filter(ExtractEvent::hasScopeProgress).map(ExtractEvent::getScopeProgress)
+                .map(at -> ScopeCursor.newBuilder().setScope(at.getScope()).setSweepCursor(at.getCursor()).build())
+                .toList();
+    }
+
+    /** A drive of three pages with a file each, whose second file cannot be read. */
+    private void stubThreePages() {
+        stubSiteA("drive-1");
+        graph.stub("/drives/drive-1/root/delta", MicrosoftFixtures.pageJson(link("drive-1", "p2"),
+                MicrosoftFixtures.fileJson("file-1", "one.txt", "drive-1")));
+        graph.stub("/drives/drive-1/root/delta?token=p2", MicrosoftFixtures.pageJson(link("drive-1", "p3"),
+                MicrosoftFixtures.fileJson("file-2", "two.txt", "drive-1")));
+        graph.stub("/drives/drive-1/root/delta?token=p3", MicrosoftFixtures.deltaJson(link("drive-1", "d1"),
+                MicrosoftFixtures.fileJson("file-3", "three.txt", "drive-1")));
+        for (String item : List.of("file-1", "file-3")) {
+            graph.stub("/drives/drive-1/items/" + item + "/listItem", "{\"fields\":{\"Notes\":\"n\"}}");
+        }
+        graph.stub("/drives/drive-1/items/file-2/listItem", FakeGraphServer.error(403, "accessDenied", Map.of()));
+    }
+
+    private ExtractRequest.Builder fullPass() {
+        return ExtractRequest.newBuilder().setConnection(siteA());
+    }
+
+    private static List<String> items(List<ExtractEvent> events) {
+        return changes(events).stream().map(change -> change.getEntity().getRef())
+                .filter(ref -> ref.getKind().equals("drive_item")).map(EntityRef::getNativeId).toList();
+    }
+
+    @Test
+    void aFullSweepSaysWhereItGoesOnAfterEachPageAndAPassGoesOnFromThere() throws Exception {
+        stubThreePages();
+        ExtractRequest request = fullPass().build();
+
+        List<ExtractEvent> events = extract(request);
+
+        List<ScopeCursor> progress = progress(events);
+        assertThat(progress).hasSize(2).allMatch(at -> at.getScope().equals(ref("drive", "drive-1")));
+        assertThat(events.stream().filter(e -> e.hasScopeProgress() || e.hasChange() && e.getChange().getEntity()
+                .getRef().getKind().equals("drive_item")).map(e -> e.hasScopeProgress() ? "progress"
+                        : e.getChange().getEntity().getRef().getNativeId()).toList())
+                .containsExactly("drive-1/file-1", "progress", "progress", "drive-1/file-3");
+        ScopeCompleted whole = marker(events, "drive", "drive-1");
+
+        graph.stub("/drives/drive-1/items/file-2/listItem", "{\"fields\":{\"Notes\":\"n\"}}");
+        List<ExtractEvent> rest = extract(request.toBuilder().addSince(progress.get(1)).build());
+
+        assertThat(items(rest)).containsExactly("drive-1/file-3");
+        assertThat(progress(rest)).isEmpty();
+        ScopeCompleted end = marker(rest, "drive", "drive-1");
+        assertThat(end.getCursor()).isEqualTo(whole.getCursor());
+        assertThat(end.getStartedAt()).isEqualTo(whole.getStartedAt());
+        assertThat(end.getEntityCountsMap()).isEqualTo(whole.getEntityCountsMap()).containsEntry("drive_item", 2L);
+        assertThat(end.getEnumeratedKindsList()).isEqualTo(whole.getEnumeratedKindsList());
+
+        List<ExtractEvent> next = extract(request.toBuilder().addSince(ScopeCursor.newBuilder()
+                .setScope(ref("drive", "drive-1")).setCursor(end.getCursor())).build());
+        assertThat(progress(next)).isEmpty();
+    }
+
+    @Test
+    void aSweepWhoseNextPageGraphNoLongerAcceptsStartsOver() {
+        for (int status : new int[] {400, 404, 410}) {
+            stubThreePages();
+            ScopeCursor at = progress(extract(fullPass().build())).getFirst();
+            graph.stub("/drives/drive-1/root/delta?token=p2", FakeGraphServer.error(status, "resyncRequired",
+                    status == 410 ? Map.of("Location", link("drive-1", "fresh")) : Map.of()));
+            String fresh = MicrosoftFixtures.deltaJson(link("drive-1", "d2"),
+                    MicrosoftFixtures.fileJson("file-1", "one.txt", "drive-1"));
+            graph.stub("/drives/drive-1/root/delta", fresh);
+            graph.stub("/drives/drive-1/root/delta?token=fresh", fresh);
+
+            List<ExtractEvent> events = extract(fullPass().addSince(at).build());
+
+            assertThat(items(events)).as("after %s", status).containsExactly("drive-1/file-1");
+            assertThat(marker(events, "drive", "drive-1").getEntityCountsMap()).containsEntry("drive_item", 1L);
+            assertThat(marker(events, "drive", "drive-1").getCursor())
+                    .isEqualTo(driveCursor("drive-1", "d2").getCursor());
+        }
+    }
+
+    @Test
+    void aPassThatReadsSomethingElseStartsTheSweepOver() {
+        stubThreePages();
+        ScopeCursor at = progress(extract(fullPass().build())).getFirst();
+
+        assertThat(items(extract(fullPass().setMetadataOnly(true).addSince(at).build())))
+                .contains("drive-1/file-1", "drive-1/file-3");
+    }
+
+    @Test
+    void refusesASweepCursorOfAnotherScopeOrThisConnectorDidNotSend() {
+        stubThreePages();
+        ScopeCursor at = progress(extract(fullPass().build())).getFirst();
+        for (ScopeCursor since : List.of(at.toBuilder().setScope(ref("drive", "drive-2")).build(),
+                at.toBuilder().clearScope().build(), at.toBuilder().setSweepCursor("page-2").build(),
+                at.toBuilder().setSweepCursor(driveCursor("drive-1", "d1").getCursor()).build(),
+                at.toBuilder().setSweepCursor(CrawlCursors.encode(CrawlCursor.newBuilder().putSweeps("drive-1",
+                        SweepProgress.newBuilder().setNextLink("https://example.invalid/").build()).build()))
+                        .build())) {
+            assertThatThrownBy(() -> extract(fullPass().addSince(since).build()))
+                    .isInstanceOfSatisfying(StatusRuntimeException.class, e ->
+                            assertThat(e.getStatus().getCode()).isEqualTo(Status.Code.INVALID_ARGUMENT));
+        }
     }
 
     @Test

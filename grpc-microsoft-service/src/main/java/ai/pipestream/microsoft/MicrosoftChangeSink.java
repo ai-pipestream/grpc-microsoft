@@ -4,6 +4,7 @@ import ai.pipestream.microsoft.v1.CrawlCursor;
 import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.MicrosoftSnapshot;
+import ai.pipestream.microsoft.v1.SweepProgress;
 import com.google.protobuf.Timestamp;
 
 /**
@@ -38,6 +39,14 @@ public interface MicrosoftChangeSink {
      *        empty when it starts over
      */
     void snapshot(MicrosoftSnapshot snapshot, CrawlCursor resume);
+
+    /**
+     * Where the full sweep of a drive or list goes on, after a page of its items.
+     *
+     * @param scope the drive or list
+     * @param progress what goes on with it, covering what was emitted before
+     */
+    void progress(SweepScope scope, SweepProgress progress);
 
     /**
      * The marker for one site whose drives, and lists when the pass covers

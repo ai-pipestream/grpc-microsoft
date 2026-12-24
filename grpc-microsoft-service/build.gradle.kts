@@ -189,3 +189,17 @@ tasks.register<Test>("liveStackTest") {
         showStandardStreams = true
     }
 }
+
+tasks.register<Test>("liveStackSweepTest") {
+    description = "Runs a full pass over the test site through the containers scripts/live-stack.sh --sweep started, kills the core and then the connector inside the document library, beside a hook that answers nothing; reads the tenant only; skips without STACK_DIR"
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    filter {
+        includeTestsMatching("ai.pipestream.microsoft.MicrosoftLiveSweepIT")
+    }
+    outputs.upToDateWhen { false }
+    testLogging {
+        showStandardStreams = true
+    }
+}

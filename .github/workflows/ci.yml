@@ -18,6 +18,10 @@ on:
         description: Run the core, the OKF sink and this connector as containers over the test site and check the OKF bundle they leave (read-only without run_live_write)
         type: boolean
         default: false
+      run_live_stack_sweep:
+        description: Run a full pass over the test site through the same containers that breaks twice inside the document library, by killing the core and then the connector, beside a hook that answers nothing (read-only; the library needs more than 400 files)
+        type: boolean
+        default: false
       run_live_stack_scale:
         description: Upload thousands of files to the test site's library (left there) and time a full pass, a pass from the cursors and a pass after changes through the core, the OKF sink and this connector in containers
         type: boolean
@@ -755,6 +759,76 @@ jobs:
             fi
           done
           scripts/live-stack.sh --scale
+
+  # A full pass over the test site through the same images that is broken twice
+  # inside the document library (scripts/live-stack.sh --sweep). Reads the
+  # tenant only.
+  live-microsoft-stack-sweep:
+    needs: [live-microsoft-write, live-microsoft-changes]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.run_live_stack_sweep }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: grpc-microsoft
+      - id: core
+        name: Pick the grpc-integration ref (same branch if it exists, else main)
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          SERVER: ${{ github.server_url }}
+          TOKEN: ${{ secrets.CICD_TOKEN || github.token }}
+          FALLBACK: ${{ env.INTEGRATION_REF }}
+        run: grpc-microsoft/scripts/core_ref.sh
+      - uses: actions/checkout@v7
+        with:
+          repository: ai-pipestream/grpc-integration
+          ref: ${{ steps.core.outputs.ref }}
+          path: grpc-integration
+          token: ${{ secrets.CICD_TOKEN || github.token }}
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the three images
+        run: |
+          init="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/forgejo-maven.gradle"
+          policy=()
+          if [ -f "$init" ]; then policy=(--secret "id=gradle-init,src=$init"); fi
+          docker buildx build --load "${policy[@]}" -f grpc-integration/Dockerfile.integration \
+            -t local/live-stack-core:ci grpc-integration
+          docker buildx build --load "${policy[@]}" -f grpc-integration/Dockerfile.sinks \
+            -t local/live-stack-sinks:ci grpc-integration
+          docker buildx build --load "${policy[@]}" --build-context integration=grpc-integration \
+            -f grpc-microsoft/Dockerfile.microsoft -t local/live-stack-connector:ci grpc-microsoft
+      - name: Live pass that breaks inside the library
+        working-directory: grpc-microsoft
+        env:
+          MICROSOFT_TENANT_ID: ${{ secrets.MICROSOFT_TENANT_ID }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+          MICROSOFT_CLIENT_SECRET: ${{ secrets.MICROSOFT_CLIENT_SECRET }}
+          MICROSOFT_CLIENT_CERT_PEM: ${{ secrets.MICROSOFT_CLIENT_CERT_PEM }}
+          MICROSOFT_SITE_ID: ${{ env.LIVE_SITE_ID }}
+          CORE_IMAGE: local/live-stack-core:ci
+          SINKS_IMAGE: local/live-stack-sinks:ci
+          CONNECTOR_IMAGE: local/live-stack-connector:ci
+        run: |
+          for name in MICROSOFT_TENANT_ID MICROSOFT_CLIENT_ID MICROSOFT_CLIENT_SECRET MICROSOFT_CLIENT_CERT_PEM; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set; the live stack run needs it"
+              exit 1
+            fi
+          done
+          scripts/live-stack.sh --sweep
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-stack-sweep
+          path: grpc-microsoft/grpc-microsoft-service/build/test-results/liveStackSweepTest/
+          if-no-files-found: ignore
 
   # Sharing link groups left on the test site by files that were deleted with
   # their link. Lists them; deletes them only with live_link_groups_delete.
