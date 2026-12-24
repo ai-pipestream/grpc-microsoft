@@ -115,4 +115,26 @@ class RecordingRoundTripTest {
                 .isInstanceOf(IOException.class).hasMessageContaining("replay mismatch");
         assertThat(replay.finish()).hasSize(2);
     }
+
+    @Test
+    void aFolderLeftOutIsInNoListing(@TempDir Path directory) throws Exception {
+        String base = fake.baseUrl();
+        fake.stub("/drives/" + DRIVE + "/root/children", FakeGraphServer.Stub.json("{\"value\":["
+                + "{\"id\":\"1\",\"webUrl\":\"https://contoso.sharepoint.com/Docs/large\"},"
+                + "{\"id\":\"2\",\"webUrl\":\"https://contoso.sharepoint.com/Docs/large/a.txt\"},"
+                + "{\"id\":\"3\",\"FileRef\":\"/Docs/large/a.txt\"},"
+                + "{\"id\":\"4\",\"webUrl\":\"https://contoso.sharepoint.com/Docs/larger/b.txt\"},"
+                + "{\"id\":\"5\",\"FileRef\":\"/Docs/c.txt\"}],\"@odata.count\":5}"));
+        RecordingTransport recorder = new RecordingTransport(
+                new WithoutFolder(RecordingTransport.http(), "large"), new RecordingScrubber(base), blobs, base);
+
+        JsonNode listing = new GraphClient(base, () -> "secret-token", AuthMode.AUTH_MODE_APPLICATION, recorder)
+                .get("/drives/" + DRIVE + "/root/children");
+        assertThat(listing.path("value").findValuesAsText("id")).containsExactly("4", "5");
+        assertThat(listing.path("@odata.count").asInt()).isEqualTo(5);
+
+        assertThat(recorder.save(directory)).isEqualTo(1);
+        JsonNode recorded = Recordings.JSON.readTree(Recordings.exchanges(directory).getFirst().toFile());
+        assertThat(recorded.path("response").path("body").path("json").path("value")).hasSize(2);
+    }
 }

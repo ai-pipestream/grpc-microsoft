@@ -37,6 +37,10 @@ A run replaces everything under `microsoft/`. Only scenarios that passed are
 saved. The manual CI job `live-microsoft-write` uploads the directory as the
 `recordings` artifact. Read the diff before committing it.
 
+The write scenarios do not see the folder `pipestream-scale` of the test site,
+which holds the files of the scale runs: `WithoutFolder` takes it out of every
+listing before the client reads and the recorder keeps it.
+
 ## Scrubbing
 
 `RecordingScrubber` replaces, with the same placeholder for the same real
