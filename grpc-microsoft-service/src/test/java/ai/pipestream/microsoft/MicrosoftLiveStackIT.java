@@ -140,9 +140,10 @@ class MicrosoftLiveStackIT {
                 return;
             }
             assertThat(last.getStatus().getResult()).as("%s", last.getStatus()).isEqualTo(OperationResult.Success);
+            // Graph's delta may name an item more than once; the last one counts.
             Map<String, CrawlItem> items = bits.stream().filter(CrawlStreamBit::hasCrawlItem)
                     .map(CrawlStreamBit::getCrawlItem)
-                    .collect(Collectors.toMap(CrawlItem::getItemId, Function.identity()));
+                    .collect(Collectors.toMap(CrawlItem::getItemId, Function.identity(), (earlier, later) -> later));
             List<Asset> driveItems = rows.values().stream()
                     .filter(row -> row.getRef().getKind().equals("drive_item")).toList();
             assertThat(items.keySet()).containsExactlyInAnyOrderElementsOf(
@@ -160,7 +161,7 @@ class MicrosoftLiveStackIT {
             report("a full crawl with the secret", items.size() + " items, each with its readers, the fixture file"
                     + " with its text");
 
-            List<IncrementalCrawlStreamBit> since = agent.crawlSince(last.getCrawlProgressMarker(), CONNECTION);
+            List<IncrementalCrawlStreamBit> since = agent.crawlSince(CopilotAgent.stored(bits), CONNECTION);
             assertThat(since.getLast().getStatus().getResult()).as("%s", since.getLast().getStatus())
                     .isEqualTo(OperationResult.Success);
             List<String> again = since.stream().filter(IncrementalCrawlStreamBit::hasCrawlItem)

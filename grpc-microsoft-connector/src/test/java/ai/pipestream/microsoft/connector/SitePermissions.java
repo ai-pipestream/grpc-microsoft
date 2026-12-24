@@ -57,9 +57,15 @@ final class SitePermissions {
                 .setCompleteness(COMPLETE).build();
     }
 
+    /** The Entra id of the user with this principal name; none without a name. */
+    static String entraId(String principalName) {
+        return principalName.isEmpty() ? "" : "id of " + principalName;
+    }
+
     static SitePrincipal user(int id, String principalName) {
         return SitePrincipal.newBuilder().setId(id).setPrincipalType(SitePrincipalType.SITE_PRINCIPAL_TYPE_USER)
-                .setLoginName("i:0#.f|membership|" + principalName).setUserPrincipalName(principalName).build();
+                .setLoginName("i:0#.f|membership|" + principalName).setUserPrincipalName(principalName)
+                .setDirectoryObjectId(entraId(principalName)).build();
     }
 
     static SitePrincipal entraGroup(int id, String objectId) {

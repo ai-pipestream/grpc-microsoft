@@ -46,7 +46,7 @@ class MicrosoftCopilotAccessTest {
         shared = graph.driveId() + "/" + file.path("id").asText();
         sharedAssignments = "/items(" + file.path("sharepointIds").path("listItemId").asText() + ")/roleassignments";
         graph.edit("/_api/web/siteusers?", body ->
-                admin = body.path("value").path(0).path("UserPrincipalName").asText());
+                admin = body.path("value").path(0).path("AadObjectId").path("NameId").asText());
         core = CorePasses.over(graph);
         agent = new CopilotAgent(TestTransport.PLAINTEXT, core.target(), CorePasses.CONNECTION);
     }
@@ -68,7 +68,7 @@ class MicrosoftCopilotAccessTest {
         List<CrawlStreamBit> bits = agent.crawl(CopilotAgent.SECRET, CorePasses.CONNECTION);
         assertThat(bits.getLast().getStatus().getResult()).as("%s", bits.getLast().getStatus())
                 .isEqualTo(OperationResult.Success);
-        return bits.getLast().getCrawlProgressMarker();
+        return CopilotAgent.stored(bits);
     }
 
     private List<IncrementalCrawlStreamBit> since(CrawlCheckpoint checkpoint) {
@@ -80,12 +80,13 @@ class MicrosoftCopilotAccessTest {
 
     /** A checkpoint after which nothing changes any more unless a test changes it. */
     private CrawlCheckpoint settled() {
-        CrawlCheckpoint checkpoint = since(full()).getLast().getCrawlProgressMarker();
+        CrawlCheckpoint full = full();
+        CrawlCheckpoint checkpoint = CopilotAgent.stored(since(full), full);
         graph.settle();
         graph.serveItem(graph.driveItem("shared.txt"));
         List<IncrementalCrawlStreamBit> quiet = since(checkpoint);
         assertThat(quiet).hasSize(1);
-        return quiet.getLast().getCrawlProgressMarker();
+        return CopilotAgent.stored(quiet, checkpoint);
     }
 
     private static Consumer<ObjectNode> addGroup(String objectId) {
@@ -130,12 +131,13 @@ class MicrosoftCopilotAccessTest {
         graph.edit(sharedAssignments, body -> ((ArrayNode) body.path("value"))
                 .removeIf(node -> node.path("PrincipalId").asInt() == 77));
 
-        List<IncrementalCrawlStreamBit> removed = since(granted.getLast().getCrawlProgressMarker());
+        CrawlCheckpoint afterGrant = CopilotAgent.stored(granted, checkpoint);
+        List<IncrementalCrawlStreamBit> removed = since(afterGrant);
 
         assertThat(readers(removed)).containsOnlyKeys(shared);
         assertThat(readers(removed).get(shared)).contains("Grant User " + admin)
                 .doesNotContain("Grant Group " + GROUP);
-        assertThat(since(removed.getLast().getCrawlProgressMarker())).as("nothing changed since").hasSize(1);
+        assertThat(since(CopilotAgent.stored(removed, afterGrant))).as("nothing changed since").hasSize(1);
     }
 
     @Test
@@ -162,7 +164,7 @@ class MicrosoftCopilotAccessTest {
         assertThat(refused.getFirst().getStatus().getResult()).isEqualTo(OperationResult.PartialSuccess);
         assertThat(refused.getFirst().getStatus().getStatusMessage()).contains("readers of " + shared);
 
-        List<IncrementalCrawlStreamBit> read = since(refused.getLast().getCrawlProgressMarker());
+        List<IncrementalCrawlStreamBit> read = since(CopilotAgent.stored(refused, checkpoint));
 
         assertThat(readers(read)).containsOnlyKeys(shared);
         assertThat(readers(read).get(shared)).contains("Grant User " + admin);

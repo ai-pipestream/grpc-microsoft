@@ -24,8 +24,8 @@
             "displayName" : "Identity 2"
           }
         },
-        "createdDateTime" : "2026-12-22T20:48:39Z",
-        "eTag" : "\"{00000000-0000-4000-8000-000000000342},3\"",
+        "createdDateTime" : "2026-12-24T19:36:07Z",
+        "eTag" : "\"{00000000-0000-4000-8000-000000000368},3\"",
         "id" : "item-0013",
         "lastModifiedBy" : {
           "application" : {
@@ -36,28 +36,28 @@
             "displayName" : "Identity 2"
           }
         },
-        "lastModifiedDateTime" : "2026-12-22T20:48:40Z",
+        "lastModifiedDateTime" : "2026-12-24T19:36:08Z",
         "name" : "with-fields.txt",
         "parentReference" : {
           "driveType" : "documentLibrary",
           "driveId" : "b!drive-0013",
           "id" : "item-0002",
-          "name" : "pipestreamlivewrite20261222204608203c5e6blib",
+          "name" : "pipestreamlivewrite20261224193344668a7673lib",
           "path" : "/drives/b!drive-0013/root:",
           "siteId" : "00000000-0000-4000-8000-000000000001"
         },
         "webUrl" : "https://redacted.example/url/253",
-        "cTag" : "\"c:{00000000-0000-4000-8000-000000000342},1\"",
+        "cTag" : "\"c:{00000000-0000-4000-8000-000000000368},1\"",
         "file" : {
           "fileExtension" : ".txt",
           "hashes" : {
-            "quickXorHash" : "7ePrazZycUfDu9vHUdt+kYWqXyA="
+            "quickXorHash" : "fWPof7ZyfUfDutd3Udp28b+r1yQ="
           },
           "mimeType" : "text/plain"
         },
         "fileSystemInfo" : {
-          "createdDateTime" : "2026-12-22T20:48:39Z",
-          "lastModifiedDateTime" : "2026-12-22T20:48:40Z"
+          "createdDateTime" : "2026-12-24T19:36:07Z",
+          "lastModifiedDateTime" : "2026-12-24T19:36:08Z"
         },
         "isAuthoritative" : false,
         "shared" : {

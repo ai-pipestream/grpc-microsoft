@@ -23,6 +23,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -39,8 +40,8 @@ class CrawlItemMapperTest {
         for (int i = 0; i < count; i++) {
             list.addEntries(AccessControlEntry.newBuilder().setAccessType(AccessControlEntry.AclAccessType.Grant)
                     .setPrincipal(Principal.newBuilder().setType(Principal.PrincipalType.User)
-                            .setValue("reader-" + i + "@contoso.com")
-                            .setIdentityType(Principal.IdentityType.UserPrincipalName)));
+                            .setValue(new UUID(0, i).toString())
+                            .setIdentityType(Principal.IdentityType.AadId)));
         }
         return new AccessLists.ItemAccess(list.build(), List.of());
     }

@@ -39,7 +39,7 @@
           "status" : 204,
           "headers" : {
             "Cache-Control" : "no-store, no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000317"
+            "SPLogId" : "00000000-0000-4000-8000-000000000343"
           },
           "body" : null
         }, {
@@ -48,18 +48,18 @@
           "headers" : {
             "Location" : "https://redacted.example/url/243",
             "Cache-Control" : "no-store, no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000318",
-            "SPRequestDuration" : "186",
+            "SPLogId" : "00000000-0000-4000-8000-000000000344",
+            "SPRequestDuration" : "251",
             "OData-Version" : "4.0",
             "Content-Type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8",
-            "ETag" : "\"{00000000-0000-4000-8000-000000000319},1\""
+            "ETag" : "\"{00000000-0000-4000-8000-000000000345},1\""
           },
           "body" : {
             "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0001')/children/$entity",
-            "@odata.etag" : "\"{00000000-0000-4000-8000-000000000319},1\"",
-            "eTag" : "\"{00000000-0000-4000-8000-000000000319},1\"",
-            "lastModifiedDateTime" : "2026-12-22T20:48:32Z",
-            "createdDateTime" : "2026-12-22T20:48:32Z",
+            "@odata.etag" : "\"{00000000-0000-4000-8000-000000000345},1\"",
+            "eTag" : "\"{00000000-0000-4000-8000-000000000345},1\"",
+            "lastModifiedDateTime" : "2026-12-24T19:36:02Z",
+            "createdDateTime" : "2026-12-24T19:36:02Z",
             "id" : "item-0012",
             "name" : "batch-b",
             "size" : 0,
@@ -91,7 +91,7 @@
               "driveId" : "b!drive-0001",
               "driveType" : "documentLibrary",
               "id" : "item-0001",
-              "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261222-204608-203c5e6b",
+              "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261224-193344-668a7673",
               "sharepointIds" : {
                 "listId" : "00000000-0000-4000-8000-000000000008",
                 "listItemUniqueId" : "00000000-0000-4000-8000-000000000006",
@@ -102,8 +102,8 @@
               }
             },
             "fileSystemInfo" : {
-              "createdDateTime" : "2026-12-22T20:48:32Z",
-              "lastModifiedDateTime" : "2026-12-22T20:48:32Z"
+              "createdDateTime" : "2026-12-24T19:36:02Z",
+              "lastModifiedDateTime" : "2026-12-24T19:36:02Z"
             },
             "folder" : {
               "childCount" : 0

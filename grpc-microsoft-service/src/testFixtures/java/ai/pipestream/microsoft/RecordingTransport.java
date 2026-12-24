@@ -46,9 +46,12 @@ final class RecordingTransport implements GraphTransport {
     /** A transport that records what a new {@link HttpClient} exchanges. */
     static RecordingTransport overHttp(RecordingScrubber scrubber, Map<String, byte[]> blobs,
             String graphBaseUrl) {
-        return new RecordingTransport(
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build()::send,
-                scrubber, blobs, graphBaseUrl);
+        return new RecordingTransport(http(), scrubber, blobs, graphBaseUrl);
+    }
+
+    /** Sends requests with a new {@link HttpClient}. */
+    static GraphTransport http() {
+        return HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build()::send;
     }
 
     @Override

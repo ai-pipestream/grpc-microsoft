@@ -1,7 +1,11 @@
 package ai.pipestream.microsoft.connector;
 
+import ai.pipestream.integration.v1.EntityError;
+import ai.pipestream.integration.v1.EntityRef;
+import ai.pipestream.integration.v1.Run;
 import ai.pipestream.integration.v1.RunState;
 import ai.pipestream.integration.v1.ScopeCursor;
+import ai.pipestream.integration.v1.StartExtractRequest;
 import ai.pipestream.microsoft.v1.ExtractOptions;
 import ai.pipestream.microsoft.v1.SiteRoleAssignment;
 import io.grpc.ManagedChannel;
@@ -24,6 +28,7 @@ import microsoft.graph.connectors.contracts.grpc.GetIncrementalCrawlStreamReques
 import microsoft.graph.connectors.contracts.grpc.HealthCheckRequest;
 import microsoft.graph.connectors.contracts.grpc.IncrementalCrawlStreamBit;
 import microsoft.graph.connectors.contracts.grpc.OperationResult;
+import microsoft.graph.connectors.contracts.grpc.OperationStatus;
 import microsoft.graph.connectors.contracts.grpc.Principal;
 import microsoft.graph.connectors.contracts.grpc.RefreshAccessTokenRequest;
 import microsoft.graph.connectors.contracts.grpc.ValidateAuthenticationRequest;
@@ -172,6 +177,7 @@ class ConnectorServicesTest {
 
     @Test
     void incrementalCrawlResumesFromTheStoredCursors() {
+        core.changes.add(FakeIntegrationCore.upsertFile("file-2", "more-notes.txt"));
         List<ScopeCursor> stored = List.of(FakeIntegrationCore.cursor("cursor-0"));
         core.cursors.clear();
         core.cursors.add(FakeIntegrationCore.cursor("cursor-2"));
@@ -188,16 +194,20 @@ class ConnectorServicesTest {
         assertThat(bits).allMatch(bit -> bit.getStatus().getResult() == OperationResult.Success);
         // A checkpoint written before the run ends still names the cursors
         // the run started from: a crawl resumed from it replays this pass.
-        assertThat(bits.subList(0, bits.size() - 1))
+        assertThat(bits.subList(0, bits.size() - 2))
                 .isNotEmpty()
                 .allMatch(IncrementalCrawlStreamBit::hasCrawlItem)
                 .extracting(bit -> cursorsOf(bit.getCrawlProgressMarker()))
                 .containsOnly(stored);
-        assertThat(cursorsOf(bits.get(bits.size() - 1).getCrawlProgressMarker())).isEqualTo(core.cursors);
+        assertThat(bits.subList(bits.size() - 2, bits.size()))
+                .extracting(bit -> cursorsOf(bit.getCrawlProgressMarker())).containsOnly(core.cursors);
+        assertThat(bits.get(bits.size() - 2).hasCrawlItem())
+                .as("the agent stores no checkpoint of a bit without an item").isTrue();
     }
 
     @Test
     void incrementalCrawlWithoutACursorIsAFullEnumeration() {
+        core.changes.add(FakeIntegrationCore.upsertFile("file-2", "more-notes.txt"));
         List<IncrementalCrawlStreamBit> bits = incremental(GetIncrementalCrawlStreamRequest.newBuilder().setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                 .setCustomConfiguration(config())
                 .setPreviousCrawlStartTimeInUtc(com.google.protobuf.Timestamp.newBuilder().setSeconds(1_700_000_000))
@@ -206,25 +216,33 @@ class ConnectorServicesTest {
         assertThat(core.startRequests.get(0).getSinceList()).isEmpty();
         // The previous crawl's start time is not a resume cursor and is
         // never stored as one.
-        assertThat(bits.subList(0, bits.size() - 1))
+        assertThat(bits.subList(0, bits.size() - 2))
+                .isNotEmpty()
                 .extracting(bit -> bit.getCrawlProgressMarker().getCustomMarkerData())
                 .containsOnly("");
-        assertThat(cursorsOf(bits.get(bits.size() - 1).getCrawlProgressMarker())).isEqualTo(core.cursors);
+        assertThat(bits.subList(bits.size() - 2, bits.size()))
+                .extracting(bit -> cursorsOf(bit.getCrawlProgressMarker())).containsOnly(core.cursors);
+        assertThat(bits.get(bits.size() - 2).hasCrawlItem())
+                .as("the agent stores no checkpoint of a bit without an item").isTrue();
     }
 
     @Test
     void fullCrawlEnumeratesEverythingAndKeepsTheStoredCursorsUntilItEnds() {
+        core.changes.add(FakeIntegrationCore.upsertFile("file-2", "more-notes.txt"));
         CrawlCheckpoint stored = marker(List.of(FakeIntegrationCore.cursor("cursor-0")));
 
         List<CrawlStreamBit> bits = fullCrawl(stored);
 
         // A full crawl never asks for a delta pass.
         assertThat(core.startRequests.get(0).getSinceList()).isEmpty();
-        assertThat(bits.subList(0, bits.size() - 1))
+        assertThat(bits.subList(0, bits.size() - 2))
                 .isNotEmpty()
                 .extracting(bit -> bit.getCrawlProgressMarker().getCustomMarkerData())
                 .containsOnly(stored.getCustomMarkerData());
-        assertThat(cursorsOf(bits.get(bits.size() - 1).getCrawlProgressMarker())).isEqualTo(core.cursors);
+        assertThat(bits.subList(bits.size() - 2, bits.size()))
+                .extracting(bit -> cursorsOf(bit.getCrawlProgressMarker())).containsOnly(core.cursors);
+        assertThat(bits.get(bits.size() - 2).hasCrawlItem())
+                .as("the agent stores no checkpoint of a bit without an item").isTrue();
     }
 
     @Test
@@ -265,7 +283,7 @@ class ConnectorServicesTest {
                 .singleElement().satisfies(entry -> {
                     assertThat(entry.getAccessType()).isEqualTo(AccessControlEntry.AclAccessType.Grant);
                     assertThat(entry.getPrincipal().getType()).isEqualTo(Principal.PrincipalType.User);
-                    assertThat(entry.getPrincipal().getValue()).isEqualTo(SitePermissions.READER);
+                    assertThat(entry.getPrincipal().getValue()).isEqualTo(SitePermissions.entraId(SitePermissions.READER));
                 });
         assertThat(changed).hasSize(2);
         assertThat(changed.getFirst().getCrawlItem().getContentItem())
@@ -325,6 +343,63 @@ class ConnectorServicesTest {
         assertThat(changed.getLast().getStatus().getResult()).isEqualTo(OperationResult.PartialSuccess);
         assertThat(changed.getLast().getStatus().getStatusMessage()).contains("2 could not be read");
         assertThat(cursorsOf(changed.getLast().getCrawlProgressMarker())).isEqualTo(core.cursors);
+    }
+
+    @Test
+    void theEndOfACrawlNamesWhatItCouldNotReadAndWhy() {
+        for (int drive = 1; drive <= 5; drive++) {
+            core.unread.add(EntityError.newBuilder()
+                    .setRef(EntityRef.newBuilder().setKind("drive").setNativeId("drive-" + drive))
+                    .setStatus(com.google.rpc.Status.newBuilder().setCode(Status.Code.NOT_FOUND.value())
+                            .setMessage("the drive has no folder /Shaerd")).build());
+        }
+
+        assertThat(fullCrawl(CrawlCheckpoint.getDefaultInstance()).getLast().getStatus().getStatusMessage())
+                .contains("5 could not be read: drive drive-1: the drive has no folder /Shaerd; drive drive-2",
+                        "drive-3", "and 2 more")
+                .doesNotContain("drive-4");
+    }
+
+    @Test
+    void aSecondStreamOfTheSameCrawlFollowsTheRunOfTheFirst() {
+        List<CrawlStreamBit> first = fullCrawl(CrawlCheckpoint.getDefaultInstance());
+        core.active = Run.newBuilder().setRunId("run-1").setRequest(core.startRequests.getFirst()).build();
+
+        assertThat(fullCrawl(CrawlCheckpoint.getDefaultInstance())).isEqualTo(first);
+    }
+
+    @Test
+    void aCrawlWhileAnotherRunCoversTheConnectionIsTriedAgainLater() {
+        core.active = Run.newBuilder().setRunId("run-9")
+                .setRequest(StartExtractRequest.newBuilder().setConnectionId(FakeIntegrationCore.CONNECTION)).build();
+
+        // GCA gives a connection up after a ValidationFailure.
+        assertThat(fullCrawl(CrawlCheckpoint.getDefaultInstance())).singleElement().satisfies(bit -> {
+            assertThat(bit.getStatus().getResult()).isEqualTo(OperationResult.DatasourceError);
+            assertThat(bit.getStatus().getStatusMessage()).contains("run-9");
+            assertThat(bit.getStatus().getRetryInfo().getNumberOfRetries()).isPositive();
+            assertThat(bit.getStatus().getRetryInfo().getPauseBetweenRetriesInMilliseconds()).isPositive();
+        });
+        assertThat(incremental(GetIncrementalCrawlStreamRequest.newBuilder()
+                .setAuthenticationData(FakeIntegrationCore.CREDENTIALS).setCustomConfiguration(config()).build()))
+                .singleElement().satisfies(bit -> assertThat(bit.getStatus().getResult())
+                        .isEqualTo(OperationResult.DatasourceError));
+    }
+
+    @Test
+    void aFolderNoDocumentLibraryHasFailsValidation() {
+        assertThat(validated("/Shared").getResult()).isEqualTo(OperationResult.Success);
+        assertThat(validated("/Shared").getStatusMessage()).contains("/Shared");
+        assertThat(validated("/Shaerd").getResult()).isEqualTo(OperationResult.ValidationFailure);
+        assertThat(validated("/Shaerd").getStatusMessage()).contains("/Shaerd", FakeIntegrationCore.CONNECTION);
+    }
+
+    private OperationStatus validated(String folderPath) {
+        return management.validateCustomConfiguration(ValidateCustomConfigurationRequest.newBuilder()
+                .setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
+                .setCustomConfiguration(CustomConfiguration.newBuilder().setConfiguration("{\"connectionId\":\""
+                        + FakeIntegrationCore.CONNECTION + "\",\"folderPath\":\"" + folderPath + "\"}"))
+                .build()).getStatus();
     }
 
     @Test

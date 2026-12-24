@@ -1988,7 +1988,6 @@ final class WriteScenarios {
                 check(entity.getSiteAcl().getCompleteness()
                         == AclCompleteness.ACL_COMPLETENESS_COMPLETE,
                         "role assignments are not complete");
-                check(entity.getSiteAcl().getAssignmentsCount() > 0, "role assignments are empty");
                 for (SiteRoleAssignment assignment : entity.getSiteAcl().getAssignmentsList()) {
                     checkPrincipal(assignment.getMember());
                     if (assignment.getMember().getPrincipalType()
@@ -2004,7 +2003,9 @@ final class WriteScenarios {
                 "the site's administrators were not emitted");
         check(admins > 0, "the site has no administrator");
         for (String acl : List.of(siteAcl, itemAcl, folderAcl)) {
-            check(entities.containsKey("SITE_ACL " + acl), "expected role assignments were not emitted");
+            ai.pipestream.microsoft.v1.MicrosoftEntity assignments = entities.get("SITE_ACL " + acl);
+            check(assignments != null, "expected role assignments were not emitted");
+            check(assignments.getSiteAcl().getAssignmentsCount() > 0, "role assignments are empty");
         }
         ai.pipestream.microsoft.v1.MicrosoftEntity list = entities.get("LIST " + listId);
         check(list != null && list.getList().getAclOwnerId().equals(siteAcl),

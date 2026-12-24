@@ -5,7 +5,10 @@ import ai.pipestream.integration.v1.Change;
 import ai.pipestream.integration.v1.ChangeOperation;
 import ai.pipestream.integration.v1.ConnectorDescriptor;
 import ai.pipestream.integration.v1.ConnectorRegistration;
+import ai.pipestream.integration.v1.DiscoverEntitiesRequest;
+import ai.pipestream.integration.v1.DiscoverEntitiesResponse;
 import ai.pipestream.integration.v1.Entity;
+import ai.pipestream.integration.v1.EntityError;
 import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.integration.v1.EntityServiceGrpc;
 import ai.pipestream.integration.v1.ExtractCompleted;
@@ -28,18 +31,19 @@ import ai.pipestream.integration.v1.StartExtractResponse;
 import ai.pipestream.integration.v1.WatchRunRequest;
 import ai.pipestream.integration.v1.WatchRunResponse;
 import ai.pipestream.microsoft.v1.Deleted;
+import ai.pipestream.microsoft.v1.DiscoverOptions;
 import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.FileFacet;
 import ai.pipestream.server.GrpcTransport;
 import com.google.protobuf.Any;
 import com.google.protobuf.ByteString;
+import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Timestamp;
+import com.google.rpc.ErrorInfo;
 import io.grpc.Server;
 import io.grpc.Status;
+import io.grpc.protobuf.StatusProto;
 import io.grpc.stub.StreamObserver;
-import microsoft.graph.connectors.contracts.grpc.AuthenticationData;
-import microsoft.graph.connectors.contracts.grpc.BasicCredential;
-
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +51,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import microsoft.graph.connectors.contracts.grpc.AuthenticationData;
+import microsoft.graph.connectors.contracts.grpc.BasicCredential;
 
 /**
  * The connector platform's core as the adapter sees it: the catalog lists
@@ -80,6 +86,12 @@ final class FakeIntegrationCore {
     String runError = "";
     /** Whether a run sends its terminal frame. */
     boolean completes = true;
+    /** What every run could not read, streamed after {@link #changes}. */
+    final List<EntityError> unread = new ArrayList<>();
+    /** The folders of the connection's one document library. */
+    final List<String> folders = new ArrayList<>(List.of("/Shared"));
+    /** The run in progress, which keeps every other from starting when set. */
+    Run active;
     /** Refuses StartExtract when set. */
     Status startError;
     /** Bytes ReadContent returns, by native id; an id without bytes answers NOT_FOUND. */
@@ -229,6 +241,14 @@ final class FakeIntegrationCore {
                 observer.onError(startError.asRuntimeException());
                 return;
             }
+            if (active != null) {
+                observer.onError(StatusProto.toStatusRuntimeException(com.google.rpc.Status.newBuilder()
+                        .setCode(Status.Code.FAILED_PRECONDITION.value())
+                        .setMessage("run " + active.getRunId() + " is running over that scope")
+                        .addDetails(Any.pack(ErrorInfo.newBuilder().setReason("RUN_ACTIVE")
+                                .putMetadata("run_id", active.getRunId()).build())).build()));
+                return;
+            }
             observer.onNext(StartExtractResponse.newBuilder()
                     .setRun(Run.newBuilder().setRunId("run-" + startRequests.size())
                             .setConnectionId(request.getConnectionId()).setState(RunState.RUN_STATE_RUNNING))
@@ -245,6 +265,10 @@ final class FakeIntegrationCore {
                 observer.onNext(WatchRunResponse.newBuilder().setSequence(++sequence)
                         .setConnector(ExtractEvent.newBuilder().setChange(change)).build());
             }
+            for (EntityError error : unread) {
+                observer.onNext(WatchRunResponse.newBuilder().setSequence(++sequence)
+                        .setConnector(ExtractEvent.newBuilder().setEntityError(error)).build());
+            }
             for (ScopeCursor cursor : endState == RunState.RUN_STATE_COMPLETED ? cursors : List.<ScopeCursor>of()) {
                 observer.onNext(WatchRunResponse.newBuilder().setSequence(++sequence)
                         .setConnector(ExtractEvent.newBuilder().setScopeCompleted(ScopeCompleted.newBuilder()
@@ -253,7 +277,7 @@ final class FakeIntegrationCore {
             if (completes) {
                 observer.onNext(WatchRunResponse.newBuilder().setSequence(++sequence)
                         .setCompleted(ExtractCompleted.newBuilder().setRunId(request.getRunId())
-                                .setErrors(errors)
+                                .setErrors(errors + unread.size())
                                 .setState(endState))
                         .build());
             }
@@ -262,6 +286,11 @@ final class FakeIntegrationCore {
 
         @Override
         public void getRun(GetRunRequest request, StreamObserver<GetRunResponse> observer) {
+            if (active != null && active.getRunId().equals(request.getRunId())) {
+                observer.onNext(GetRunResponse.newBuilder().setRun(active).build());
+                observer.onCompleted();
+                return;
+            }
             observer.onNext(GetRunResponse.newBuilder().setRun(Run.newBuilder().setRunId(request.getRunId())
                     .setState(endState).setError(com.google.rpc.Status.newBuilder().setMessage(runError))).build());
             observer.onCompleted();
@@ -279,6 +308,24 @@ final class FakeIntegrationCore {
             observer.onNext(ReadContentResponse.newBuilder().setChunk(bytes.substring(0, half)).build());
             observer.onNext(ReadContentResponse.newBuilder().setChunk(bytes.substring(half)).build());
             observer.onCompleted();
+        }
+
+        @Override
+        public void discoverEntities(DiscoverEntitiesRequest request,
+                StreamObserver<DiscoverEntitiesResponse> observer) {
+            try {
+                String folder = request.getOptions().is(DiscoverOptions.class)
+                        ? request.getOptions().unpack(DiscoverOptions.class).getFolderPath() : "";
+                if (folder.isEmpty() || folders.contains(folder)) {
+                    observer.onNext(DiscoverEntitiesResponse.newBuilder().setEntity(Entity.newBuilder()
+                            .setRef(EntityRef.newBuilder().setConnectorId("microsoft").setConnectionId(CONNECTION)
+                                    .setKind(request.hasParent() ? "drive" : "site")
+                                    .setNativeId(request.hasParent() ? "drive-1" : "site-1"))).build());
+                }
+                observer.onCompleted();
+            } catch (InvalidProtocolBufferException e) {
+                observer.onError(Status.INVALID_ARGUMENT.asRuntimeException());
+            }
         }
 
         @Override

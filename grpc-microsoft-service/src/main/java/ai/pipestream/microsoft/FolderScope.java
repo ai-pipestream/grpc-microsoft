@@ -31,14 +31,41 @@ final class FolderScope {
         }
     }
 
+    /** The drive holds no folder at the path a pass is restricted to. */
+    static final class MissingFolderException extends GraphClient.GraphApiException {
+
+        private static final long serialVersionUID = 1L;
+
+        MissingFolderException(String folderPath) {
+            super(404, "itemNotFound", "the drive has no folder " + folderPath);
+        }
+    }
+
+    /**
+     * The scope of a folder of a drive.
+     *
+     * @param folderPath the folder's path; blank or {@code "/"} for the whole drive
+     * @throws MissingFolderException when the drive has no folder there
+     */
     static FolderScope of(GraphPager pager, String driveId, String folderPath)
             throws IOException, InterruptedException {
         if (GraphPaths.encodePath(folderPath).isEmpty()) {
             return new FolderScope(pager, driveId, null);
         }
-        JsonNode folder = pager.get(List.of(GraphPaths.itemByPath(driveId, folderPath)
-                + "?$select=id"), Map.of());
-        return new FolderScope(pager, driveId, folder.path("id").asText());
+        JsonNode item;
+        try {
+            item = pager.get(List.of(GraphPaths.itemByPath(driveId, folderPath)
+                    + "?$select=id,file"), Map.of());
+        } catch (GraphClient.GraphApiException e) {
+            if (e.status() == 404) {
+                throw new MissingFolderException(folderPath);
+            }
+            throw e;
+        }
+        if (item.has("file")) {
+            throw new MissingFolderException(folderPath);
+        }
+        return new FolderScope(pager, driveId, item.path("id").asText());
     }
 
     boolean contains(DriveItem item) throws IOException, InterruptedException {

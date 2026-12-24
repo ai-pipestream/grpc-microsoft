@@ -64,6 +64,12 @@ class MicrosoftLiveWriteIT {
     /** Environment switch that allows writing to the tenant. */
     static final String ENV_LIVE_WRITE = "MICROSOFT_LIVE_WRITE";
 
+    /**
+     * Folders of the test site the scenarios do not see: the scale runs' files, and what the Graph connector agent
+     * crawls.
+     */
+    private static final String[] OTHER_FOLDERS = {"pipestream-scale", "coplot-gca-test"};
+
     private static final String TAG = "[MicrosoftLiveWriteIT] ";
 
     /** How long after its run started a test folder is taken to be left behind. */
@@ -159,7 +165,8 @@ class MicrosoftLiveWriteIT {
         Map<String, byte[]> blobs = new ConcurrentHashMap<>();
         RecordingScrubber scrubber = new RecordingScrubber(graphBaseUrl);
         scrubber.joinProof(System.getenv("JOIN_PROOF_EMAIL"));
-        RecordingTransport recorder = RecordingTransport.overHttp(scrubber, blobs, graphBaseUrl);
+        RecordingTransport recorder = new RecordingTransport(
+                new WithoutFolder(RecordingTransport.http(), OTHER_FOLDERS), scrubber, blobs, graphBaseUrl);
         GraphClient client = new GraphClient(graphBaseUrl, bearer, AuthMode.AUTH_MODE_APPLICATION,
                 recorder, Recordings.IN_ORDER);
         String suffix = SUFFIX_TIME.format(Instant.now()) + "-"

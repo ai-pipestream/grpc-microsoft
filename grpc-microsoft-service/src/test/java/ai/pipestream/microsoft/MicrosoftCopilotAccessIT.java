@@ -132,7 +132,7 @@ class MicrosoftCopilotAccessIT {
         folder = "/drives/" + driveId + "/items/" + file.path("parentReference").path("id").asText();
         String itemId = driveId + "/" + fileId;
         List<String> admins = payload("site_admins", "site_admins/" + siteId, SiteAdmins.class).getAdminsList()
-                .stream().map(SitePrincipal::getUserPrincipalName).filter(user -> !user.isEmpty())
+                .stream().map(SitePrincipal::getDirectoryObjectId).filter(user -> !user.isEmpty())
                 .map(user -> "Grant User " + user).toList();
         assertThat(admins).as("the administrators of the test site").isNotEmpty();
 
@@ -149,7 +149,7 @@ class MicrosoftCopilotAccessIT {
                 + " administrator(s) among them");
 
         letOneGroupRead(listItem(driveId, fileId));
-        Crawled alone = crawlUntil(full.getLast().getCrawlProgressMarker(), itemId,
+        Crawled alone = crawlUntil(CopilotAgent.stored(full), itemId,
                 readers -> List.copyOf(readers).equals(admins));
         report("the file with role assignments of its own, for an empty group", "administrators alone, crawl "
                 + alone.crawls());
@@ -157,8 +157,8 @@ class MicrosoftCopilotAccessIT {
         String entraGroup = entraGroup();
         List<String> owners = StreamSupport.stream(graph.get("/groups/" + entraGroup
                         + "/owners?$select=id,userPrincipalName").path("value").spliterator(), false)
-                .map(owner -> owner.path("userPrincipalName").asText("")).filter(owner -> !owner.isEmpty())
-                .map(owner -> "Grant User " + owner).toList();
+                .filter(owner -> !owner.path("userPrincipalName").asText("").isEmpty())
+                .map(owner -> "Grant User " + owner.path("id").asText()).toList();
         SitePrincipal members = join(GROUP_CLAIM + entraGroup);
         SitePrincipal claim = join(GROUP_CLAIM + entraGroup + "_o");
         assertThat(claim.getDirectoryGroupOwners()).isTrue();
@@ -189,7 +189,7 @@ class MicrosoftCopilotAccessIT {
                 return;
             }
             assertThat(Instant.now()).as("the delete does not show").isBefore(end);
-            checkpoint = bits.getLast().getCrawlProgressMarker();
+            checkpoint = CopilotAgent.stored(bits, checkpoint);
             Thread.sleep(BETWEEN_CRAWLS);
         }
     }
@@ -213,13 +213,15 @@ class MicrosoftCopilotAccessIT {
         List<CrawlStreamBit> full = agent.crawl(CopilotAgent.SECRET, CorePasses.CONNECTION);
         assertThat(full.getLast().getStatus().getResult()).as("%s", full.getLast().getStatus())
                 .isEqualTo(OperationResult.Success);
+        // Graph's delta may name an item more than once; the last one counts.
         Map<String, List<String>> readers = full.stream().filter(CrawlStreamBit::hasCrawlItem)
                 .collect(Collectors.toMap(bit -> bit.getCrawlItem().getItemId(),
-                        bit -> CopilotAgent.readers(bit.getCrawlItem().getContentItem())));
+                        bit -> CopilotAgent.readers(bit.getCrawlItem().getContentItem()),
+                        (earlier, later) -> later));
         assertThat(readers.get(driveId + "/" + closed)).contains(entry);
         assertThat(readers.get(itemId)).isNotEmpty().doesNotContain(entry);
 
-        Crawled moved = crawlUntil(move(driveId, open, closed, full.getLast().getCrawlProgressMarker()), itemId,
+        Crawled moved = crawlUntil(move(driveId, open, closed, CopilotAgent.stored(full)), itemId,
                 list -> list.contains(entry));
         report("a folder moved into one the group may read", "the file in it has the group, crawl "
                 + moved.crawls());
@@ -294,7 +296,7 @@ class MicrosoftCopilotAccessIT {
             Optional<List<String>> readers = bits.stream()
                     .filter(bit -> bit.getCrawlItem().getItemId().equals(itemId))
                     .map(bit -> CopilotAgent.readers(bit.getCrawlItem().getContentItem())).findFirst();
-            from = bits.getLast().getCrawlProgressMarker();
+            from = CopilotAgent.stored(bits, from);
             if (readers.isPresent() && expected.test(readers.get())) {
                 return new Crawled(readers.get(), from, crawls);
             }

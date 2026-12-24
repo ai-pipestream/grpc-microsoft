@@ -155,7 +155,10 @@ class SiteSecurityRpcTest {
         fake.stub(WEB + "/web/sitegroups/getbyid(5)/users", """
                 {"value":[
                  {"Id":11,"LoginName":"i:0#.f|membership|ada@contoso.com","Title":"Ada","PrincipalType":1,
-                  "Email":"ada@contoso.com","UserPrincipalName":"ada@contoso.com","IsSiteAdmin":true},
+                  "Email":"ada@contoso.com","UserPrincipalName":"ada@contoso.com","IsSiteAdmin":true,
+                  "AadObjectId":{"NameId":"1B4E28BA-2FA1-41D2-883F-0016D3CCA427","NameIdIssuer":"urn:federation:microsoftonline"}},
+                 {"Id":15,"LoginName":"i:0i.t|00000003-0000-0ff1-ce00-000000000000|app@sharepoint","Title":"SharePoint App",
+                  "PrincipalType":1,"AadObjectId":null},
                  {"Id":12,"LoginName":"c:0t.c|tenant|0f8fad5b-d9cb-469f-a165-70867728950e","Title":"Engineers",
                   "PrincipalType":4},
                  {"Id":13,"LoginName":"c:0o.c|federateddirectoryclaimprovider|7c9e6679-7425-40de-944b-e07fc1f90ae7_o",
@@ -167,15 +170,17 @@ class SiteSecurityRpcTest {
                 .setSiteId("s1").setGroupId(5).build())).stream().map(r -> r.getMember()).toList();
 
         assertThat(members).extracting(SitePrincipal::getPrincipalType).containsExactly(
-                SitePrincipalType.SITE_PRINCIPAL_TYPE_USER, SitePrincipalType.SITE_PRINCIPAL_TYPE_SECURITY_GROUP,
+                SitePrincipalType.SITE_PRINCIPAL_TYPE_USER, SitePrincipalType.SITE_PRINCIPAL_TYPE_USER,
+                SitePrincipalType.SITE_PRINCIPAL_TYPE_SECURITY_GROUP,
                 SitePrincipalType.SITE_PRINCIPAL_TYPE_SECURITY_GROUP,
                 SitePrincipalType.SITE_PRINCIPAL_TYPE_SECURITY_GROUP);
         assertThat(members.get(0).getUserPrincipalName()).isEqualTo("ada@contoso.com");
         assertThat(members.get(0).getSiteAdmin()).isTrue();
-        assertThat(members).extracting(SitePrincipal::getDirectoryObjectId).containsExactly("",
+        assertThat(members).extracting(SitePrincipal::getDirectoryObjectId).containsExactly(
+                "1b4e28ba-2fa1-41d2-883f-0016d3cca427", "",
                 "0f8fad5b-d9cb-469f-a165-70867728950e", "7c9e6679-7425-40de-944b-e07fc1f90ae7", "");
         assertThat(members).extracting(SitePrincipal::getDirectoryGroupOwners)
-                .containsExactly(false, false, true, false);
+                .containsExactly(false, false, false, true, false);
         assertInvalid(() -> drain(stub.listSiteGroupMembers(
                 ListSiteGroupMembersRequest.newBuilder().setSiteId("s1").build())));
     }
@@ -205,7 +210,8 @@ class SiteSecurityRpcTest {
             assertThat(Integer.toUnsignedLong(role.getBasePermissionsLow())).isEqualTo(4294967295L);
         });
         assertThat(fake.only(WEB + "/web/roleassignments").query())
-                .isEqualTo("$expand=Member,RoleDefinitionBindings");
+                .isEqualTo("$expand=Member,RoleDefinitionBindings"
+                        + "&$select=*,Member/*,Member/AadObjectId,RoleDefinitionBindings/*");
 
         assertThat(drain(stub.listSiteRoleAssignments(ListSiteRoleAssignmentsRequest.newBuilder()
                 .setSecurable(SiteSecurable.newBuilder().setList(ListRef.newBuilder().setSiteId("s1")

@@ -65,7 +65,7 @@ public final class GraphClient implements AutoCloseable {
     private static final System.Logger LOG = System.getLogger(GraphClient.class.getName());
 
     /** A Graph error, with the service's own code and message (client-relevant by design). */
-    public static final class GraphApiException extends IOException {
+    public static class GraphApiException extends IOException {
 
         private static final long serialVersionUID = 1L;
 

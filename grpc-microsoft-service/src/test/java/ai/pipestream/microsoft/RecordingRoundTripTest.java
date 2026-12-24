@@ -115,4 +115,46 @@ class RecordingRoundTripTest {
                 .isInstanceOf(IOException.class).hasMessageContaining("replay mismatch");
         assertThat(replay.finish()).hasSize(2);
     }
+
+    @Test
+    void aFolderLeftOutIsInNoListing(@TempDir Path directory) throws Exception {
+        String base = fake.baseUrl();
+        fake.stub("/drives/" + DRIVE + "/root/children", FakeGraphServer.Stub.json("{\"value\":["
+                + "{\"id\":\"1\",\"name\":\"large\",\"parentReference\":{\"path\":\"/drives/d/root:\"}},"
+                + "{\"id\":\"2\",\"name\":\"a.csv\",\"parentReference\":{\"path\":\"/drives/d/root:/large/b\"}},"
+                + "{\"id\":\"3\",\"FileRef\":\"/Docs/large/a.txt\"},"
+                + "{\"id\":\"4\",\"name\":\"b.txt\",\"parentReference\":{\"path\":\"/drives/d/root:/larger\"}},"
+                + "{\"id\":\"5\",\"FileRef\":\"/Docs/c.txt\"}],\"@odata.count\":5}"));
+        RecordingTransport recorder = new RecordingTransport(
+                new WithoutFolder(RecordingTransport.http(), "large"), new RecordingScrubber(base), blobs, base);
+
+        JsonNode listing = new GraphClient(base, () -> "secret-token", AuthMode.AUTH_MODE_APPLICATION, recorder)
+                .get("/drives/" + DRIVE + "/root/children");
+        assertThat(listing.path("value").findValuesAsText("id")).containsExactly("4", "5");
+        assertThat(listing.path("@odata.count").asInt()).isEqualTo(5);
+
+        assertThat(recorder.save(directory)).isEqualTo(1);
+        JsonNode recorded = Recordings.JSON.readTree(Recordings.exchanges(directory).getFirst().toFile());
+        assertThat(recorded.path("response").path("body").path("json").path("value")).hasSize(2);
+    }
+
+    @Test
+    void aListingWithAFolderLeftOutIsOnePage() throws Exception {
+        String base = fake.baseUrl();
+        String route = "/drives/" + DRIVE + "/root/delta";
+        fake.stub(route, FakeGraphServer.Stub.json("{\"value\":[{\"id\":\"0\",\"name\":\"root\",\"size\":1},"
+                + "{\"id\":\"1\",\"name\":\"large\"}],\"@odata.nextLink\":\"" + base + route + "?token=2\"}"));
+        fake.stub(route + "?token=2", FakeGraphServer.Stub.json("{\"value\":[{\"id\":\"2\",\"name\":\"a.txt\"},"
+                + "{\"id\":\"0\",\"name\":\"root\",\"size\":2}],\"@odata.nextLink\":\"" + base + route + "?token=3\"}"));
+        fake.stub(route + "?token=3", FakeGraphServer.Stub.json("{\"value\":[{\"id\":\"3\",\"name\":\"other\"}],"
+                + "\"@odata.deltaLink\":\"" + base + route + "?token=4\"}"));
+
+        JsonNode listing = new GraphClient(base, () -> "secret-token", AuthMode.AUTH_MODE_APPLICATION,
+                new WithoutFolder(RecordingTransport.http(), "large", "other")).get(route);
+
+        assertThat(listing.path("value").findValuesAsText("id")).containsExactly("2", "0");
+        assertThat(listing.path("value").path(1).path("size").asInt()).isEqualTo(2);
+        assertThat(listing.has("@odata.nextLink")).isFalse();
+        assertThat(listing.path("@odata.deltaLink").asText()).endsWith("token=4");
+    }
 }

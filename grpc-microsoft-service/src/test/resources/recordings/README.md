@@ -37,13 +37,21 @@ A run replaces everything under `microsoft/`. Only scenarios that passed are
 saved. The manual CI job `live-microsoft-write` uploads the directory as the
 `recordings` artifact. Read the diff before committing it.
 
+The write scenarios do not see two folders of the test site: `pipestream-scale`,
+which holds the files of the scale runs, and `coplot-gca-test`, which the Graph
+connector agent crawls. `WithoutFolder` takes them out of every listing before
+the client reads and the recorder keeps it. A page that named either is answered
+together with the pages after it, as one page.
+
 ## Scrubbing
 
 `RecordingScrubber` replaces, with the same placeholder for the same real
 value: GUIDs (tenant, client, list, user ids, eTags), drive ids, drive item
 ids, tenant host names, email addresses and UPNs, display names of users,
-groups and apps, access tokens, and every URL that is not on the Graph host
-(web URLs, download, upload-session and monitor URLs). `Authorization` and
+groups and apps, access tokens, the tokens of page and delta links, and every
+URL that is not on the Graph host (web URLs, download, upload-session and
+monitor URLs). The placeholder of a GUID is a GUID, also where SharePoint gives
+it as the name of a user, so a replay can tell readers by it. `Authorization` and
 cookies are never recorded; token-endpoint calls do not pass through the
 recorder. A file that still looks like it holds tenant data is not written,
 and `RecordingsHygieneTest` checks every committed file again.

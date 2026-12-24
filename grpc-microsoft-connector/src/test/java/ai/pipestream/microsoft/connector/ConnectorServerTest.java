@@ -71,6 +71,7 @@ class ConnectorServerTest {
             Change change = FakeIntegrationCore.upsertFile("file-1", "notes.txt");
             core.changes.add(change.toBuilder().setEntity(change.getEntity().toBuilder()
                     .setFingerprint("x".repeat(FIVE_MIB))).build());
+            core.changes.add(FakeIntegrationCore.upsertFile("file-2", "notes.txt"));
             server = ConnectorServer.start(FakeIntegrationCore.PLAINTEXT, core.settings(),
                     ConnectorServer.DEFAULT_GRPC_HOST, 0);
             channel = FakeIntegrationCore.PLAINTEXT.channel("127.0.0.1:" + server.getPort()).build();
@@ -87,6 +88,7 @@ class ConnectorServerTest {
             CrawlStreamBit item = bits.next();
             assertThat(item.getCrawlItem().getItemId()).isEqualTo("drive-1/file-1");
             assertThat(item.getCrawlProgressMarker().getCustomMarkerData()).isEqualTo(marker);
+            assertThat(bits.next().getCrawlItem().getItemId()).isEqualTo("drive-1/file-2");
             assertThat(bits.next().getStatus().getResult()).isEqualTo(OperationResult.Success);
         } finally {
             core.close();

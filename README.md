@@ -385,24 +385,33 @@ Extract run of a catalog connection of the connector platform core
 (`EntityService.StartExtract`, then `WatchRun`). Microsoft credentials,
 sites and drives belong to that connection; this process holds none.
 
-Connector id (stable, put this in the GCA manifest):
-`43760992-c66e-46bd-b937-b63e021aa63b`
+Connector id (stable): `43760992-c66e-46bd-b937-b63e021aa63b`
 
-The agent's manifest names it with the one kind of sign-in the connector takes:
+To connect it, on the Windows computer the agent runs on:
 
-```json
-{
-  "connectorId": "43760992-c66e-46bd-b937-b63e021aa63b",
-  "authTypes": ["Basic"],
-  "additionalCrawlsSupported": ["Incremental"]
-}
-```
+1. Install Microsoft's
+   [Graph connector agent](https://learn.microsoft.com/en-us/microsoft-365/copilot/connectors/connector-agent)
+   and register it with an Entra app. The permissions the app needs are under
+   [Who may read an item](#who-may-read-an-item).
+2. Name the connector's port in
+   `C:\Program Files\Graph connector agent\CustomConnectorPortMap.json` and
+   restart the service `GcaHostService`:
 
-When the administrator makes the connection in the Microsoft 365 admin center,
-they choose Basic authentication and enter one of the connector's
-[secrets](#who-may-call-the-copilot-connector) as the password. The user name
-and the data source URL are not read. The custom configuration is this JSON
-(GCA does not interpret it):
+   ```json
+   { "43760992-c66e-46bd-b937-b63e021aa63b": "30303" }
+   ```
+3. Start the core and this process.
+4. In the Microsoft 365 admin center, open Copilot, Connectors, Gallery,
+   Created by your org, and create a connector that syncs from a data source.
+   Enter the connector id and choose the agent. Choose Basic authentication
+   and enter one of the connector's [secrets](#who-may-call-the-copilot-connector)
+   as the password. The user name and the data source URL are not read.
+5. Paste the custom configuration, and check it before you create the
+   connection: the admin center does not let it be changed afterwards.
+6. After the connection exists, set its incremental crawl: the choice made
+   while creating it is not kept.
+
+The custom configuration is this JSON (GCA does not interpret it):
 
 ```json
 {
@@ -417,13 +426,17 @@ and the data source URL are not read. The custom configuration is this JSON
 `false`) may be left out. A configuration with any other field, or a value of
 another type, is a `ValidationFailure` that names it. `ValidateAuthentication`
 checks that the core serves the Microsoft connector;
-`ValidateCustomConfiguration` probes the connection `connectionId` names.
+`ValidateCustomConfiguration` probes the connection `connectionId` names and
+refuses a `folderPath` that no document library of it has.
 
 Crawl checkpoints: `customMarkerData` is only ever the cursors an Extract
 run ended with (base64url), those it was started with and those of its scope
-markers, or empty. Every checkpoint written while a crawl runs
-repeats the marker the request carried, and the last one carries the
-cursors the run ended with. An incremental crawl hands the stored cursors
+markers, or empty. The agent stores the checkpoint of the last message that
+carries an item and ignores that of a message without one, so the adapter
+keeps the smallest item back and sends it last, with the cursors the run ended
+with. Every item before it repeats the marker the request carried. A crawl
+that sends no item leaves the agent with the checkpoint it had. An
+incremental crawl hands the stored cursors
 back as `StartExtractRequest.since`, so it is a delta pass: only what
 changed since then, with each delete as a `DeletedItem`. With no stored
 marker it is a full enumeration, which reports no deletes. A full crawl
@@ -431,13 +444,23 @@ never sends cursors. A run that does not end completed fails the crawl
 with `DatasourceError` and no new checkpoint. When a completed run could not
 read some entities, an incremental crawl ends with `PartialSuccess` and a full
 crawl with `DatasourceError`, both with the run's cursors: GCA deletes what a
-successful full crawl did not return, and retries after that error.
+successful full crawl did not return, and retries after that error. The status
+names the first entities that could not be read, with the reason.
+
+The agent opens the first full crawl of a connection as two streams at the same
+moment. The second follows the run of the first, and both carry the whole
+crawl. While a run with another request covers the connection, a crawl ends
+with `DatasourceError` and asks to be tried again: `ValidationFailure` would
+make Microsoft give the connection up.
 
 Item ids: an item is indexed as `<drive id>/<item id>`, and a `DeletedItem`
 is sent under that same id, the native id of the deleted entity. A
 delete that names no item cannot name what it removes: the
 crawl ends with `DatasourceError` and no new checkpoint, since a delete
 sent under any other id would be acknowledged and remove nothing.
+Graph does not say which folder a deleted item was in, so a crawl of a
+`folderPath` also sends the deletes from the rest of the library. The agent
+takes a delete of an item it never had without an error.
 
 Content: with `includeContent` on, a file's bytes become the item's content
 only when they are text. That is `text/*` (not RTF), JSON, XML, YAML,
@@ -468,6 +491,10 @@ GRPC_CALL_TOKEN=<the connector's token>
 ./gradlew :grpc-microsoft-connector:run
 ```
 
+To see what Microsoft indexed, open the connection in the admin center and
+look an item up by its id under Index browser. It shows the item's properties
+and its access list, and whether a given user may see it.
+
 ### Who may read an item
 
 Every item a crawl sends carries an access list made from the site's own
@@ -482,7 +509,7 @@ those of the folder, library or site it inherits from.
 
 | SharePoint | On the access list |
 |---|---|
-| A user | The user, by user principal name |
+| A user | The user, by Entra object id |
 | An Entra group (security group or Microsoft 365 group) | The group, by object id |
 | The owners of an Entra group | Each owner who is a user |
 | A SharePoint group | Each of its members, as in the rows above |
@@ -491,6 +518,12 @@ those of the folder, library or site it inherits from.
 | A sharing link for the organization or for anyone | Nothing |
 | A claim that names nobody in Entra, such as Everyone or Everyone except external users | Nothing |
 | A permission level without View Items and Open Items, such as Limited Access | Nothing |
+
+The agent takes object ids as they are, so its Entra app needs only
+`ExternalConnection.ReadWrite.OwnedBy` and `ExternalItem.ReadWrite.OwnedBy`.
+When it registers it also asks for `Directory.Read.All`, which it needs only
+to look up sign-in names. A user SharePoint has no Entra id for grants nothing,
+and the crawl bit names the user by the number the site gives them.
 
 An item nobody is left for carries one entry that denies everyone. So does an
 item whose role assignments the site would not give, and its crawl bit reports

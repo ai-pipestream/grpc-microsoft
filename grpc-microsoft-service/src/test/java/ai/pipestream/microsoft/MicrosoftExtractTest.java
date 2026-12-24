@@ -486,6 +486,38 @@ class MicrosoftExtractTest {
     }
 
     @Test
+    void aFolderIsMissingOnlyWhenNoDriveOfThePassHasIt() {
+        stubSiteA("drive-1", "drive-2");
+        String missing = "{\"error\":{\"code\":\"itemNotFound\",\"message\":\"The resource could not be found.\"}}";
+        graph.stub("/drives/drive-1/root:/Shared:", FakeGraphServer.json(404, missing, Map.of()));
+        graph.stub("/drives/drive-2/root:/Shared:", "{\"id\":\"folder-1\"}");
+        graph.stub("/drives/drive-2/root/delta", MicrosoftFixtures.deltaJson(link("drive-2", "d1"),
+                MicrosoftFixtures.rootJson("drive-2")));
+        ExtractRequest request = ExtractRequest.newBuilder().setConnection(siteA())
+                .setOptions(Any.pack(ExtractOptions.newBuilder().setFolderPath("/Shared").build())).build();
+
+        List<ExtractEvent> one = extract(request);
+
+        assertThat(one).noneMatch(ExtractEvent::hasEntityError);
+        assertThat(pass(one).getErrors()).isZero();
+        assertThat(markers(one)).extracting(marker -> marker.getScope().getNativeId())
+                .contains("drive-2").doesNotContain("drive-1");
+
+        // A file at the path is no folder.
+        graph.stub("/drives/drive-2/root:/Shared:", "{\"id\":\"file-1\",\"file\":{}}");
+
+        List<ExtractEvent> none = extract(request);
+
+        assertThat(none).filteredOn(ExtractEvent::hasEntityError).extracting(ExtractEvent::getEntityError)
+                .allSatisfy(error -> {
+                    assertThat(error.getStatus().getCode()).isEqualTo(Status.Code.NOT_FOUND.value());
+                    assertThat(error.getStatus().getMessage()).contains("no folder /Shared");
+                })
+                .extracting(error -> error.getRef().getNativeId()).containsExactly("drive-1", "drive-2");
+        assertThat(pass(none).getErrors()).isEqualTo(2);
+    }
+
+    @Test
     void aDriveWithMoreUnreadItemsThanTheCursorNamesIsSweptFromTheSamePlaceAgain() {
         stubSiteA("drive-1");
         String[] files = new String[ItemSweep.UNREAD_LIMIT + 2];

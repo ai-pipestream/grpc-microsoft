@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000008')/items(528)/roleassignments?$expand=Member,RoleDefinitionBindings",
+    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000008')/items(5842)/roleassignments?$expand=Member,RoleDefinitionBindings&$select=*,Member/*,Member/AadObjectId,RoleDefinitionBindings/*",
     "authorized" : true,
     "headers" : { }
   },
@@ -131,6 +131,10 @@
             "LoginName" : "c:0o.c|federateddirectoryclaimprovider|00000000-0000-4000-8000-000000000057",
             "Title" : "Principal 6",
             "PrincipalType" : 4,
+            "AadObjectId" : {
+              "NameId" : "00000000-0000-4000-8000-000000000057",
+              "NameIdIssuer" : "urn:federation:microsoftonline"
+            },
             "Email" : "email-4@example.invalid",
             "Expiration" : "",
             "IsEmailAuthenticationGuestUser" : false,
