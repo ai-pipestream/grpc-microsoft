@@ -62,6 +62,8 @@ import java.util.function.Supplier;
  */
 public final class GraphClient implements AutoCloseable {
 
+    private static final System.Logger LOG = System.getLogger(GraphClient.class.getName());
+
     /** A Graph error, with the service's own code and message (client-relevant by design). */
     public static class GraphApiException extends IOException {
 
@@ -222,10 +224,14 @@ public final class GraphClient implements AutoCloseable {
             this.pausedUntilNanos = new AtomicLong(clock.nanoTime());
         }
 
-        /** Keeps every request back until {@code untilNanos}, unless a later pause is in force. */
-        private void pauseUntil(long untilNanos) {
-            pausedUntilNanos.accumulateAndGet(untilNanos,
-                    (current, candidate) -> candidate - current > 0 ? candidate : current);
+        /**
+         * Keeps every request back until {@code untilNanos}, unless a later pause is in force.
+         *
+         * @return whether no pause was in force at {@code now}
+         */
+        private boolean pauseUntil(long untilNanos, long now) {
+            return pausedUntilNanos.getAndAccumulate(untilNanos,
+                    (current, candidate) -> candidate - current > 0 ? candidate : current) - now <= 0;
         }
 
         /** Counts one request that is about to be sent. */
@@ -1208,7 +1214,12 @@ public final class GraphClient implements AutoCloseable {
                 if (throttled(response.statusCode())) {
                     long answered = clock.nanoTime();
                     patience.startWaiting(answered);
-                    budget.pauseUntil(answered + pauseAsked(response.headers(), patience));
+                    long pause = pauseAsked(response.headers(), patience);
+                    if (budget.pauseUntil(answered + pause, answered)) {
+                        LOG.log(System.Logger.Level.INFO, "answered {0}; every request waits {1} ms",
+                                String.valueOf(response.statusCode()),
+                                String.valueOf(Duration.ofNanos(pause).toMillis()));
+                    }
                     budget.throttled();
                 }
                 return response;
