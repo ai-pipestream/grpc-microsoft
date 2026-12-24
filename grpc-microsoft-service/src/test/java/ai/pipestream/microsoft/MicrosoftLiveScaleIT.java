@@ -12,6 +12,7 @@ import ai.pipestream.integration.v1.SinkBinding;
 import ai.pipestream.integration.v1.SinkDelivery;
 import ai.pipestream.integration.v1.StartExtractRequest;
 import ai.pipestream.microsoft.v1.ExtractOptions;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.protobuf.Any;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -58,6 +60,8 @@ class MicrosoftLiveScaleIT {
     /** Longer than the bundle's quiet time and the sink's check for due bundles together. */
     private static final Duration SETTLED = Duration.ofSeconds(30);
     private static final int EDITS = 10;
+    /** How many files are downloaded from Graph directly, to tell its time from the stack's. */
+    private static final int DOWNLOADS = 20;
     /** How often the seed tries what Graph refused. */
     private static final int SEED_ROUNDS = 3;
 
@@ -79,11 +83,17 @@ class MicrosoftLiveScaleIT {
             bind();
             sampler.start();
             try {
+                String drivePath = "/drives/" + driveId;
+                JsonNode drive = graph.get(drivePath);
                 long started = firstPass();
                 compare(started);
                 sizes();
-                passFromTheCursors();
+                downloads(files, driveId);
+                List<String> changed = passFromTheCursors();
+                report("Fields of the drive that Graph answers differently since before the first pass: "
+                        + differing(drive, graph.get(drivePath)));
                 editPass(files, driveId);
+                assertThat(changed).as("rows changed by a pass from the cursors").isEmpty();
             } finally {
                 sampler.report();
                 warnings();
@@ -225,18 +235,44 @@ class MicrosoftLiveScaleIT {
         }
     }
 
-    /** Reads the site from the stored cursors: nothing changed, so no row does. */
-    private void passFromTheCursors() throws InterruptedException {
+    /** Times Graph alone: a few seeded files downloaded one after another, without connector, core or sink. */
+    private static void downloads(GraphFiles files, String driveId) throws IOException, InterruptedException {
+        List<String> ids = files.childrenAll(driveId, "/" + ScaleFiles.ROOT + "/" + ScaleFiles.section(0)).stream()
+                .limit(DOWNLOADS).map(item -> item.path("id").asText()).toList();
+        long started = System.nanoTime();
+        for (String id : ids) {
+            files.download(driveId, id);
+        }
+        report("Graph alone served " + ids.size() + " files, one after another, in " + since(started));
+    }
+
+    /** The names of the top-level fields whose values differ between two answers. */
+    private static Set<String> differing(JsonNode before, JsonNode after) {
+        Set<String> names = new TreeSet<>();
+        before.fieldNames().forEachRemaining(names::add);
+        after.fieldNames().forEachRemaining(names::add);
+        names.removeIf(name -> before.path(name).equals(after.path(name)));
+        return names;
+    }
+
+    /**
+     * Reads the site from the stored cursors: nothing changed, so no row should.
+     *
+     * @return the kinds of the rows that did change
+     */
+    private List<String> passFromTheCursors() throws InterruptedException {
         Map<String, Long> before = versions(core.assets());
         long started = System.nanoTime();
         pass(true);
         report("A pass from the cursors took " + seconds(Duration.ofNanos(System.nanoTime() - started)));
         TimeUnit.MILLISECONDS.sleep(SETTLED.toMillis());
-        Map<String, Long> after = versions(core.assets());
-        long changed = after.entrySet().stream().filter(row -> !row.getValue().equals(before.get(row.getKey())))
-                .count();
-        report("Rows the pass from the cursors changed: " + changed + " of " + after.size());
-        assertThat(changed).as("rows changed by a pass from the cursors").isZero();
+        Map<String, Asset> after = core.assets();
+        List<String> changed = after.entrySet().stream()
+                .filter(row -> row.getValue().getRowVersion() != before.getOrDefault(row.getKey(), 0L))
+                .map(row -> row.getValue().getRef().getKind()).sorted().toList();
+        report("Rows the pass from the cursors changed: " + changed.size() + " of " + after.size() + " "
+                + changed.stream().distinct().toList());
+        return changed;
     }
 
     /**
