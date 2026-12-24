@@ -140,6 +140,7 @@ class MicrosoftLiveStackIT {
                 return;
             }
             assertThat(last.getStatus().getResult()).as("%s", last.getStatus()).isEqualTo(OperationResult.Success);
+            // Graph's delta may name an item more than once; the last one counts.
             Map<String, CrawlItem> items = bits.stream().filter(CrawlStreamBit::hasCrawlItem)
                     .map(CrawlStreamBit::getCrawlItem)
                     .collect(Collectors.toMap(CrawlItem::getItemId, Function.identity(), (first, last) -> last));

@@ -213,6 +213,7 @@ class MicrosoftCopilotAccessIT {
         List<CrawlStreamBit> full = agent.crawl(CopilotAgent.SECRET, CorePasses.CONNECTION);
         assertThat(full.getLast().getStatus().getResult()).as("%s", full.getLast().getStatus())
                 .isEqualTo(OperationResult.Success);
+        // Graph's delta may name an item more than once; the last one counts.
         Map<String, List<String>> readers = full.stream().filter(CrawlStreamBit::hasCrawlItem)
                 .collect(Collectors.toMap(bit -> bit.getCrawlItem().getItemId(),
                         bit -> CopilotAgent.readers(bit.getCrawlItem().getContentItem()),
