@@ -225,10 +225,19 @@ class MicrosoftLiveScaleIT {
         }
     }
 
-    /** Reports how many lines of each container's log are warnings, and what the first ones say. */
+    /**
+     * Reports how many lines of each container's log are warnings, what the first ones say, and how often
+     * Microsoft made the connector wait.
+     */
     private static void warnings() throws IOException, InterruptedException {
         for (String service : List.of("core", "sinks", "connector")) {
-            List<String> lines = new Compose().run("logs", "--no-color", "--no-log-prefix", service).lines()
+            List<String> log = new Compose().run("logs", "--no-color", "--no-log-prefix", service).lines().toList();
+            List<String> pauses = log.stream().filter(line -> line.contains("every request waits")).toList();
+            if (service.equals("connector")) {
+                report("Pauses Microsoft asked for: " + pauses.size() + " " + pauses.stream()
+                        .map(line -> line.substring(line.indexOf("answered"))).distinct().limit(8).toList());
+            }
+            List<String> lines = log.stream()
                     .filter(line -> line.contains("WARN") || line.contains("SEVERE") || line.contains("Exception"))
                     .toList();
             report("Warnings of " + service + ": " + lines.size());

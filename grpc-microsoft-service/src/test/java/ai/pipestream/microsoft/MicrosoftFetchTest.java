@@ -119,6 +119,22 @@ class MicrosoftFetchTest {
     }
 
     @Test
+    void theDriveOfItemsIsReadOnceForAConnectionAndStillChecked() {
+        graph.stub("/drives/drive-1", DRIVE_WITH_SITE);
+        FetchRequest.Builder first = FetchRequest.newBuilder().setConnection(connection(s -> s.addSiteIds(SITE)));
+        for (String id : List.of("file-1", "file-2", "file-3")) {
+            graph.stub("/drives/drive-1/items/" + id, MicrosoftFixtures.fileJson(id, id + ".txt", "drive-1"));
+            fetch(first.setRef(ref("drive_item", "drive-1/" + id)).build());
+        }
+        assertThat(graph.requestsTo("/drives/drive-1")).hasSize(1);
+
+        FetchRequest elsewhere = first.setConnection(connection(s -> s.addSiteIds("contoso.sharepoint.com,b,2")))
+                .build();
+        assertThat(assertThrows(StatusRuntimeException.class, () -> fetch(elsewhere)).getStatus().getCode())
+                .isEqualTo(Status.Code.INVALID_ARGUMENT);
+    }
+
+    @Test
     void aDriveItemComesWithItsBytesInChunksAndTheirDigest() throws Exception {
         byte[] bytes = "twelve bytes".getBytes(StandardCharsets.UTF_8);
         graph.stub("/drives/drive-1/items/file-1", MicrosoftFixtures.fileJson("file-1", "notes.txt", "drive-1"));

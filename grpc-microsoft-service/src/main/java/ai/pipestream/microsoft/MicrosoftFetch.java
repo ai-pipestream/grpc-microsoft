@@ -243,12 +243,14 @@ final class MicrosoftFetch {
             throw Status.FAILED_PRECONDITION.withDescription("drive " + driveId
                     + " names no SharePoint site; this connector reads the drives of sites").asRuntimeException();
         }
+        session.driveSite(driveId, siteId);
         allowSite(siteId);
         return drive.toBuilder().setSiteId(siteId).build();
     }
 
     /**
-     * Fails unless the connection covers a drive: one of its drive_ids, and of its site_ids.
+     * Fails unless the connection covers a drive: one of its drive_ids, and of its site_ids. The
+     * drive is read from Graph only when the session does not know its site yet.
      *
      * @param driveId the drive id
      * @throws IOException when Graph cannot be read
@@ -256,8 +258,14 @@ final class MicrosoftFetch {
      */
     void requireDrive(String driveId) throws IOException, InterruptedException {
         allowDrive(driveId);
-        if (!settings.getSiteIdsList().isEmpty()) {
+        if (settings.getSiteIdsList().isEmpty()) {
+            return;
+        }
+        String siteId = session.driveSite(driveId);
+        if (siteId == null) {
             drive(driveId);
+        } else {
+            allowSite(siteId);
         }
     }
 
