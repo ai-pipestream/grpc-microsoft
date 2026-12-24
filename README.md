@@ -454,6 +454,9 @@ is sent under that same id, the native id of the deleted entity. A
 delete that names no item cannot name what it removes: the
 crawl ends with `DatasourceError` and no new checkpoint, since a delete
 sent under any other id would be acknowledged and remove nothing.
+Graph does not say which folder a deleted item was in, so a crawl of a
+`folderPath` also sends the deletes from the rest of the library. The agent
+takes a delete of an item it never had without an error.
 
 Content: with `includeContent` on, a file's bytes become the item's content
 only when they are text. That is `text/*` (not RTF), JSON, XML, YAML,
