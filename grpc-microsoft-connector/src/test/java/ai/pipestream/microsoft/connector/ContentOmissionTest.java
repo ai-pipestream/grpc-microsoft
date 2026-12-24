@@ -28,7 +28,9 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -293,11 +295,13 @@ class ContentOmissionTest {
                 "<html/>".getBytes(StandardCharsets.UTF_8)));
 
         List<CrawlStreamBit> bits = fullCrawl(true);
+        Map<String, Content> contents = bits.stream().filter(CrawlStreamBit::hasCrawlItem)
+                .collect(Collectors.toMap(bit -> bit.getCrawlItem().getItemId(), ContentOmissionTest::content));
 
-        assertThat(content(bits.get(0)).getContentValue()).isEqualTo("{\"a\":1}");
-        assertThat(content(bits.get(0)).getContentType()).isEqualTo(Content.ContentType.Text);
-        assertThat(content(bits.get(1)).getContentValue()).isEqualTo("<feed/>");
-        assertThat(content(bits.get(2)).getContentType()).isEqualTo(Content.ContentType.Html);
+        assertThat(contents.get("drive-1/json-1").getContentValue()).isEqualTo("{\"a\":1}");
+        assertThat(contents.get("drive-1/json-1").getContentType()).isEqualTo(Content.ContentType.Text);
+        assertThat(contents.get("drive-1/feed-1").getContentValue()).isEqualTo("<feed/>");
+        assertThat(contents.get("drive-1/page-1").getContentType()).isEqualTo(Content.ContentType.Html);
         assertThat(bits).extracting(bit -> bit.getStatus().getResult())
                 .containsOnly(OperationResult.Success);
     }

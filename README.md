@@ -419,9 +419,12 @@ refuses a `folderPath` that no document library of it has. The admin center
 does not let the configuration be changed once the connection exists.
 
 Crawl checkpoints: `customMarkerData` is only ever the cursors an Extract
-run ended with (base64url), or empty. Every checkpoint written while a crawl
-runs repeats the marker the request carried, and the last one carries the
-cursors the run ended with. An incremental crawl hands the stored cursors
+run ended with (base64url), or empty. The agent stores the checkpoint of the
+last message that carries an item and ignores that of a message without one,
+so the adapter keeps the smallest item back and sends it last, with the
+cursors the run ended with. Every item before it repeats the marker the
+request carried. A crawl that sends no item leaves the agent with the
+checkpoint it had. An incremental crawl hands the stored cursors
 back as `StartExtractRequest.since`, so it is a delta pass: only what
 changed since then, with each delete as a `DeletedItem`. With no stored
 marker it is a full enumeration, which reports no deletes. A full crawl

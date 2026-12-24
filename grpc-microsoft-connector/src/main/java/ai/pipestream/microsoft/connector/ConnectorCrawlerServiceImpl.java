@@ -46,10 +46,11 @@ import java.util.Optional;
  * {@link CrawlItem} / {@link IncrementalCrawlItem}.
  *
  * <p>Checkpoint {@code customMarkerData} is only ever the cursors a run ended
- * with (or empty): every checkpoint written while a run streams repeats the
- * marker the request carried, and the last bit carries the cursors the run
- * ended with. So a crawl resumed from any checkpoint has cursors a run
- * issued.
+ * with (or empty). The last bit with an item and the closing bit carry the
+ * cursors the run ended with ({@link ItemBits}); every bit before them repeats
+ * the marker the request carried. So a crawl resumed from any checkpoint has
+ * cursors a run issued. A crawl without items leaves the agent with the
+ * checkpoint it had.
  *
  * <p>An incremental crawl hands the stored cursors back as
  * {@code StartExtractRequest.since}, which makes the run a delta pass: only
@@ -96,6 +97,8 @@ public final class ConnectorCrawlerServiceImpl
     static final int STATUS_BYTES = 64 * 1024;
     /** The most bytes of a marker, which every message of the next crawl carries beside its item. */
     static final int MARKER_BYTES = 3 * 1024 * 1024;
+    /** What a checkpoint takes of a message beside its marker. */
+    static final int CHECKPOINT_BYTES = 64;
     /** How many permissions that were not read a status names. */
     private static final int NAMED_UNKNOWN = 5;
     /** How many entities a run could not read a status names. */
@@ -176,27 +179,29 @@ public final class ConnectorCrawlerServiceImpl
     public void getCrawlStream(GetCrawlStreamRequest request,
             StreamObserver<CrawlStreamBit> observer) {
         String stored = request.getCrawlProgressMarker().getCustomMarkerData();
+        ItemBits<CrawlStreamBit> bits = new ItemBits<>(stored,
+                (bit, checkpoint) -> bit.toBuilder().setCrawlProgressMarker(checkpoint).build(), observer::onNext);
         try {
             ConnectorCustomConfig config = settings.configuration(request.getCustomConfiguration());
             CrawlItemMapper.Asked asked = asked(config, stored);
-            int[] emitted = new int[1];
             Crawled crawled = crawl(config, List.of(), (change, content, access) -> {
                 Optional<CrawlItemMapper.Mapped<CrawlItem>> mapped = CrawlItemMapper.driveItem(change)
                         .map(item -> CrawlItemMapper.toCrawlItem(item, content.read(change, item), asked,
                                 access.of(change.getEntity())));
-                mapped.ifPresent(sent -> observer.onNext(CrawlStreamBit.newBuilder()
+                mapped.ifPresent(sent -> bits.add(sent.item().getItemId(), CrawlStreamBit.newBuilder()
                         .setStatus(itemStatus(sent.item().getItemId(), sent))
                         .setCrawlItem(sent.item())
-                        .setCrawlProgressMarker(checkpoint(++emitted[0], stored))
                         .build()));
                 return mapped;
             });
+            finish(bits, crawled);
             observer.onNext(CrawlStreamBit.newBuilder()
                     .setStatus(crawled.status(OperationResult.DatasourceError))
                     .setCrawlProgressMarker(checkpoint(crawled.emitted(), crawled.marker()))
                     .build());
         } catch (Throwable t) {
             LOG.log(System.Logger.Level.WARNING, "GetCrawlStream failed: {0}", t.toString());
+            bits.flush();
             observer.onNext(CrawlStreamBit.newBuilder()
                     .setStatus(OperationStatuses.fromThrowable(t))
                     .build());
@@ -220,32 +225,42 @@ public final class ConnectorCrawlerServiceImpl
             observer.onCompleted();
             return;
         }
+        ItemBits<IncrementalCrawlStreamBit> bits = new ItemBits<>(stored,
+                (bit, checkpoint) -> bit.toBuilder().setCrawlProgressMarker(checkpoint).build(), observer::onNext);
         try {
             CrawlItemMapper.Asked asked = asked(config, stored);
-            int[] emitted = new int[1];
             Crawled crawled = crawl(config, since, (change, content, access) -> {
                 Optional<CrawlItemMapper.Mapped<IncrementalCrawlItem>> mapped = CrawlItemMapper.deletedItem(change)
                         .map(item -> new CrawlItemMapper.Mapped<>(item, Optional.empty(), List.of()))
                         .or(() -> CrawlItemMapper.driveItem(change).map(item -> CrawlItemMapper.toIncrementalCrawlItem(
                                 item, content.read(change, item), asked, access.of(change.getEntity()))));
-                mapped.ifPresent(sent -> observer.onNext(IncrementalCrawlStreamBit.newBuilder()
+                mapped.ifPresent(sent -> bits.add(sent.item().getItemId(), IncrementalCrawlStreamBit.newBuilder()
                         .setStatus(itemStatus(sent.item().getItemId(), sent))
                         .setCrawlItem(sent.item())
-                        .setCrawlProgressMarker(checkpoint(++emitted[0], stored))
                         .build()));
                 return mapped;
             });
+            finish(bits, crawled);
             observer.onNext(IncrementalCrawlStreamBit.newBuilder()
                     .setStatus(crawled.status(OperationResult.PartialSuccess))
                     .setCrawlProgressMarker(checkpoint(crawled.emitted(), crawled.marker()))
                     .build());
         } catch (Throwable t) {
             LOG.log(System.Logger.Level.WARNING, "GetIncrementalCrawlStream failed: {0}", t.toString());
+            bits.flush();
             observer.onNext(IncrementalCrawlStreamBit.newBuilder()
                     .setStatus(OperationStatuses.of(OperationResult.DatasourceError, t.getMessage()))
                     .build());
         }
         observer.onCompleted();
+    }
+
+    /** Sends the item kept back with the checkpoint of the run. */
+    private static void finish(ItemBits<?> bits, Crawled crawled) {
+        if (!bits.finish(crawled.marker())) {
+            LOG.log(System.Logger.Level.WARNING, "the checkpoint of the crawl, {0} bytes, does not fit beside its "
+                    + "smallest item: the next crawl starts from the one before", crawled.marker().length());
+        }
     }
 
     /** What a crawl puts on its items, beside a checkpoint that holds {@code stored}. */
@@ -422,7 +437,7 @@ public final class ConnectorCrawlerServiceImpl
     }
 
     /** A checkpoint whose marker holds a run's cursors, or empty for none. */
-    private static CrawlCheckpoint checkpoint(int emitted, String marker) {
+    static CrawlCheckpoint checkpoint(int emitted, String marker) {
         return CrawlCheckpoint.newBuilder()
                 .setPagenumber(1)
                 .setBatchSize(emitted)

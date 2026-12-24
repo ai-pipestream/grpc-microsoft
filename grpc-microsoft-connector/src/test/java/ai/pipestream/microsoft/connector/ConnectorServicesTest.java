@@ -177,6 +177,7 @@ class ConnectorServicesTest {
 
     @Test
     void incrementalCrawlResumesFromTheStoredCursors() {
+        core.changes.add(FakeIntegrationCore.upsertFile("file-2", "more-notes.txt"));
         List<ScopeCursor> stored = List.of(FakeIntegrationCore.cursor("cursor-0"));
         core.cursors.clear();
         core.cursors.add(FakeIntegrationCore.cursor("cursor-2"));
@@ -193,16 +194,20 @@ class ConnectorServicesTest {
         assertThat(bits).allMatch(bit -> bit.getStatus().getResult() == OperationResult.Success);
         // A checkpoint written before the run ends still names the cursors
         // the run started from: a crawl resumed from it replays this pass.
-        assertThat(bits.subList(0, bits.size() - 1))
+        assertThat(bits.subList(0, bits.size() - 2))
                 .isNotEmpty()
                 .allMatch(IncrementalCrawlStreamBit::hasCrawlItem)
                 .extracting(bit -> cursorsOf(bit.getCrawlProgressMarker()))
                 .containsOnly(stored);
-        assertThat(cursorsOf(bits.get(bits.size() - 1).getCrawlProgressMarker())).isEqualTo(core.cursors);
+        assertThat(bits.subList(bits.size() - 2, bits.size()))
+                .extracting(bit -> cursorsOf(bit.getCrawlProgressMarker())).containsOnly(core.cursors);
+        assertThat(bits.get(bits.size() - 2).hasCrawlItem())
+                .as("the agent stores no checkpoint of a bit without an item").isTrue();
     }
 
     @Test
     void incrementalCrawlWithoutACursorIsAFullEnumeration() {
+        core.changes.add(FakeIntegrationCore.upsertFile("file-2", "more-notes.txt"));
         List<IncrementalCrawlStreamBit> bits = incremental(GetIncrementalCrawlStreamRequest.newBuilder().setAuthenticationData(FakeIntegrationCore.CREDENTIALS)
                 .setCustomConfiguration(config())
                 .setPreviousCrawlStartTimeInUtc(com.google.protobuf.Timestamp.newBuilder().setSeconds(1_700_000_000))
@@ -211,25 +216,33 @@ class ConnectorServicesTest {
         assertThat(core.startRequests.get(0).getSinceList()).isEmpty();
         // The previous crawl's start time is not a resume cursor and is
         // never stored as one.
-        assertThat(bits.subList(0, bits.size() - 1))
+        assertThat(bits.subList(0, bits.size() - 2))
+                .isNotEmpty()
                 .extracting(bit -> bit.getCrawlProgressMarker().getCustomMarkerData())
                 .containsOnly("");
-        assertThat(cursorsOf(bits.get(bits.size() - 1).getCrawlProgressMarker())).isEqualTo(core.cursors);
+        assertThat(bits.subList(bits.size() - 2, bits.size()))
+                .extracting(bit -> cursorsOf(bit.getCrawlProgressMarker())).containsOnly(core.cursors);
+        assertThat(bits.get(bits.size() - 2).hasCrawlItem())
+                .as("the agent stores no checkpoint of a bit without an item").isTrue();
     }
 
     @Test
     void fullCrawlEnumeratesEverythingAndKeepsTheStoredCursorsUntilItEnds() {
+        core.changes.add(FakeIntegrationCore.upsertFile("file-2", "more-notes.txt"));
         CrawlCheckpoint stored = marker(List.of(FakeIntegrationCore.cursor("cursor-0")));
 
         List<CrawlStreamBit> bits = fullCrawl(stored);
 
         // A full crawl never asks for a delta pass.
         assertThat(core.startRequests.get(0).getSinceList()).isEmpty();
-        assertThat(bits.subList(0, bits.size() - 1))
+        assertThat(bits.subList(0, bits.size() - 2))
                 .isNotEmpty()
                 .extracting(bit -> bit.getCrawlProgressMarker().getCustomMarkerData())
                 .containsOnly(stored.getCustomMarkerData());
-        assertThat(cursorsOf(bits.get(bits.size() - 1).getCrawlProgressMarker())).isEqualTo(core.cursors);
+        assertThat(bits.subList(bits.size() - 2, bits.size()))
+                .extracting(bit -> cursorsOf(bit.getCrawlProgressMarker())).containsOnly(core.cursors);
+        assertThat(bits.get(bits.size() - 2).hasCrawlItem())
+                .as("the agent stores no checkpoint of a bit without an item").isTrue();
     }
 
     @Test
