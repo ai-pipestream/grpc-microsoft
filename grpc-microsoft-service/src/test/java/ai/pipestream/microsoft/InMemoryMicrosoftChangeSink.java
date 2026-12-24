@@ -4,6 +4,7 @@ import ai.pipestream.microsoft.v1.CrawlCursor;
 import ai.pipestream.microsoft.v1.MicrosoftChange;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.MicrosoftSnapshot;
+import ai.pipestream.microsoft.v1.SweepProgress;
 import com.google.protobuf.Timestamp;
 
 import java.util.List;
@@ -19,6 +20,8 @@ final class InMemoryMicrosoftChangeSink implements MicrosoftChangeSink {
     private final List<MicrosoftSnapshot> snapshots = new CopyOnWriteArrayList<>();
     private final List<Failure> failures = new CopyOnWriteArrayList<>();
     private final List<String> sites = new CopyOnWriteArrayList<>();
+    /** Where the full sweeps went on, in order. */
+    final List<SweepProgress> progress = new CopyOnWriteArrayList<>();
 
     /**
      * What the crawler could not read.
@@ -46,6 +49,11 @@ final class InMemoryMicrosoftChangeSink implements MicrosoftChangeSink {
     @Override
     public void snapshot(MicrosoftSnapshot snapshot, CrawlCursor resume) {
         snapshots.add(snapshot);
+    }
+
+    @Override
+    public void progress(SweepScope scope, SweepProgress progress) {
+        this.progress.add(progress);
     }
 
     @Override

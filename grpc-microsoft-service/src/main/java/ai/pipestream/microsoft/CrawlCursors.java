@@ -4,6 +4,7 @@ import ai.pipestream.microsoft.v1.CrawlCursor;
 import ai.pipestream.microsoft.v1.CrawlCursorOrBuilder;
 import ai.pipestream.microsoft.v1.ItemReaders;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
+import ai.pipestream.microsoft.v1.SweepProgress;
 import ai.pipestream.microsoft.v1.UnreadItems;
 import com.google.protobuf.InvalidProtocolBufferException;
 
@@ -81,6 +82,9 @@ public final class CrawlCursors {
                 !cursor.containsDriveDeltaLinks(scope) && !cursor.containsListDeltaLinks(scope))) {
             throw new IllegalArgumentException("the cursor holds the readers of a drive or list it holds no link of");
         }
+        for (Map.Entry<String, SweepProgress> entry : cursor.getSweepsMap().entrySet()) {
+            requireRoute(graphBaseUrl, entry.getKey(), entry.getValue().getNextLink());
+        }
         if (!cursor.getSitesDeltaLink().isEmpty()) {
             GraphLinks.requireDeltaLink(graphBaseUrl, cursor.getSitesDeltaLink(), "sites");
         }
@@ -99,6 +103,24 @@ public final class CrawlCursors {
             throw new IllegalArgumentException("the cursor names users or groups of a kind it holds no link of");
         }
         return cursor;
+    }
+
+    /**
+     * Requires a link to be on the delta route of a drive or list.
+     *
+     * @param graphBaseUrl the configured Graph root
+     * @param id the {@link SweepScope#id()}
+     * @param link the link
+     * @throws IllegalArgumentException when it is off-host or on another route
+     */
+    static void requireRoute(String graphBaseUrl, String id, String link) {
+        int slash = id.lastIndexOf('/');
+        if (slash < 0) {
+            GraphLinks.requireDeltaLink(graphBaseUrl, link, "drives", id, "root");
+        } else {
+            GraphLinks.requireDeltaLink(graphBaseUrl, link, "sites", id.substring(0, slash), "lists",
+                    id.substring(slash + 1), "items");
+        }
     }
 
     /**
@@ -149,7 +171,7 @@ public final class CrawlCursors {
     }
 
     /**
-     * Replaces where the next sweep of a drive or list resumes.
+     * Replaces where the next sweep of a drive or list resumes, and takes out a sweep of it that goes on.
      *
      * @param cursor the cursor to change
      * @param scope the drive or list
@@ -157,7 +179,7 @@ public final class CrawlCursors {
      */
     static void resume(CrawlCursor.Builder cursor, SweepScope scope, ItemSweep.Position position) {
         UnreadItems unread = UnreadItems.newBuilder().addAllItemIds(position.unread()).build();
-        cursor.removeSecurityChangeTokens(scope.id()).removeItemReaders(scope.id());
+        cursor.removeSecurityChangeTokens(scope.id()).removeItemReaders(scope.id()).removeSweeps(scope.id());
         if (!position.changeToken().isEmpty()) {
             cursor.putSecurityChangeTokens(scope.id(), position.changeToken());
         }

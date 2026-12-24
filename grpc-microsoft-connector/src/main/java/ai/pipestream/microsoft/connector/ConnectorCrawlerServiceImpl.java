@@ -1,7 +1,9 @@
 package ai.pipestream.microsoft.connector;
 
 import ai.pipestream.integration.v1.Change;
+import ai.pipestream.integration.v1.Checkpoint;
 import ai.pipestream.integration.v1.EntityError;
+import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.integration.v1.EntityRevision;
 import ai.pipestream.integration.v1.EntityServiceGrpc;
 import ai.pipestream.integration.v1.ExtractCompleted;
@@ -9,6 +11,7 @@ import ai.pipestream.integration.v1.GetRunRequest;
 import ai.pipestream.integration.v1.ReadContentRequest;
 import ai.pipestream.integration.v1.ReadContentResponse;
 import ai.pipestream.integration.v1.RunState;
+import ai.pipestream.integration.v1.ScopeCompleted;
 import ai.pipestream.integration.v1.ScopeCursor;
 import ai.pipestream.integration.v1.StartExtractRequest;
 import ai.pipestream.integration.v1.WatchRunRequest;
@@ -37,7 +40,9 @@ import microsoft.graph.connectors.contracts.grpc.OperationStatus;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -46,11 +51,11 @@ import java.util.Optional;
  * {@link CrawlItem} / {@link IncrementalCrawlItem}.
  *
  * <p>Checkpoint {@code customMarkerData} is only ever the cursors a run ended
- * with (or empty). The last bit with an item and the closing bit carry the
- * cursors the run ended with ({@link ItemBits}); every bit before them repeats
- * the marker the request carried. So a crawl resumed from any checkpoint has
- * cursors a run issued. A crawl without items leaves the agent with the
- * checkpoint it had.
+ * with (or empty), those it was started with and those of its scope markers.
+ * The last bit with an item and the closing bit carry the cursors the run
+ * ended with ({@link ItemBits}); every bit before them repeats the marker the
+ * request carried. So a crawl resumed from any checkpoint has cursors a run
+ * issued. A crawl without items leaves the agent with the checkpoint it had.
  *
  * <p>An incremental crawl hands the stored cursors back as
  * {@code StartExtractRequest.since}, which makes the run a delta pass: only
@@ -295,16 +300,24 @@ public final class ConnectorCrawlerServiceImpl
             int withoutContent = 0;
             int withoutReaders = 0;
             List<String> unread = new ArrayList<>();
+            Map<EntityRef, ScopeCursor> cursors = new LinkedHashMap<>();
+            since.forEach(cursor -> cursors.put(cursor.getScope(), cursor));
             ExtractCompleted completed = null;
             while (frames.hasNext()) {
                 WatchRunResponse frame = frames.next();
                 if (frame.hasCompleted()) {
                     completed = frame.getCompleted();
-                } else if (frame.hasConnector() && frame.getConnector().hasEntityError()) {
+                } else if (frame.getConnector().hasEntityError()) {
                     if (unread.size() < NAMED_UNREAD) {
                         unread.add(unread(frame.getConnector().getEntityError()));
                     }
-                } else if (frame.hasConnector() && frame.getConnector().hasChange()) {
+                } else if (frame.getConnector().hasScopeCompleted()) {
+                    ScopeCompleted marker = frame.getConnector().getScopeCompleted();
+                    resume(cursors, marker.getScope(), marker.getCursor());
+                } else if (frame.getConnector().hasPassCompleted()) {
+                    frame.getConnector().getPassCompleted().getCursorsList()
+                            .forEach(cursor -> resume(cursors, cursor.getScope(), cursor.getCursor()));
+                } else if (frame.getConnector().hasChange()) {
                     Change change = frame.getConnector().getChange();
                     access.take(change);
                     Optional<? extends CrawlItemMapper.Mapped<?>> sent = items.accept(change, content, access);
@@ -325,7 +338,7 @@ public final class ConnectorCrawlerServiceImpl
                         + (error.isEmpty() ? "" : ": " + error));
             }
             return new Crawled(emitted, withoutContent, withoutReaders, completed.getErrors(), unread,
-                    marker(completed.getCursorsList()));
+                    marker(List.copyOf(cursors.values())));
         } finally {
             IntegrationClients.shutdown(channel);
         }
@@ -386,8 +399,17 @@ public final class ConnectorCrawlerServiceImpl
         }
     }
 
+    /** Notes where the next crawl resumes a scope; an empty cursor reads it in full. */
+    private static void resume(Map<EntityRef, ScopeCursor> cursors, EntityRef scope, String cursor) {
+        if (cursor.isEmpty()) {
+            cursors.remove(scope);
+        } else {
+            cursors.put(scope, ScopeCursor.newBuilder().setScope(scope).setCursor(cursor).build());
+        }
+    }
+
     /**
-     * The marker of a run's cursors: their {@link ExtractCompleted} form, base64url.
+     * The marker of a run's cursors: their {@link Checkpoint} form, base64url.
      *
      * @param cursors the cursors
      * @return the marker
@@ -395,7 +417,7 @@ public final class ConnectorCrawlerServiceImpl
      */
     static String marker(List<ScopeCursor> cursors) {
         String marker = Base64.getUrlEncoder().withoutPadding().encodeToString(
-                ExtractCompleted.newBuilder().addAllCursors(cursors).build().toByteArray());
+                Checkpoint.newBuilder().addAllCursors(cursors).build().toByteArray());
         if (marker.length() > MARKER_BYTES) {
             throw new IllegalStateException("the checkpoint of the crawl takes " + marker.length() + " bytes, over the "
                     + MARKER_BYTES + " it may take: crawl fewer sites with one connection");
@@ -415,7 +437,7 @@ public final class ConnectorCrawlerServiceImpl
             return List.of();
         }
         try {
-            return ExtractCompleted.parseFrom(Base64.getUrlDecoder().decode(marker)).getCursorsList();
+            return Checkpoint.parseFrom(Base64.getUrlDecoder().decode(marker)).getCursorsList();
         } catch (IllegalArgumentException | InvalidProtocolBufferException e) {
             throw new IllegalArgumentException("the crawl checkpoint holds a marker this connector did not write", e);
         }

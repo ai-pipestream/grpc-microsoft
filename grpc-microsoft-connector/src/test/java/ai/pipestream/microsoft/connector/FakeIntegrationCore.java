@@ -24,6 +24,7 @@ import ai.pipestream.integration.v1.ReadContentRequest;
 import ai.pipestream.integration.v1.ReadContentResponse;
 import ai.pipestream.integration.v1.Run;
 import ai.pipestream.integration.v1.RunState;
+import ai.pipestream.integration.v1.ScopeCompleted;
 import ai.pipestream.integration.v1.ScopeCursor;
 import ai.pipestream.integration.v1.StartExtractRequest;
 import ai.pipestream.integration.v1.StartExtractResponse;
@@ -56,7 +57,7 @@ import microsoft.graph.connectors.contracts.grpc.BasicCredential;
 /**
  * The connector platform's core as the adapter sees it: the catalog lists
  * connectors, a connection probes, and an Extract run streams {@link #changes}
- * and ends with {@link #cursors}. Listens on a loopback port, because the
+ * and a marker with each of {@link #cursors}. Listens on a loopback port, because the
  * adapter dials a {@code host:port}.
  */
 final class FakeIntegrationCore {
@@ -72,7 +73,7 @@ final class FakeIntegrationCore {
     final List<Change> permissions = new ArrayList<>(SitePermissions.readable());
     /** Changes every Extract run streams, in order. */
     final List<Change> changes = new ArrayList<>();
-    /** Cursors every run ends with. */
+    /** The cursors on the scope markers of every run that completes. */
     final List<ScopeCursor> cursors = new ArrayList<>(List.of(cursor("cursor-1")));
     /** The transport of the tests' servers and channels: no TLS and no caller check. */
     static final GrpcTransport PLAINTEXT = GrpcTransport.from(Map.of(GrpcTransport.ENV_SECURITY, "plaintext"));
@@ -268,10 +269,14 @@ final class FakeIntegrationCore {
                 observer.onNext(WatchRunResponse.newBuilder().setSequence(++sequence)
                         .setConnector(ExtractEvent.newBuilder().setEntityError(error)).build());
             }
+            for (ScopeCursor cursor : endState == RunState.RUN_STATE_COMPLETED ? cursors : List.<ScopeCursor>of()) {
+                observer.onNext(WatchRunResponse.newBuilder().setSequence(++sequence)
+                        .setConnector(ExtractEvent.newBuilder().setScopeCompleted(ScopeCompleted.newBuilder()
+                                .setScope(cursor.getScope()).setCursor(cursor.getCursor()))).build());
+            }
             if (completes) {
                 observer.onNext(WatchRunResponse.newBuilder().setSequence(++sequence)
                         .setCompleted(ExtractCompleted.newBuilder().setRunId(request.getRunId())
-                                .addAllCursors(endState == RunState.RUN_STATE_COMPLETED ? cursors : List.of())
                                 .setErrors(errors + unread.size())
                                 .setState(endState))
                         .build());
