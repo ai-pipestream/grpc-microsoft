@@ -35,6 +35,8 @@ cleanup() {
   result=$?
   trap - EXIT
   if [[ -e "$stack/stack.env" ]]; then
+    # A failed test can leave the second sink frozen; it cannot stop then.
+    compose unpause > /dev/null 2>&1 || true
     if (( result != 0 )); then compose logs --no-color --tail 100 >&2 || true; fi
     compose down --volumes --timeout 10 || result=1
   fi
