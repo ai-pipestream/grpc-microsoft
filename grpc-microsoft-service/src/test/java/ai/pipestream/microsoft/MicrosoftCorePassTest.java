@@ -32,11 +32,11 @@ class MicrosoftCorePassTest {
         graph.stub("/sites/site-a", MicrosoftFixtures.siteJson("site-a", "a"));
         graph.stub("/sites/site-a/drives", MicrosoftFixtures.drivesJson(MicrosoftFixtures.driveJson("drive-1",
                 "Docs")));
-        start(TestTransport.PLAINTEXT);
+        start(Map.of(GrpcTransport.ENV_SECURITY, "plaintext"));
     }
 
-    /** Starts a core of a given transport. */
-    private void start(GrpcTransport transport) throws Exception {
+    /** Starts a core whose transport is given by its environment variables. */
+    private void start(Map<String, String> transport) throws Exception {
         core = CorePasses.start(new MicrosoftConnectorGrpcService(MicrosoftLimits.DEFAULTS,
                 TestTransport.PLAINTEXT),
                 ConnectionContext.newBuilder().setSettings(Any.pack(ConnectorSettings.newBuilder()
@@ -235,8 +235,8 @@ class MicrosoftCorePassTest {
     @Test
     void anItemOverTheCoresLimitIsAnErrorAndThePassGoesOn() throws Exception {
         core.close();
-        start(GrpcTransport.from(Map.of(GrpcTransport.ENV_SECURITY, "plaintext",
-                "GRPC_MAX_MESSAGE_BYTES", "1048576")));
+        start(Map.of(GrpcTransport.ENV_SECURITY, "plaintext",
+                "GRPC_MAX_MESSAGE_BYTES", "1048576"));
         stubDrive(10);
         graph.stub("/drives/drive-1/items/file-1/listItem", columns(2 * 1024 * 1024));
 

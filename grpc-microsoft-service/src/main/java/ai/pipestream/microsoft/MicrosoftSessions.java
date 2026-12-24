@@ -32,6 +32,7 @@ final class MicrosoftSessions implements AutoCloseable {
         private final GraphFiles files;
         private final Supplier<GraphAuth> auth;
         private final Map<String, Supplier<String>> resourceTokens = new ConcurrentHashMap<>();
+        private final Map<String, String> driveSites = new ConcurrentHashMap<>();
 
         /**
          * Creates a session.
@@ -96,6 +97,26 @@ final class MicrosoftSessions implements AutoCloseable {
          */
         Supplier<String> resourceTokens(String resource, Function<String, Supplier<String>> create) {
             return resourceTokens.computeIfAbsent(resource, create);
+        }
+
+        /**
+         * The site of a drive this session has read. A drive never moves to another site.
+         *
+         * @param driveId the drive id
+         * @return the Graph site id, or {@code null} when the drive was not read yet
+         */
+        String driveSite(String driveId) {
+            return driveSites.get(driveId);
+        }
+
+        /**
+         * Keeps the site of a drive for {@link #driveSite}.
+         *
+         * @param driveId the drive id
+         * @param siteId the Graph site id
+         */
+        void driveSite(String driveId, String siteId) {
+            driveSites.put(driveId, siteId);
         }
     }
 

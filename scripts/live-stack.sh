@@ -4,15 +4,20 @@
 # site and the OKF bundle they leave. Reads the tenant only, unless
 # MICROSOFT_LIVE_WRITE=1: then MicrosoftLiveWatchIT also watches the site
 # around a file it makes and deletes. Removes the stack, its volumes and its
-# directory at the end. With --sweep it runs MicrosoftLiveSweepIT instead, on
-# a stack with a second sink that it freezes: that test kills the core and then
-# the connector inside the document library of a full pass and lets it go on.
-#   CORE_IMAGE=... SINKS_IMAGE=... CONNECTOR_IMAGE=... scripts/live-stack.sh [--sweep]
+# directory at the end. With --scale it runs MicrosoftLiveScaleIT instead,
+# which uploads SCALE_FILES numbered files (default 2000) to the site's
+# library, left there, and times passes over them. With --sweep it runs
+# MicrosoftLiveSweepIT instead, on a stack with a second sink that it freezes:
+# that test kills the core and then the connector inside the document library
+# of a full pass and lets it go on.
+#   CORE_IMAGE=... SINKS_IMAGE=... CONNECTOR_IMAGE=... scripts/live-stack.sh [--scale | --sweep]
 # INTEGRATION_DIR is the core checkout (default ../grpc-integration). Needs
 # the MICROSOFT_ credentials and MICROSOFT_SITE_ID in the environment.
 set -euo pipefail
 task=liveStackTest
-if [[ "${1:-}" == --sweep ]]; then
+if [[ "${1:-}" == --scale ]]; then
+  task=liveStackScaleTest
+elif [[ "${1:-}" == --sweep ]]; then
   task=liveStackSweepTest
   export COMPOSE_PROFILES=stuck-sink
 fi
