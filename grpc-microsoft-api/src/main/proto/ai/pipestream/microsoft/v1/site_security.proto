@@ -76,8 +76,9 @@ message SitePrincipal {
   string email = 5;
   // User principal name; users only, empty when omitted.
   string user_principal_name = 6;
-  // Entra object id of the group, when the login name carries one. Empty for
-  // users, SharePoint groups and claims without an object id.
+  // Entra object id: of a user as SharePoint reports it, of a group when its
+  // login name carries one. Empty for SharePoint groups, claims without an
+  // object id and users Entra does not know.
   string directory_object_id = 7;
   // True for a site collection administrator; users only.
   bool site_admin = 8;

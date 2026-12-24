@@ -140,7 +140,7 @@ class MicrosoftAccessFetchTest {
 
         assertThat(admins.getPayload().unpack(SiteAdmins.class).getAdminsList())
                 .extracting(admin -> admin.getTitle()).containsExactly("Root");
-        assertThat(graph.only(WEB + "/web/siteusers").query()).isEqualTo("$filter=IsSiteAdmin%20eq%20true");
+        assertThat(graph.only(WEB + "/web/siteusers").query()).isEqualTo("$filter=IsSiteAdmin%20eq%20true&$select=*,AadObjectId");
     }
 
     @Test

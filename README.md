@@ -487,7 +487,7 @@ those of the folder, library or site it inherits from.
 
 | SharePoint | On the access list |
 |---|---|
-| A user | The user, by user principal name |
+| A user | The user, by Entra object id |
 | An Entra group (security group or Microsoft 365 group) | The group, by object id |
 | The owners of an Entra group | Each owner who is a user |
 | A SharePoint group | Each of its members, as in the rows above |
@@ -496,6 +496,12 @@ those of the folder, library or site it inherits from.
 | A sharing link for the organization or for anyone | Nothing |
 | A claim that names nobody in Entra, such as Everyone or Everyone except external users | Nothing |
 | A permission level without View Items and Open Items, such as Limited Access | Nothing |
+
+The agent takes object ids as they are, so its Entra app needs only
+`ExternalConnection.ReadWrite.OwnedBy` and `ExternalItem.ReadWrite.OwnedBy`.
+When it registers it also asks for `Directory.Read.All`, which it needs only
+to look up sign-in names. A user SharePoint has no Entra id for grants nothing,
+and the crawl bit names the user by the number the site gives them.
 
 An item nobody is left for carries one entry that denies everyone. So does an
 item whose role assignments the site would not give, and its crawl bit reports

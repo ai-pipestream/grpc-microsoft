@@ -36,7 +36,10 @@ import microsoft.graph.connectors.contracts.grpc.Principal;
  * <p>An item grants read to each Entra user and group that holds a
  * permission level with ViewListItems and OpenItems, to the members of each
  * SharePoint group that does, and to the site collection administrators. A
- * claim for the owners of an Entra group grants to each owner. What names
+ * claim for the owners of an Entra group grants to each owner. Users and
+ * groups go by their Entra object id, which the agent takes as it is; it
+ * looks a sign-in name up in the directory, for which it needs
+ * Directory.Read.All. What names
  * nobody in Entra grants nothing: Limited Access, the group of an
  * organization or anyone link, and claims such as Everyone.
  *
@@ -228,13 +231,17 @@ final class AccessLists {
         /** A user or directory group; a SharePoint group cannot be a member of anything. */
         private void person(SitePrincipal member) {
             switch (member.getPrincipalType()) {
-                case SITE_PRINCIPAL_TYPE_USER -> user(member.getUserPrincipalName());
+                case SITE_PRINCIPAL_TYPE_USER -> {
+                    if (member.getDirectoryObjectId().isBlank() && !member.getUserPrincipalName().isBlank()) {
+                        unknown.add("the Entra id of user " + member.getId() + " of site " + siteId);
+                    }
+                    user(member.getDirectoryObjectId());
+                }
                 case SITE_PRINCIPAL_TYPE_SECURITY_GROUP -> {
                     if (member.getDirectoryGroupOwners()) {
                         owners(member);
                     } else {
-                        add(Principal.PrincipalType.Group, Principal.IdentityType.AadId,
-                                member.getDirectoryObjectId());
+                        add(Principal.PrincipalType.Group, member.getDirectoryObjectId());
                     }
                 }
                 default -> {
@@ -245,23 +252,24 @@ final class AccessLists {
         private void owners(SitePrincipal claim) {
             EntraGroupOwners owners = claim.getGroupOwners();
             if (owners.getCompleteness() == AclCompleteness.ACL_COMPLETENESS_COMPLETE) {
-                owners.getOwnersList().stream().map(EntraGroupOwner::getUserPrincipalName).forEach(this::user);
+                owners.getOwnersList().stream().filter(owner -> !owner.getUserPrincipalName().isBlank())
+                        .map(EntraGroupOwner::getId).forEach(this::user);
             } else {
                 unknown.add("the owners of Entra group " + claim.getDirectoryObjectId());
             }
         }
 
-        private void user(String principalName) {
-            add(Principal.PrincipalType.User, Principal.IdentityType.UserPrincipalName, principalName);
+        private void user(String objectId) {
+            add(Principal.PrincipalType.User, objectId);
         }
 
-        private void add(Principal.PrincipalType type, Principal.IdentityType identity, String value) {
+        private void add(Principal.PrincipalType type, String value) {
             if (value.isBlank()) {
                 return;
             }
             principals.putIfAbsent(type + " " + value.toLowerCase(Locale.ROOT), Principal.newBuilder().setType(type)
                     .setValue(value).setIdentitySource(Principal.IdentitySource.AzureActiveDirectory)
-                    .setIdentityType(identity).build());
+                    .setIdentityType(Principal.IdentityType.AadId).build());
         }
     }
 }

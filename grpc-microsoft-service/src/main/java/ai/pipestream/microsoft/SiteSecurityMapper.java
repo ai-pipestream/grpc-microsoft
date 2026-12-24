@@ -93,6 +93,9 @@ final class SiteSecurityMapper {
                 .setUserPrincipalName(userPrincipalName(node, type, login))
                 .setSiteAdmin(node.path("IsSiteAdmin").asBoolean(false))
                 .setHidden(node.path("IsHiddenInUI").asBoolean(false));
+        if (type == SitePrincipalType.SITE_PRINCIPAL_TYPE_USER) {
+            principal.setDirectoryObjectId(objectId(node.path("AadObjectId").path("NameId").asText("")));
+        }
         if (type == SitePrincipalType.SITE_PRINCIPAL_TYPE_SECURITY_GROUP) {
             String objectId = directoryObjectId(login);
             principal.setDirectoryObjectId(objectId)
@@ -162,11 +165,16 @@ final class SiteSecurityMapper {
         if (last.endsWith(OWNERS_SUFFIX)) {
             last = last.substring(0, last.length() - OWNERS_SUFFIX.length());
         }
-        if (last.length() != 36) {
+        return objectId(last);
+    }
+
+    /** The object id as Entra writes it; empty when the text is not one. */
+    private static String objectId(String text) {
+        if (text.length() != 36) {
             return "";
         }
         try {
-            return UUID.fromString(last).toString();
+            return UUID.fromString(text).toString();
         } catch (IllegalArgumentException e) {
             return "";
         }

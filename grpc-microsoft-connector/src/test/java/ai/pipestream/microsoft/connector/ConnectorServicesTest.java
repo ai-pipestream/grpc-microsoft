@@ -270,7 +270,7 @@ class ConnectorServicesTest {
                 .singleElement().satisfies(entry -> {
                     assertThat(entry.getAccessType()).isEqualTo(AccessControlEntry.AclAccessType.Grant);
                     assertThat(entry.getPrincipal().getType()).isEqualTo(Principal.PrincipalType.User);
-                    assertThat(entry.getPrincipal().getValue()).isEqualTo(SitePermissions.READER);
+                    assertThat(entry.getPrincipal().getValue()).isEqualTo(SitePermissions.entraId(SitePermissions.READER));
                 });
         assertThat(changed).hasSize(2);
         assertThat(changed.getFirst().getCrawlItem().getContentItem())

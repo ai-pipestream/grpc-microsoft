@@ -156,6 +156,24 @@ final class SharePointRest {
         };
     }
 
+    /** The properties of a user or group, with the Entra object id SharePoint sends only when asked. */
+    private static final String PRINCIPAL = "$select=*,AadObjectId";
+    /** The REST path of a securable's role assignments, relative to the securable. */
+    static final String ASSIGNMENTS = "/roleassignments?$expand=Member,RoleDefinitionBindings"
+            + "&$select=*,Member/*,Member/AadObjectId,RoleDefinitionBindings/*";
+    /** The REST path of the site collection administrators. */
+    static final String SITE_ADMINS = "/web/siteusers?$filter=IsSiteAdmin%20eq%20true&" + PRINCIPAL;
+
+    /**
+     * The REST path of the members of a SharePoint group.
+     *
+     * @param groupId the group's id within the site collection
+     * @return the path, relative to {@code {web}/_api}
+     */
+    static String groupMembers(int groupId) {
+        return "/web/sitegroups/getbyid(" + groupId + ")/users?" + PRINCIPAL;
+    }
+
     /** The REST path that names the term store of the site's Enterprise Keywords column. */
     static final String KEYWORDS_TERM_STORE =
             "/web/fields/getbyinternalnameortitle('TaxKeyword')?$select=SspId";

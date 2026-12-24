@@ -27,7 +27,6 @@ import java.util.Set;
  */
 final class SiteSecurityReader {
 
-    private static final String ASSIGNMENTS = "/roleassignments?$expand=Member,RoleDefinitionBindings";
     private static final String ITEMS =
             "/items?$select=Id,HasUniqueRoleAssignments,FileRef,FileDirRef&$top=1000";
     private static final String ITEM = "?$select=HasUniqueRoleAssignments,FileDirRef";
@@ -75,7 +74,7 @@ final class SiteSecurityReader {
     private SiteGroupMembers members(SiteGroup group) throws IOException, InterruptedException {
         SiteGroupMembers.Builder members = SiteGroupMembers.newBuilder().setSiteId(siteId).setGroup(group);
         try {
-            web.forEach("/web/sitegroups/getbyid(" + group.getId() + ")/users", node -> {
+            web.forEach(SharePointRest.groupMembers(group.getId()), node -> {
                 members.addMembers(owners.name(SiteSecurityMapper.toPrincipal(node)));
                 return true;
             });
@@ -90,7 +89,7 @@ final class SiteSecurityReader {
     SiteAdmins admins() throws IOException, InterruptedException {
         SiteAdmins.Builder admins = SiteAdmins.newBuilder().setSiteId(siteId);
         try {
-            web.forEach("/web/siteusers?$filter=IsSiteAdmin%20eq%20true", node -> {
+            web.forEach(SharePointRest.SITE_ADMINS, node -> {
                 admins.addAdmins(owners.name(SiteSecurityMapper.toPrincipal(node)));
                 return true;
             });
@@ -261,7 +260,7 @@ final class SiteSecurityReader {
     SiteAcl acl(SiteSecurable securable) throws IOException, InterruptedException {
         SiteAcl.Builder acl = SiteAcl.newBuilder().setSecurable(securable);
         try {
-            web.forEach(SharePointRest.path(securable) + ASSIGNMENTS, node -> {
+            web.forEach(SharePointRest.path(securable) + SharePointRest.ASSIGNMENTS, node -> {
                 SiteRoleAssignment assignment = SiteSecurityMapper.toRoleAssignment(node);
                 acl.addAssignments(assignment.hasMember()
                         ? assignment.toBuilder().setMember(owners.name(assignment.getMember())).build() : assignment);

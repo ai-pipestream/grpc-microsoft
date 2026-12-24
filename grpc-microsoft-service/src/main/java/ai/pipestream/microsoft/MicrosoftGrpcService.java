@@ -1244,7 +1244,7 @@ public final class MicrosoftGrpcService
                 throw new IllegalArgumentException("group_id is required");
             }
             sharePoint.web(session, request.getSiteId()).forEach(
-                    "/web/sitegroups/getbyid(" + request.getGroupId() + ")/users", node -> {
+                    SharePointRest.groupMembers(request.getGroupId()), node -> {
                         observer.onNext(ListSiteGroupMembersResponse.newBuilder()
                                 .setMember(SiteSecurityMapper.toPrincipal(node)).build());
                         return true;
@@ -1259,7 +1259,7 @@ public final class MicrosoftGrpcService
             MicrosoftSessions.Session session = sessions.session();
             SiteSecurable securable = request.getSecurable();
             sharePoint.web(session, SharePointRest.siteId(securable)).forEach(
-                    SharePointRest.path(securable) + "/roleassignments?$expand=Member,RoleDefinitionBindings",
+                    SharePointRest.path(securable) + SharePointRest.ASSIGNMENTS,
                     node -> {
                         observer.onNext(ListSiteRoleAssignmentsResponse.newBuilder()
                                 .setAssignment(SiteSecurityMapper.toRoleAssignment(node)).build());

@@ -132,7 +132,7 @@ class MicrosoftCopilotAccessIT {
         folder = "/drives/" + driveId + "/items/" + file.path("parentReference").path("id").asText();
         String itemId = driveId + "/" + fileId;
         List<String> admins = payload("site_admins", "site_admins/" + siteId, SiteAdmins.class).getAdminsList()
-                .stream().map(SitePrincipal::getUserPrincipalName).filter(user -> !user.isEmpty())
+                .stream().map(SitePrincipal::getDirectoryObjectId).filter(user -> !user.isEmpty())
                 .map(user -> "Grant User " + user).toList();
         assertThat(admins).as("the administrators of the test site").isNotEmpty();
 
@@ -157,8 +157,8 @@ class MicrosoftCopilotAccessIT {
         String entraGroup = entraGroup();
         List<String> owners = StreamSupport.stream(graph.get("/groups/" + entraGroup
                         + "/owners?$select=id,userPrincipalName").path("value").spliterator(), false)
-                .map(owner -> owner.path("userPrincipalName").asText("")).filter(owner -> !owner.isEmpty())
-                .map(owner -> "Grant User " + owner).toList();
+                .filter(owner -> !owner.path("userPrincipalName").asText("").isEmpty())
+                .map(owner -> "Grant User " + owner.path("id").asText()).toList();
         SitePrincipal members = join(GROUP_CLAIM + entraGroup);
         SitePrincipal claim = join(GROUP_CLAIM + entraGroup + "_o");
         assertThat(claim.getDirectoryGroupOwners()).isTrue();

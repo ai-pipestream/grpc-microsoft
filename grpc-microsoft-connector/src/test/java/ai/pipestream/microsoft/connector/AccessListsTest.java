@@ -54,7 +54,7 @@ class AccessListsTest {
     }
 
     private static String granted(String name) {
-        return "Grant User UserPrincipalName " + name;
+        return "Grant User AadId " + SitePermissions.entraId(name);
     }
 
     @Test
@@ -65,6 +65,17 @@ class AccessListsTest {
 
         assertThat(entries(access)).containsExactly(granted("ada@contoso.com"), "Grant Group AadId " + ENGINEERING);
         assertThat(access.unknown()).isEmpty();
+    }
+
+    @Test
+    void aUserWithoutAnEntraIdGrantsNothingAndIsNamed() {
+        AccessLists.ItemAccess access = read(admins(COMPLETE), acl(COMPLETE,
+                grant(SitePermissions.user(1, "ada@contoso.com"), READ),
+                grant(SitePermissions.user(2, "gone@contoso.com").toBuilder().clearDirectoryObjectId().build(),
+                        READ)));
+
+        assertThat(entries(access)).containsExactly(granted("ada@contoso.com"));
+        assertThat(access.unknown()).containsExactly("the Entra id of user 2 of site " + SitePermissions.SITE);
     }
 
     @Test
