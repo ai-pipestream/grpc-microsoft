@@ -137,4 +137,24 @@ class RecordingRoundTripTest {
         JsonNode recorded = Recordings.JSON.readTree(Recordings.exchanges(directory).getFirst().toFile());
         assertThat(recorded.path("response").path("body").path("json").path("value")).hasSize(2);
     }
+
+    @Test
+    void aListingWithAFolderLeftOutIsOnePage() throws Exception {
+        String base = fake.baseUrl();
+        String route = "/drives/" + DRIVE + "/root/delta";
+        fake.stub(route, FakeGraphServer.Stub.json("{\"value\":[{\"id\":\"0\",\"name\":\"root\",\"size\":1},"
+                + "{\"id\":\"1\",\"name\":\"large\"}],\"@odata.nextLink\":\"" + base + route + "?token=2\"}"));
+        fake.stub(route + "?token=2", FakeGraphServer.Stub.json("{\"value\":[{\"id\":\"2\",\"name\":\"a.txt\"},"
+                + "{\"id\":\"0\",\"name\":\"root\",\"size\":2}],\"@odata.nextLink\":\"" + base + route + "?token=3\"}"));
+        fake.stub(route + "?token=3", FakeGraphServer.Stub.json("{\"value\":[{\"id\":\"3\",\"name\":\"other\"}],"
+                + "\"@odata.deltaLink\":\"" + base + route + "?token=4\"}"));
+
+        JsonNode listing = new GraphClient(base, () -> "secret-token", AuthMode.AUTH_MODE_APPLICATION,
+                new WithoutFolder(RecordingTransport.http(), "large", "other")).get(route);
+
+        assertThat(listing.path("value").findValuesAsText("id")).containsExactly("2", "0");
+        assertThat(listing.path("value").path(1).path("size").asInt()).isEqualTo(2);
+        assertThat(listing.has("@odata.nextLink")).isFalse();
+        assertThat(listing.path("@odata.deltaLink").asText()).endsWith("token=4");
+    }
 }

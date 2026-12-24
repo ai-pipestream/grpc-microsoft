@@ -37,9 +37,11 @@ A run replaces everything under `microsoft/`. Only scenarios that passed are
 saved. The manual CI job `live-microsoft-write` uploads the directory as the
 `recordings` artifact. Read the diff before committing it.
 
-The write scenarios do not see the folder `pipestream-scale` of the test site,
-which holds the files of the scale runs: `WithoutFolder` takes it out of every
-listing before the client reads and the recorder keeps it.
+The write scenarios do not see two folders of the test site: `pipestream-scale`,
+which holds the files of the scale runs, and `coplot-gca-test`, which the Graph
+connector agent crawls. `WithoutFolder` takes them out of every listing before
+the client reads and the recorder keeps it. A page that named either is answered
+together with the pages after it, as one page.
 
 ## Scrubbing
 

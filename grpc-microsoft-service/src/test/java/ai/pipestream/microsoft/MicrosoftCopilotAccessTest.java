@@ -46,7 +46,7 @@ class MicrosoftCopilotAccessTest {
         shared = graph.driveId() + "/" + file.path("id").asText();
         sharedAssignments = "/items(" + file.path("sharepointIds").path("listItemId").asText() + ")/roleassignments";
         graph.edit("/_api/web/siteusers?", body ->
-                admin = body.path("value").path(0).path("UserPrincipalName").asText());
+                admin = body.path("value").path(0).path("AadObjectId").path("NameId").asText());
         core = CorePasses.over(graph);
         agent = new CopilotAgent(TestTransport.PLAINTEXT, core.target(), CorePasses.CONNECTION);
     }

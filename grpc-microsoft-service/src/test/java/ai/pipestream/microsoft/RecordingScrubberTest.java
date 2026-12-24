@@ -235,6 +235,9 @@ class RecordingScrubberTest {
                 .isEqualTo("i:0#.f|membership|email-1@example.invalid");
         assertThat(member.path("Title").asText()).isEqualTo("Principal 3");
         assertThat(member.path("UserId").path("NameId").asText()).isEqualTo("nameid-0001");
+        String objectId = "1b4e28ba-2fa1-41d2-883f-0016d3cca427";
+        assertThat(scrubber.json(Recordings.JSON.readTree("{\"AadObjectId\":{\"NameId\":\"" + objectId + "\"}}"))
+                .path("AadObjectId").path("NameId").asText()).isEqualTo(scrubber.text(objectId)).isNotEqualTo(objectId);
     }
 
     @Test
@@ -267,6 +270,10 @@ class RecordingScrubberTest {
                 .isEqualTo("https://graph.microsoft.com/v1.0/groups/delta?$skiptoken=cursor-0002&$top=5");
         assertThat(scrubber.text("https://graph.microsoft.com/v1.0/groups/delta?$deltatoken=latest"))
                 .endsWith("$deltatoken=latest");
+        String page = "https://graph.microsoft.com/v1.0/drives/d/root/delta?$select=id&token=NDslMjMz";
+        assertThat(RecordingScrubber.violations(page)).hasSize(1);
+        assertThat(scrubber.text(page)).endsWith("?$select=id&token=cursor-0003");
+        assertThat(RecordingScrubber.violations(scrubber.text(page))).isEmpty();
         assertThat(scrubber.text(link)).isEqualTo(link);
     }
 
