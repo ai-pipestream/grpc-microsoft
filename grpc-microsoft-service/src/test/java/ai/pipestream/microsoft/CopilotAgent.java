@@ -83,6 +83,29 @@ final class CopilotAgent implements AutoCloseable {
     }
 
     /**
+     * The checkpoint the agent stores after a full crawl: that of the last bit with an item.
+     *
+     * @param bits the crawl
+     * @return the checkpoint; empty after a crawl without items
+     */
+    static CrawlCheckpoint stored(List<CrawlStreamBit> bits) {
+        return bits.stream().filter(CrawlStreamBit::hasCrawlItem).map(CrawlStreamBit::getCrawlProgressMarker)
+                .reduce(CrawlCheckpoint.getDefaultInstance(), (first, second) -> second);
+    }
+
+    /**
+     * The checkpoint the agent stores after an incremental crawl: that of the last bit with an item.
+     *
+     * @param bits the crawl
+     * @param before the checkpoint it started from
+     * @return the checkpoint; {@code before} after a crawl without items
+     */
+    static CrawlCheckpoint stored(List<IncrementalCrawlStreamBit> bits, CrawlCheckpoint before) {
+        return bits.stream().filter(IncrementalCrawlStreamBit::hasCrawlItem)
+                .map(IncrementalCrawlStreamBit::getCrawlProgressMarker).reduce(before, (first, second) -> second);
+    }
+
+    /**
      * The access list of an item.
      *
      * @param item the item

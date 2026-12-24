@@ -149,7 +149,7 @@ class MicrosoftCopilotAccessIT {
                 + " administrator(s) among them");
 
         letOneGroupRead(listItem(driveId, fileId));
-        Crawled alone = crawlUntil(full.getLast().getCrawlProgressMarker(), itemId,
+        Crawled alone = crawlUntil(CopilotAgent.stored(full), itemId,
                 readers -> List.copyOf(readers).equals(admins));
         report("the file with role assignments of its own, for an empty group", "administrators alone, crawl "
                 + alone.crawls());
@@ -189,7 +189,7 @@ class MicrosoftCopilotAccessIT {
                 return;
             }
             assertThat(Instant.now()).as("the delete does not show").isBefore(end);
-            checkpoint = bits.getLast().getCrawlProgressMarker();
+            checkpoint = CopilotAgent.stored(bits, checkpoint);
             Thread.sleep(BETWEEN_CRAWLS);
         }
     }
@@ -219,7 +219,7 @@ class MicrosoftCopilotAccessIT {
         assertThat(readers.get(driveId + "/" + closed)).contains(entry);
         assertThat(readers.get(itemId)).isNotEmpty().doesNotContain(entry);
 
-        Crawled moved = crawlUntil(move(driveId, open, closed, full.getLast().getCrawlProgressMarker()), itemId,
+        Crawled moved = crawlUntil(move(driveId, open, closed, CopilotAgent.stored(full)), itemId,
                 list -> list.contains(entry));
         report("a folder moved into one the group may read", "the file in it has the group, crawl "
                 + moved.crawls());
@@ -294,7 +294,7 @@ class MicrosoftCopilotAccessIT {
             Optional<List<String>> readers = bits.stream()
                     .filter(bit -> bit.getCrawlItem().getItemId().equals(itemId))
                     .map(bit -> CopilotAgent.readers(bit.getCrawlItem().getContentItem())).findFirst();
-            from = bits.getLast().getCrawlProgressMarker();
+            from = CopilotAgent.stored(bits, from);
             if (readers.isPresent() && expected.test(readers.get())) {
                 return new Crawled(readers.get(), from, crawls);
             }

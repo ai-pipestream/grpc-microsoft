@@ -160,7 +160,7 @@ class MicrosoftLiveStackIT {
             report("a full crawl with the secret", items.size() + " items, each with its readers, the fixture file"
                     + " with its text");
 
-            List<IncrementalCrawlStreamBit> since = agent.crawlSince(last.getCrawlProgressMarker(), CONNECTION);
+            List<IncrementalCrawlStreamBit> since = agent.crawlSince(CopilotAgent.stored(bits), CONNECTION);
             assertThat(since.getLast().getStatus().getResult()).as("%s", since.getLast().getStatus())
                     .isEqualTo(OperationResult.Success);
             List<String> again = since.stream().filter(IncrementalCrawlStreamBit::hasCrawlItem)
