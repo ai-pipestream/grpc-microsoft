@@ -1,0 +1,8 @@
+authenticationData {
+  authType: Basic
+  DatasourceUrl: "https://contoso.sharepoint.com/sites/Welcome"
+  basicCredential {
+    username: "protomolt"
+    secret: "agent-secret"
+  }
+}

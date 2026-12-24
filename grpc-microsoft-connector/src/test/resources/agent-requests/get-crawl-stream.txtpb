@@ -1,0 +1,101 @@
+customConfiguration {
+  configuration: "{\"connectionId\":\"sharepoint-main\",\"folderPath\":\"/Shared\",\"includeContent\":true}"
+}
+authenticationData {
+  authType: Basic
+  DatasourceUrl: "https://contoso.sharepoint.com/sites/Welcome"
+  basicCredential {
+    username: "protomolt"
+    secret: "agent-secret"
+  }
+}
+crawlProgressMarker {
+}
+schema {
+  PropertyList {
+    name: "Title"
+    defaultSearchAnnotations: 7
+    defaultSemanticLabels: Title
+    description: "Display name of the drive item"
+  }
+  PropertyList {
+    name: "FileName"
+    defaultSearchAnnotations: 7
+    defaultSemanticLabels: FileName
+    description: "File or folder name"
+  }
+  PropertyList {
+    name: "FileExtension"
+    defaultSearchAnnotations: 6
+    defaultSemanticLabels: FileExtension
+    description: "File extension without the leading dot"
+  }
+  PropertyList {
+    name: "WebUrl"
+    defaultSearchAnnotations: 6
+    defaultSemanticLabels: Url
+    description: "Browser URL of the item"
+  }
+  PropertyList {
+    name: "Created"
+    type: DateTime
+    defaultSearchAnnotations: 6
+    defaultSemanticLabels: CreatedDateTime
+    description: "When the item was created"
+  }
+  PropertyList {
+    name: "LastModified"
+    type: DateTime
+    defaultSearchAnnotations: 6
+    defaultSemanticLabels: LastModifiedDateTime
+    description: "When the item was last modified"
+  }
+  PropertyList {
+    name: "CreatedBy"
+    type: Principal
+    defaultSearchAnnotations: 6
+    defaultSemanticLabels: CreatedBy
+    description: "User who created the item"
+  }
+  PropertyList {
+    name: "LastModifiedBy"
+    type: Principal
+    defaultSearchAnnotations: 6
+    defaultSemanticLabels: LastModifiedBy
+    description: "User who last modified the item"
+  }
+  PropertyList {
+    name: "MimeType"
+    defaultSearchAnnotations: 6
+    description: "MIME type when the item is a file"
+  }
+  PropertyList {
+    name: "Size"
+    type: Int64
+    defaultSearchAnnotations: 6
+    description: "Size in bytes; 0 for folders"
+  }
+  PropertyList {
+    name: "ParentId"
+    defaultSearchAnnotations: 6
+    defaultSemanticLabels: ItemParentId
+    description: "Parent drive-item id"
+  }
+  PropertyList {
+    name: "DriveId"
+    defaultSearchAnnotations: 6
+    description: "Parent drive id"
+  }
+  PropertyList {
+    name: "Folder"
+    type: Boolean
+    defaultSearchAnnotations: 6
+    description: "True when the item is a folder"
+  }
+  PropertyList {
+    name: "ItemType"
+    defaultSearchAnnotations: 6
+    defaultSemanticLabels: ItemType
+    description: "file or folder"
+  }
+}
