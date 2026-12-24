@@ -51,15 +51,30 @@ class CoreClient {
 
     /** Runs one Extract to its end; {@code request} needs no connection. */
     Finished extract(StartExtractRequest request) {
-        EntityServiceGrpc.EntityServiceBlockingStub entities = EntityServiceGrpc.newBlockingStub(channel);
-        String id = entities.startExtract(request.toBuilder().setConnectionId(connection).build()).getRun().getRunId();
-        List<EntityError> errors = new ArrayList<>();
-        entities.watchRun(WatchRunRequest.newBuilder().setRunId(id).build()).forEachRemaining(frame -> {
-            if (frame.getEventCase() == WatchRunResponse.EventCase.CONNECTOR && frame.getConnector().hasEntityError()) {
-                errors.add(frame.getConnector().getEntityError());
-            }
-        });
-        return new Finished(entities.getRun(GetRunRequest.newBuilder().setRunId(id).build()).getRun(), errors);
+        String id = start(request);
+        List<EntityError> errors = log(id).stream().filter(frame -> frame.getConnector().hasEntityError())
+                .map(frame -> frame.getConnector().getEntityError()).toList();
+        return new Finished(run(id), errors);
+    }
+
+    /** Starts an Extract; {@code request} needs no connection. Returns the id of the run. */
+    String start(StartExtractRequest request) {
+        return EntityServiceGrpc.newBlockingStub(channel).startExtract(request.toBuilder().setConnectionId(connection)
+                .build()).getRun().getRunId();
+    }
+
+    /** A run as it stands. */
+    Run run(String id) {
+        return EntityServiceGrpc.newBlockingStub(channel).getRun(GetRunRequest.newBuilder().setRunId(id).build())
+                .getRun();
+    }
+
+    /** The log of a run up to its end. */
+    List<WatchRunResponse> log(String id) {
+        List<WatchRunResponse> log = new ArrayList<>();
+        EntityServiceGrpc.newBlockingStub(channel).watchRun(WatchRunRequest.newBuilder().setRunId(id).build())
+                .forEachRemaining(log::add);
+        return log;
     }
 
     /** Starts a watch run; {@code request} needs no connection. */

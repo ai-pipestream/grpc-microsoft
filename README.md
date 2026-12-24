@@ -650,6 +650,15 @@ CORE_IMAGE=grpc-integration SINKS_IMAGE=grpc-integration-sinks CONNECTOR_IMAGE=g
 With `MICROSOFT_CLIENT_CERT_PEM` set the passes read site security too;
 without it the Copilot crawl is expected to fail.
 
+`scripts/live-stack.sh --sweep` (in CI, `run_live_stack_sweep`) breaks a full
+pass twice inside the document library, which needs more than 400 files: it
+kills the core, whose run goes on when it is back, and then the connector, which
+fails the run, and starts another. Each time the library is read on from the
+delta page it had reached, and the last run completes it and deletes no row. A
+hook on every drive item is frozen all the while: the runs, the cursors and the
+deliveries do not wait for it, and once it goes on and refuses its calls, the
+failure is on the row of each item. It reads the tenant only.
+
 ### GitHub Actions secrets
 
 After they are set, `live-microsoft` runs on same-repo PRs and pushes
