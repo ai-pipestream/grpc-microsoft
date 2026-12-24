@@ -143,7 +143,7 @@ class MicrosoftLiveStackIT {
             // Graph's delta may name an item more than once; the last one counts.
             Map<String, CrawlItem> items = bits.stream().filter(CrawlStreamBit::hasCrawlItem)
                     .map(CrawlStreamBit::getCrawlItem)
-                    .collect(Collectors.toMap(CrawlItem::getItemId, Function.identity(), (first, last) -> last));
+                    .collect(Collectors.toMap(CrawlItem::getItemId, Function.identity(), (earlier, later) -> later));
             List<Asset> driveItems = rows.values().stream()
                     .filter(row -> row.getRef().getKind().equals("drive_item")).toList();
             assertThat(items.keySet()).containsExactlyInAnyOrderElementsOf(

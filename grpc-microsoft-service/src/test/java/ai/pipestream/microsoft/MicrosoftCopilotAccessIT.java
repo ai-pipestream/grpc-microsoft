@@ -217,7 +217,7 @@ class MicrosoftCopilotAccessIT {
         Map<String, List<String>> readers = full.stream().filter(CrawlStreamBit::hasCrawlItem)
                 .collect(Collectors.toMap(bit -> bit.getCrawlItem().getItemId(),
                         bit -> CopilotAgent.readers(bit.getCrawlItem().getContentItem()),
-                        (first, last) -> last));
+                        (earlier, later) -> later));
         assertThat(readers.get(driveId + "/" + closed)).contains(entry);
         assertThat(readers.get(itemId)).isNotEmpty().doesNotContain(entry);
 
