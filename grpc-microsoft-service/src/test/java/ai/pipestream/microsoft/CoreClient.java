@@ -7,11 +7,13 @@ import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.integration.v1.EntityServiceGrpc;
 import ai.pipestream.integration.v1.FetchEntityRequest;
 import ai.pipestream.integration.v1.GetCheckpointRequest;
+import ai.pipestream.integration.v1.GetCheckpointResponse;
 import ai.pipestream.integration.v1.GetRunRequest;
 import ai.pipestream.integration.v1.InvokeEntityActionRequest;
 import ai.pipestream.integration.v1.LedgerServiceGrpc;
 import ai.pipestream.integration.v1.ListAssetsRequest;
 import ai.pipestream.integration.v1.ListAssetsResponse;
+import ai.pipestream.integration.v1.ProbeConnectionRequest;
 import ai.pipestream.integration.v1.Run;
 import ai.pipestream.integration.v1.ScopeCursor;
 import ai.pipestream.integration.v1.StartExtractRequest;
@@ -22,6 +24,8 @@ import ai.pipestream.integration.v1.WriteReceipt;
 import com.google.protobuf.Any;
 import com.google.protobuf.Message;
 import io.grpc.ManagedChannel;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,15 +54,43 @@ class CoreClient {
 
     /** Runs one Extract to its end; {@code request} needs no connection. */
     Finished extract(StartExtractRequest request) {
-        EntityServiceGrpc.EntityServiceBlockingStub entities = EntityServiceGrpc.newBlockingStub(channel);
-        String id = entities.startExtract(request.toBuilder().setConnectionId(connection).build()).getRun().getRunId();
-        List<EntityError> errors = new ArrayList<>();
-        entities.watchRun(WatchRunRequest.newBuilder().setRunId(id).build()).forEachRemaining(frame -> {
-            if (frame.getEventCase() == WatchRunResponse.EventCase.CONNECTOR && frame.getConnector().hasEntityError()) {
-                errors.add(frame.getConnector().getEntityError());
+        String id = start(request);
+        List<EntityError> errors = log(id).stream().filter(frame -> frame.getConnector().hasEntityError())
+                .map(frame -> frame.getConnector().getEntityError()).toList();
+        return new Finished(run(id), errors);
+    }
+
+    /** Starts an Extract; {@code request} needs no connection. Returns the id of the run. */
+    String start(StartExtractRequest request) {
+        return EntityServiceGrpc.newBlockingStub(channel).startExtract(request.toBuilder().setConnectionId(connection)
+                .build()).getRun().getRunId();
+    }
+
+    /** Whether the core reaches the connector and the connector the site. */
+    boolean probe() {
+        try {
+            return EntityServiceGrpc.newBlockingStub(channel).probeConnection(ProbeConnectionRequest.newBuilder()
+                    .setConnectionId(connection).build()).getResult().getOk();
+        } catch (StatusRuntimeException e) {
+            if (e.getStatus().getCode() == Status.Code.UNAVAILABLE) {
+                return false;
             }
-        });
-        return new Finished(entities.getRun(GetRunRequest.newBuilder().setRunId(id).build()).getRun(), errors);
+            throw e;
+        }
+    }
+
+    /** A run as it stands. */
+    Run run(String id) {
+        return EntityServiceGrpc.newBlockingStub(channel).getRun(GetRunRequest.newBuilder().setRunId(id).build())
+                .getRun();
+    }
+
+    /** The log of a run up to its end. */
+    List<WatchRunResponse> log(String id) {
+        List<WatchRunResponse> log = new ArrayList<>();
+        EntityServiceGrpc.newBlockingStub(channel).watchRun(WatchRunRequest.newBuilder().setRunId(id).build())
+                .forEachRemaining(log::add);
+        return log;
     }
 
     /** Starts a watch run; {@code request} needs no connection. */
@@ -93,8 +125,16 @@ class CoreClient {
 
     /** The cursors of the connection's checkpoint. */
     List<ScopeCursor> cursors() {
-        return LedgerServiceGrpc.newBlockingStub(channel).getCheckpoint(GetCheckpointRequest.newBuilder()
-                .setConnectionId(connection).build()).getCheckpoint().getCursorsList();
+        LedgerServiceGrpc.LedgerServiceBlockingStub ledger = LedgerServiceGrpc.newBlockingStub(channel);
+        List<ScopeCursor> cursors = new ArrayList<>();
+        GetCheckpointRequest.Builder request = GetCheckpointRequest.newBuilder().setConnectionId(connection);
+        GetCheckpointResponse page;
+        do {
+            page = ledger.getCheckpoint(request.build());
+            cursors.addAll(page.getCheckpoint().getCursorsList());
+            request.setPageToken(page.getNextPageToken());
+        } while (!page.getNextPageToken().isEmpty());
+        return cursors;
     }
 
     /** The rows of the ledger, by kind and native id. */

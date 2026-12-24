@@ -15,6 +15,7 @@ import ai.pipestream.microsoft.v1.SiteAdmins;
 import ai.pipestream.microsoft.v1.SiteGroupMembers;
 import ai.pipestream.microsoft.v1.SiteSecurable;
 import ai.pipestream.microsoft.v1.CrawlCursor;
+import ai.pipestream.microsoft.v1.SweepProgress;
 import com.google.protobuf.Timestamp;
 import io.grpc.StatusRuntimeException;
 
@@ -29,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * One bounded, delta-driven pass over OneDrive / SharePoint. Every drive in
@@ -46,7 +48,9 @@ import java.util.UUID;
  * <p>The sites are read one after the other, each with its drives and lists.
  * What cannot be read is reported to the sink ({@link MicrosoftChangeSink#failed})
  * and left out: an item is read again by the next pass, and a site, drive or
- * list keeps the place it resumed from.
+ * list keeps the place it resumed from. After each page of a full enumeration
+ * the sink is told where the sweep goes on ({@link MicrosoftChangeSink#progress});
+ * a pass whose cursor holds that ({@code CrawlCursor.sweeps}) goes on from it.
  */
 public final class MicrosoftCrawler {
 
@@ -158,6 +162,8 @@ public final class MicrosoftCrawler {
     private boolean failOnExpiredLink;
     /** Drives and lists of the current pass whose delta link Graph no longer accepted. */
     private final Set<SweepScope> resynced = new HashSet<>();
+    /** Drives and lists whose sweep in the current pass goes on with one an earlier pass began. */
+    private final Set<SweepScope> goingOn = new HashSet<>();
     private String runId = "";
     /** Where the next pass resumes, as far as the current one got. */
     private CrawlCursor.Builder cursor = CrawlCursor.newBuilder();
@@ -232,6 +238,17 @@ public final class MicrosoftCrawler {
         return resynced.contains(scope);
     }
 
+    /**
+     * Whether the sweep of a drive or list in the current pass goes on with
+     * one that an earlier pass began.
+     *
+     * @param scope the drive or list
+     * @return false for one that began, or started over, in this pass
+     */
+    boolean goesOn(SweepScope scope) {
+        return goingOn.contains(scope);
+    }
+
     /** A delta link of the pass's cursor that Graph no longer accepts. */
     static final class ExpiredDeltaLinkException extends IOException {
 
@@ -267,6 +284,7 @@ public final class MicrosoftCrawler {
         cursor = options.since().toBuilder();
         security.clear();
         resynced.clear();
+        goingOn.clear();
         GraphClient.Usage usage = files.client().measure();
         try {
             return new Result(pass(), cursor.build());
@@ -482,6 +500,7 @@ public final class MicrosoftCrawler {
         PermissionMoves moves = acls == null ? null : securityOf(siteId).moves(items.scope());
         FollowedAccess followed = acls == null || !options.followAccess() ? null : new FollowedAccess(
                 securityOf(siteId).readers(), acls, CrawlCursors.readers(cursor, items.scope()));
+        SweepProgress goesOn = cursor.getSweepsMap().get(items.scope().id());
         Set<String> moved = acls == null ? new LinkedHashSet<>() : new LinkedHashSet<>(acls.moved());
         ItemSweep.Position from = CrawlCursors.position(cursor, items.scope());
         boolean refused = acls != null && !acls.available();
@@ -504,21 +523,47 @@ public final class MicrosoftCrawler {
                 failed(named, cause);
             }
         };
-        if (again && !from.link().isEmpty()) {
+        if (goesOn != null && goesOn.getSecurityRefused() != refused) {
+            goesOn = null;
+        }
+        if (goesOn == null && again && !from.link().isEmpty()) {
             // A full enumeration names no deleted item: those of the time since the link are read first.
             ItemSweep.Position changes = new ItemSweep.Position(from.link(), List.of());
-            if (itemSweep(new DeletedItems(items), output).run(changes, List.of()).resynced()) {
+            if (itemSweep(new DeletedItems(items), output, (nextLink, unread, resync) -> { })
+                    .run(changes, List.of()).resynced()) {
                 resynced.add(items.scope());
             }
             from = ItemSweep.Position.START;
         }
-        ItemSweep.Outcome outcome = itemSweep(items, output).run(from, again ? List.of() : moved);
-        if (outcome.resynced()) {
+        SweepProgress.Builder fresh = SweepProgress.newBuilder().setStartedAt(snapshot.getStartedAt())
+                .setSecurityChangeToken(moves == null ? "" : moves.token()).setSecurityRefused(refused)
+                .setResynced(resynced.contains(items.scope()));
+        if (followed != null) {
+            fresh.setItemReaders(followed.next(true));
+        }
+        AtomicReference<SweepProgress> began = new AtomicReference<>(goesOn != null ? goesOn : fresh.build());
+        ItemSweep itemSweep = itemSweep(items, output, (nextLink, unread, resync) -> sink.progress(items.scope(),
+                began.get().toBuilder().setNextLink(nextLink).clearUnreadItems().addAllUnreadItems(unread)
+                        .setResynced(began.get().getResynced() || resync).build()));
+        ItemSweep.Outcome outcome;
+        if (goesOn == null) {
+            outcome = itemSweep.run(from, again ? List.of() : moved);
+        } else {
+            snapshot.setStartedAt(goesOn.getStartedAt());
+            goingOn.add(items.scope());
+            outcome = itemSweep.goOn(goesOn.getNextLink(), goesOn.getUnreadItemsList(), () -> {
+                began.set(fresh.setStartedAt(timestamp(Instant.now())).build());
+                snapshot.setStartedAt(fresh.getStartedAt());
+                goingOn.remove(items.scope());
+            });
+        }
+        if (outcome.resynced() || began.get().getResynced()) {
             resynced.add(items.scope());
         }
         ItemSweep.Position next = outcome.settled()
-                ? outcome.next().at(moves == null ? "" : moves.token(), refused) : outcome.next();
-        ItemReaders readers = followed == null ? null : followed.next(outcome.settled());
+                ? outcome.next().at(began.get().getSecurityChangeToken(), refused) : outcome.next();
+        ItemReaders readers = followed == null ? null
+                : outcome.settled() ? began.get().getItemReaders() : followed.next(false);
         CrawlCursors.resume(cursor, items.scope(), next, readers);
         MicrosoftSnapshot marker = snapshot
                 .setCursor(outcome.deltaLink())
@@ -532,8 +577,9 @@ public final class MicrosoftCrawler {
         return outcome.full();
     }
 
-    private ItemSweep itemSweep(ItemSweep.Items items, ItemSweep.Output output) {
-        return new ItemSweep(pager, files.client().limits().maxInFlight(), items, output, runId, failOnExpiredLink);
+    private ItemSweep itemSweep(ItemSweep.Items items, ItemSweep.Output output, ItemSweep.Progress progress) {
+        return new ItemSweep(pager, files.client().limits().maxInFlight(), items, output, progress, runId,
+                failOnExpiredLink);
     }
 
     private static void count(MicrosoftSnapshot.Builder snapshot, String key, long more) {

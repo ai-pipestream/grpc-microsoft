@@ -63,6 +63,7 @@ build. Do not change how tests are run.
 | Extract passes recorded by the real core (`MicrosoftLivePassIT`: two full passes over the site around a new file, then a rename and a delete from the cursors; directory passes around a new Entra group, a member added and removed, and the group's delete) | `liveWriteTest` | `MicrosoftCorePassTest`, `MicrosoftDirectoryPassTest` (fake server) | none |
 | Who may read, up to Microsoft's crawl contract (`MicrosoftCopilotAccessIT`, certificate: crawls through the Copilot adapter, the core and the connector around a new file with role assignments of its own, while an Entra group and its owners join and leave a new SharePoint group that may read it, and around a folder moved into and out of one such a group may read; the folders and the groups deleted) | `liveWriteTest` | `MicrosoftCopilotAccessTest` (the recorded security passes), `MicrosoftFollowedAccessTest` | none |
 | The release images of the core, the OKF sink and this connector in the core's compose stack (`MicrosoftLiveStackIT`: a full pass with security, every row delivered, the bundle's file bytes compared with Graph's; then a pass from the cursors and a second full pass that deliver nothing; then a full crawl of the site through the Copilot adapter with its secret, every item with its readers, an incremental one, and its refusals without) | `scripts/live-stack.sh`, which runs `liveStackTest`; reads the tenant only | `MicrosoftCorePassTest`, `MicrosoftOkfSinkTest` (one process each) | none |
+| A full pass through the same stack that breaks twice inside the document library (`MicrosoftLiveSweepIT`: the core killed, whose run goes on, then the connector, and a new run; the library read on from the delta page it had reached, no row deleted, and a frozen hook on every drive item that holds back nothing) | `scripts/live-stack.sh --sweep`, which runs `liveStackSweepTest`; reads the tenant only | `MicrosoftCorePassTest` (fake server) | none |
 | A watch run with `full_pass_interval` through the same stack (`MicrosoftLiveWatchIT`, certificate: every scope dated by the first pass, passes within the interval that reconcile nothing, and the `site_acl` row of a new file, deleted after the first pass, gone with the next full sweep; the file's folder deleted) | `scripts/live-stack.sh` with `MICROSOFT_LIVE_WRITE=1` | `MicrosoftFullSweepTest` (the same steps, `FullSweepWatch`, on the recorded security passes) | none |
 | smoke | `liveSmokeTest` | none | none |
 | stale sharing link groups (`StaleLinkGroups`) | `liveLinkGroupCleanup` (`MICROSOFT_LIVE_LINK_GROUPS=list`, or `delete`) | `StaleLinkGroupsTest` (the rule only) | report only |
@@ -186,6 +187,11 @@ Reviewers do not dispatch them.
   and lists it finished. A cursor therefore holds everything its scope resumes
   from and never relies on the cursor of another scope. `PassCompleted.cursors`
   holds only the empty cursors of scopes the next pass starts over.
+- A full sweep of a drive or list sends a `ScopeProgress` after every page but
+  the last (`ItemSweep.Progress`). Its cursor is a `CrawlCursor` with one entry
+  in `sweeps`: the next page and what the sweep knew when it began (its start,
+  the change token, who could read). What a sweep needs at its end and cannot
+  read again belongs in `SweepProgress`.
 - What a pass cannot read is an `EntityError` and the pass goes on.
   `ReadFailures.endsPass` names the failures that end it: what every other read
   would meet too. An unread item stays in the cursor
