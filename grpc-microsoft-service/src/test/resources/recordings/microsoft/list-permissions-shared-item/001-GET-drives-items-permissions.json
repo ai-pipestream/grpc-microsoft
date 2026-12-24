@@ -14,7 +14,20 @@
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0009')/permissions",
         "value" : [ {
-          "id" : "00000000-0000-4000-8000-000000000116",
+          "id" : "00000000-0000-4000-8000-000000000141",
+          "roles" : [ "read" ],
+          "shareId" : "share-0001",
+          "hasPassword" : false,
+          "grantedToIdentitiesV2" : [ ],
+          "grantedToIdentities" : [ ],
+          "link" : {
+            "scope" : "organization",
+            "type" : "view",
+            "webUrl" : "https://redacted.example/url/53",
+            "preventsDownload" : false
+          }
+        }, {
+          "id" : "00000000-0000-4000-8000-000000000143",
           "roles" : [ "read" ],
           "shareId" : "share-0002",
           "hasPassword" : false,
@@ -43,19 +56,6 @@
             "scope" : "users",
             "type" : "view",
             "webUrl" : "https://redacted.example/url/55",
-            "preventsDownload" : false
-          }
-        }, {
-          "id" : "00000000-0000-4000-8000-000000000114",
-          "roles" : [ "read" ],
-          "shareId" : "share-0001",
-          "hasPassword" : false,
-          "grantedToIdentitiesV2" : [ ],
-          "grantedToIdentities" : [ ],
-          "link" : {
-            "scope" : "organization",
-            "type" : "view",
-            "webUrl" : "https://redacted.example/url/53",
             "preventsDownload" : false
           }
         }, {
@@ -172,7 +172,7 @@
             }
           }
         }, {
-          "id" : "00000000-0000-4000-8000-000000000113",
+          "id" : "00000000-0000-4000-8000-000000000140",
           "roles" : [ "read" ],
           "grantedToIdentitiesV2" : [ ],
           "grantedToIdentities" : [ ],

@@ -1,28 +1,26 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://graph.microsoft.com/v1.0/groups/00000000-0000-4000-8000-000000000098?$select=id,displayName,description,mail,mailNickname,mailEnabled,securityEnabled,groupTypes,visibility,securityIdentifier",
+    "url" : "https://graph.microsoft.com/v1.0/groups/00000000-0000-4000-8000-000000000128?$select=id,displayName,description,mail,mailNickname,mailEnabled,securityEnabled,groupTypes,visibility,securityIdentifier",
     "authorized" : true,
     "headers" : { }
   },
   "response" : {
-    "status" : 200,
+    "status" : 404,
     "headers" : {
-      "content-type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8"
+      "content-type" : "application/json"
     },
     "body" : {
       "json" : {
-        "@odata.context" : "Directory value 31",
-        "id" : "00000000-0000-4000-8000-000000000098",
-        "displayName" : "pipestream-live-write-20261222-204608-203c5e6b-entra-renamed",
-        "description" : "pipestream-live-write-20261222-204608-203c5e6b-entra renamed by a live test run",
-        "mail" : null,
-        "mailNickname" : "pipestream-live-write-20261222-204608-203c5e6b-entra",
-        "mailEnabled" : false,
-        "securityEnabled" : true,
-        "groupTypes" : [ ],
-        "visibility" : null,
-        "securityIdentifier" : "Directory value 30"
+        "error" : {
+          "code" : "Request_ResourceNotFound",
+          "message" : "Resource '00000000-0000-4000-8000-000000000128' does not exist or one of its queried reference-property objects are not present.",
+          "innerError" : {
+            "date" : "2026-12-24T17:34:50",
+            "request-id" : "00000000-0000-4000-8000-000000000139",
+            "client-request-id" : "00000000-0000-4000-8000-000000000139"
+          }
+        }
       }
     }
   }

@@ -15,10 +15,10 @@
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0006')/listItem(fields())/$entity",
         "@odata.etag" : "\"00000000-0000-4000-8000-000000000018,2\"",
-        "createdDateTime" : "2026-12-22T20:46:24Z",
+        "createdDateTime" : "2026-12-24T17:33:56Z",
         "eTag" : "\"00000000-0000-4000-8000-000000000018,2\"",
-        "id" : "533",
-        "lastModifiedDateTime" : "2026-12-22T20:46:27Z",
+        "id" : "5822",
+        "lastModifiedDateTime" : "2026-12-24T17:33:57Z",
         "webUrl" : "https://redacted.example/url/23",
         "createdBy" : {
           "user" : {
@@ -45,11 +45,11 @@
         "fields@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0006')/listItem/fields/$entity",
         "fields" : {
           "@odata.etag" : "\"00000000-0000-4000-8000-000000000018,2\"",
-          "id" : "533",
+          "id" : "5822",
           "ContentType" : "Document",
-          "Created" : "2026-12-22T20:46:24Z",
+          "Created" : "2026-12-24T17:33:56Z",
           "AuthorLookupId" : "1073741822",
-          "Modified" : "2026-12-22T20:46:27Z",
+          "Modified" : "2026-12-24T17:33:57Z",
           "EditorLookupId" : "1073741822",
           "FileLeafRef" : "no-size.bin",
           "_CheckinComment" : "",
@@ -70,8 +70,8 @@
           "AppEditorLookupId" : "4",
           "Edit" : "0",
           "_UIVersionString" : "1.0",
-          "ParentVersionStringLookupId" : "533",
-          "ParentLeafNameLookupId" : "533"
+          "ParentVersionStringLookupId" : "5822",
+          "ParentLeafNameLookupId" : "5822"
         }
       }
     }

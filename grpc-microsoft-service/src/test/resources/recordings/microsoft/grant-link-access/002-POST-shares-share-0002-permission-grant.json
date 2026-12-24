@@ -26,7 +26,7 @@
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#Collection(microsoft.graph.permission)",
         "value" : [ {
           "hasPassword" : false,
-          "id" : "00000000-0000-4000-8000-000000000116",
+          "id" : "00000000-0000-4000-8000-000000000143",
           "roles" : [ "read" ],
           "grantedToIdentities" : [ ],
           "link" : {

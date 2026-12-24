@@ -8,7 +8,7 @@
       "content-type" : "application/octet-stream"
     },
     "body" : {
-      "sha256" : "791e2cf3042f39b2389475e280f2eaa0c863866da9432823f666eca65c9225f6",
+      "sha256" : "080f5bedd2c5153f7202f2bd58a0613bcdde54a7cbf51ec68cbb4bafbeeb8114",
       "length" : 1638400
     }
   },
@@ -20,7 +20,7 @@
     "body" : {
       "json" : {
         "@odata.context" : "https://redacted.example/url/8",
-        "expirationDateTime" : "2026-12-22T21:01:21.826Z",
+        "expirationDateTime" : "2026-12-24T17:48:53.74Z",
         "nextExpectedRanges" : [ "3276800-5178120" ]
       }
     }

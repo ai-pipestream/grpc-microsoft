@@ -71,19 +71,19 @@
           "status" : 200,
           "headers" : {
             "Cache-Control" : "no-store, no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000310",
+            "SPLogId" : "00000000-0000-4000-8000-000000000341",
             "OData-Version" : "4.0",
             "Content-Type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8"
           },
           "body" : {
             "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items/$entity",
-            "@microsoft.graph.downloadUrl" : "https://redacted.example/url/237",
-            "createdDateTime" : "2026-12-22T20:46:11Z",
+            "@microsoft.graph.downloadUrl" : "https://redacted.example/url/241",
+            "createdDateTime" : "2026-12-24T17:33:44Z",
             "eTag" : "\"{00000000-0000-4000-8000-000000000021},2\"",
             "id" : "item-0007",
-            "lastModifiedDateTime" : "2026-12-22T20:48:31Z",
+            "lastModifiedDateTime" : "2026-12-24T17:36:16Z",
             "name" : "renamed-in-batch.txt",
-            "webUrl" : "https://redacted.example/url/238",
+            "webUrl" : "https://redacted.example/url/242",
             "cTag" : "\"c:{00000000-0000-4000-8000-000000000021},1\"",
             "isAuthoritative" : false,
             "size" : 58,
@@ -101,19 +101,19 @@
               "driveType" : "documentLibrary",
               "driveId" : "b!drive-0001",
               "id" : "item-0001",
-              "name" : "pipestream-live-write-20261222-204608-203c5e6b",
-              "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261222-204608-203c5e6b",
+              "name" : "pipestream-live-write-20261224-173343-b481496e",
+              "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261224-173343-b481496e",
               "siteId" : "00000000-0000-4000-8000-000000000001"
             },
             "file" : {
               "mimeType" : "text/plain",
               "hashes" : {
-                "quickXorHash" : "eZVNQaSObHcrW1h9US+yUPULRHM="
+                "quickXorHash" : "CRVPUcSPbPcpWk5d1C/CV/XMRH0="
               }
             },
             "fileSystemInfo" : {
-              "createdDateTime" : "2026-12-22T20:46:11Z",
-              "lastModifiedDateTime" : "2026-12-22T20:48:31Z"
+              "createdDateTime" : "2026-12-24T17:33:44Z",
+              "lastModifiedDateTime" : "2026-12-24T17:36:16Z"
             },
             "shared" : {
               "scope" : "users"
@@ -123,24 +123,24 @@
           "id" : "0",
           "status" : 201,
           "headers" : {
-            "Location" : "https://redacted.example/url/239",
+            "Location" : "https://redacted.example/url/243",
             "Cache-Control" : "no-store, no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000311",
-            "SPRequestDuration" : "190",
+            "SPLogId" : "00000000-0000-4000-8000-000000000342",
+            "SPRequestDuration" : "223",
             "OData-Version" : "4.0",
             "Content-Type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8",
-            "ETag" : "\"{00000000-0000-4000-8000-000000000312},1\""
+            "ETag" : "\"{00000000-0000-4000-8000-000000000343},1\""
           },
           "body" : {
             "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/items('item-0001')/children/$entity",
-            "@odata.etag" : "\"{00000000-0000-4000-8000-000000000312},1\"",
-            "eTag" : "\"{00000000-0000-4000-8000-000000000312},1\"",
-            "lastModifiedDateTime" : "2026-12-22T20:48:31Z",
-            "createdDateTime" : "2026-12-22T20:48:31Z",
-            "id" : "item-0011",
+            "@odata.etag" : "\"{00000000-0000-4000-8000-000000000343},1\"",
+            "eTag" : "\"{00000000-0000-4000-8000-000000000343},1\"",
+            "lastModifiedDateTime" : "2026-12-24T17:36:16Z",
+            "createdDateTime" : "2026-12-24T17:36:16Z",
+            "id" : "item-0015",
             "name" : "batch-a",
             "size" : 0,
-            "webUrl" : "https://redacted.example/url/240",
+            "webUrl" : "https://redacted.example/url/244",
             "commentSettings" : {
               "commentingDisabled" : {
                 "isDisabled" : false
@@ -168,7 +168,7 @@
               "driveId" : "b!drive-0001",
               "driveType" : "documentLibrary",
               "id" : "item-0001",
-              "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261222-204608-203c5e6b",
+              "path" : "/drives/b!drive-0001/root:/pipestream-live-write-20261224-173343-b481496e",
               "sharepointIds" : {
                 "listId" : "00000000-0000-4000-8000-000000000008",
                 "listItemUniqueId" : "00000000-0000-4000-8000-000000000006",
@@ -179,8 +179,8 @@
               }
             },
             "fileSystemInfo" : {
-              "createdDateTime" : "2026-12-22T20:48:31Z",
-              "lastModifiedDateTime" : "2026-12-22T20:48:31Z"
+              "createdDateTime" : "2026-12-24T17:36:16Z",
+              "lastModifiedDateTime" : "2026-12-24T17:36:16Z"
             },
             "folder" : {
               "childCount" : 0
@@ -190,24 +190,32 @@
             }
           }
         }, {
+          "id" : "3",
+          "status" : 204,
+          "headers" : {
+            "Cache-Control" : "no-store, no-cache",
+            "SPLogId" : "00000000-0000-4000-8000-000000000344"
+          },
+          "body" : null
+        }, {
           "id" : "1",
           "status" : 201,
           "headers" : {
-            "Location" : "https://redacted.example/url/241",
+            "Location" : "https://redacted.example/url/245",
             "Cache-Control" : "no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000313",
+            "SPLogId" : "00000000-0000-4000-8000-000000000345",
             "OData-Version" : "4.0",
             "Content-Type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8",
-            "ETag" : "\"00000000-0000-4000-8000-000000000314,1\""
+            "ETag" : "\"00000000-0000-4000-8000-000000000346,1\""
           },
           "body" : {
             "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000025')/items/$entity",
-            "@odata.etag" : "\"00000000-0000-4000-8000-000000000314,1\"",
-            "createdDateTime" : "2026-12-22T20:48:32Z",
-            "eTag" : "\"00000000-0000-4000-8000-000000000314,1\"",
+            "@odata.etag" : "\"00000000-0000-4000-8000-000000000346,1\"",
+            "createdDateTime" : "2026-12-24T17:36:17Z",
+            "eTag" : "\"00000000-0000-4000-8000-000000000346,1\"",
             "id" : "3",
-            "lastModifiedDateTime" : "2026-12-22T20:48:32Z",
-            "webUrl" : "https://redacted.example/url/242",
+            "lastModifiedDateTime" : "2026-12-24T17:36:17Z",
+            "webUrl" : "https://redacted.example/url/246",
             "createdBy" : {
               "user" : {
                 "displayName" : "Identity 2"
@@ -227,19 +235,19 @@
               "siteId" : "tenant-1.example,00000000-0000-4000-8000-000000000001,00000000-0000-4000-8000-000000000002"
             },
             "contentType" : {
-              "id" : "0x01002F16DFF6E35FD149BB6B6548A325F639",
+              "id" : "0x0100E7557B1B733DAA439E5F69806A02D7C6",
               "name" : "Item"
             },
             "fields@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#sites('tenant-1.example%2C00000000-0000-4000-8000-000000000001%2C00000000-0000-4000-8000-000000000002')/lists('00000000-0000-4000-8000-000000000025')/items('3')/fields/$entity",
             "fields" : {
-              "@odata.etag" : "\"00000000-0000-4000-8000-000000000314,1\"",
+              "@odata.etag" : "\"00000000-0000-4000-8000-000000000346,1\"",
               "Title" : "from batch",
               "PsLookups" : [ ],
               "PsTerms" : [ ],
               "id" : "3",
               "ContentType" : "Item",
-              "Modified" : "2026-12-22T20:48:32Z",
-              "Created" : "2026-12-22T20:48:32Z",
+              "Modified" : "2026-12-24T17:36:17Z",
+              "Created" : "2026-12-24T17:36:17Z",
               "AuthorLookupId" : "1073741822",
               "EditorLookupId" : "1073741822",
               "_UIVersionString" : "1.0",
@@ -262,7 +270,7 @@
           "status" : 200,
           "headers" : {
             "Cache-Control" : "no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000315",
+            "SPLogId" : "00000000-0000-4000-8000-000000000347",
             "OData-Version" : "4.0",
             "Content-Type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8",
             "ETag" : "\"00000000-0000-4000-8000-000000000055,15\""
@@ -310,8 +318,8 @@
             } ],
             "id" : "1",
             "ContentType" : "Item",
-            "Modified" : "2026-12-22T20:48:32Z",
-            "Created" : "2026-12-22T20:46:37Z",
+            "Modified" : "2026-12-24T17:36:17Z",
+            "Created" : "2026-12-24T17:34:07Z",
             "AuthorLookupId" : "1073741822",
             "EditorLookupId" : "1073741822",
             "_UIVersionString" : "15.0",
@@ -328,14 +336,6 @@
             "AppAuthorLookupId" : "4",
             "AppEditorLookupId" : "4"
           }
-        }, {
-          "id" : "3",
-          "status" : 204,
-          "headers" : {
-            "Cache-Control" : "no-store, no-cache",
-            "SPLogId" : "00000000-0000-4000-8000-000000000316"
-          },
-          "body" : null
         } ]
       }
     }

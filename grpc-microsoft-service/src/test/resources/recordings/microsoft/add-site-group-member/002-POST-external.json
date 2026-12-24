@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "POST",
-    "url" : "https://redacted.example/url/3/_api/web/sitegroups/getbyid(128)/users",
+    "url" : "https://redacted.example/url/3/_api/web/sitegroups/getbyid(185)/users",
     "authorized" : true,
     "headers" : {
       "content-type" : "application/json"
@@ -15,7 +15,7 @@
   "response" : {
     "status" : 201,
     "headers" : {
-      "location" : "https://redacted.example/url/81",
+      "location" : "https://redacted.example/url/85",
       "content-type" : "application/json;odata=nometadata;streaming=true;charset=utf-8"
     },
     "body" : {
@@ -31,7 +31,7 @@
         "IsShareByEmailGuestUser" : false,
         "IsSiteAdmin" : true,
         "UserId" : {
-          "NameId" : "nameid-0001",
+          "NameId" : "nameid-0002",
           "NameIdIssuer" : "urn:federation:microsoftonline"
         },
         "UserPrincipalName" : "email-1@example.invalid"

@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "DELETE",
-    "url" : "https://graph.microsoft.com/v1.0/drives/b!drive-0001/items/item-0009/permissions/00000000-0000-4000-8000-000000000114",
+    "url" : "https://graph.microsoft.com/v1.0/drives/b!drive-0001/items/item-0009/permissions/00000000-0000-4000-8000-000000000141",
     "authorized" : true,
     "headers" : { }
   },

@@ -1,0 +1,44 @@
+{
+  "request" : {
+    "method" : "GET",
+    "url" : "https://redacted.example/url/3/_api/web/lists(guid%2700000000-0000-4000-8000-000000000008%27)/items?%24skiptoken=cursor-0047&%24select=Id%2cHasUniqueRoleAssignments%2cFileRef%2cFileDirRef&%24top=1000",
+    "authorized" : true,
+    "headers" : { }
+  },
+  "response" : {
+    "status" : 200,
+    "headers" : {
+      "content-type" : "application/json;odata=nometadata;streaming=true;charset=utf-8"
+    },
+    "body" : {
+      "json" : {
+        "odata.nextLink" : "https://redacted.example/url/3/_api/web/lists(guid%2700000000-0000-4000-8000-000000000008%27)/items?%24skiptoken=cursor-0048&%24select=Id%2cHasUniqueRoleAssignments%2cFileRef%2cFileDirRef&%24top=1000",
+        "value" : [ {
+          "HasUniqueRoleAssignments" : false,
+          "Id" : 2693,
+          "ID" : 2693,
+          "FileRef" : "/sites/WelcomeToPipestream/Shared Documents/coplot-gca-test",
+          "FileDirRef" : "/sites/WelcomeToPipestream/Shared Documents"
+        }, {
+          "HasUniqueRoleAssignments" : false,
+          "Id" : 2694,
+          "ID" : 2694,
+          "FileRef" : "/sites/WelcomeToPipestream/Shared Documents/coplot-gca-test/inherited.txt",
+          "FileDirRef" : "/sites/WelcomeToPipestream/Shared Documents/coplot-gca-test"
+        }, {
+          "HasUniqueRoleAssignments" : false,
+          "Id" : 2695,
+          "ID" : 2695,
+          "FileRef" : "/sites/WelcomeToPipestream/Shared Documents/coplot-gca-test/edit-me.txt",
+          "FileDirRef" : "/sites/WelcomeToPipestream/Shared Documents/coplot-gca-test"
+        }, {
+          "HasUniqueRoleAssignments" : true,
+          "Id" : 2697,
+          "ID" : 2697,
+          "FileRef" : "/sites/WelcomeToPipestream/Shared Documents/coplot-gca-test/restricted.txt",
+          "FileDirRef" : "/sites/WelcomeToPipestream/Shared Documents/coplot-gca-test"
+        } ]
+      }
+    }
+  }
+}

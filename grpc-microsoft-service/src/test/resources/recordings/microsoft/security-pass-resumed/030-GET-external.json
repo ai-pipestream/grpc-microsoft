@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000025')/items?$select=Id,HasUniqueRoleAssignments,FileRef,FileDirRef&$top=1000",
+    "url" : "https://redacted.example/url/3/_api/web/lists(guid'00000000-0000-4000-8000-000000000163')/items?$select=Id,HasUniqueRoleAssignments,FileRef,FileDirRef&$top=1000",
     "authorized" : true,
     "headers" : { }
   },
@@ -16,8 +16,8 @@
           "HasUniqueRoleAssignments" : false,
           "Id" : 1,
           "ID" : 1,
-          "FileRef" : "/sites/WelcomeToPipestream/Lists/pipestreamlivewrite20261222204608203c5e6b/1_.000",
-          "FileDirRef" : "/sites/WelcomeToPipestream/Lists/pipestreamlivewrite20261222204608203c5e6b"
+          "FileRef" : "/sites/WelcomeToPipestream/Lists/pipestreamcoverage/1_.000",
+          "FileDirRef" : "/sites/WelcomeToPipestream/Lists/pipestreamcoverage"
         } ]
       }
     }

@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://graph.microsoft.com/v1.0/groups/00000000-0000-4000-8000-000000000098?$select=id,displayName,description,mail,mailNickname,mailEnabled,securityEnabled,groupTypes,visibility,securityIdentifier",
+    "url" : "https://graph.microsoft.com/v1.0/groups/00000000-0000-4000-8000-000000000128?$select=id,displayName,description,mail,mailNickname,mailEnabled,securityEnabled,groupTypes,visibility,securityIdentifier",
     "authorized" : true,
     "headers" : { }
   },
@@ -14,11 +14,11 @@
       "json" : {
         "error" : {
           "code" : "Request_ResourceNotFound",
-          "message" : "Resource '00000000-0000-4000-8000-000000000098' does not exist or one of its queried reference-property objects are not present.",
+          "message" : "Resource '00000000-0000-4000-8000-000000000128' does not exist or one of its queried reference-property objects are not present.",
           "innerError" : {
-            "date" : "2026-12-22T20:46:46",
-            "request-id" : "00000000-0000-4000-8000-000000000099",
-            "client-request-id" : "00000000-0000-4000-8000-000000000099"
+            "date" : "2026-12-24T17:34:10",
+            "request-id" : "00000000-0000-4000-8000-000000000129",
+            "client-request-id" : "00000000-0000-4000-8000-000000000129"
           }
         }
       }

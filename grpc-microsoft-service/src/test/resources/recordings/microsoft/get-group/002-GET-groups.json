@@ -1,26 +1,28 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://graph.microsoft.com/v1.0/groups/00000000-0000-4000-8000-000000000098?$select=id,displayName,description,mail,mailNickname,mailEnabled,securityEnabled,groupTypes,visibility,securityIdentifier",
+    "url" : "https://graph.microsoft.com/v1.0/groups/00000000-0000-4000-8000-000000000128?$select=id,displayName,description,mail,mailNickname,mailEnabled,securityEnabled,groupTypes,visibility,securityIdentifier",
     "authorized" : true,
     "headers" : { }
   },
   "response" : {
-    "status" : 404,
+    "status" : 200,
     "headers" : {
-      "content-type" : "application/json"
+      "content-type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8"
     },
     "body" : {
       "json" : {
-        "error" : {
-          "code" : "Request_ResourceNotFound",
-          "message" : "Resource '00000000-0000-4000-8000-000000000098' does not exist or one of its queried reference-property objects are not present.",
-          "innerError" : {
-            "date" : "2026-12-22T20:46:48",
-            "request-id" : "00000000-0000-4000-8000-000000000100",
-            "client-request-id" : "00000000-0000-4000-8000-000000000100"
-          }
-        }
+        "@odata.context" : "Directory value 31",
+        "id" : "00000000-0000-4000-8000-000000000128",
+        "displayName" : "pipestream-live-write-20261224-173343-b481496e-entra",
+        "description" : "pipestream-live-write-20261224-173343-b481496e-entra created by a live test run; safe to delete",
+        "mail" : null,
+        "mailNickname" : "pipestream-live-write-20261224-173343-b481496e-entra",
+        "mailEnabled" : false,
+        "securityEnabled" : true,
+        "groupTypes" : [ ],
+        "visibility" : null,
+        "securityIdentifier" : "Directory value 30"
       }
     }
   }

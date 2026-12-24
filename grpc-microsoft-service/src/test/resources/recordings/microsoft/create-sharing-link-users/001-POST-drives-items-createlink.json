@@ -22,7 +22,7 @@
     "body" : {
       "json" : {
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.permission",
-        "id" : "00000000-0000-4000-8000-000000000116",
+        "id" : "00000000-0000-4000-8000-000000000143",
         "roles" : [ "read" ],
         "shareId" : "share-0002",
         "hasPassword" : false,

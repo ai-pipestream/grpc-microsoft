@@ -8,7 +8,7 @@
     },
     "body" : {
       "json" : {
-        "name" : "pipestream-live-write-20261222-204608-203c5e6b",
+        "name" : "pipestream-live-write-20261224-173343-b481496e",
         "folder" : { },
         "@microsoft.graph.conflictBehavior" : "fail"
       }
@@ -26,10 +26,10 @@
         "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#drives('b%21drive-0001')/root/children/$entity",
         "@odata.etag" : "\"{00000000-0000-4000-8000-000000000006},1\"",
         "eTag" : "\"{00000000-0000-4000-8000-000000000006},1\"",
-        "lastModifiedDateTime" : "2026-12-22T20:46:10Z",
-        "createdDateTime" : "2026-12-22T20:46:10Z",
+        "lastModifiedDateTime" : "2026-12-24T17:33:44Z",
+        "createdDateTime" : "2026-12-24T17:33:44Z",
         "id" : "item-0001",
-        "name" : "pipestream-live-write-20261222-204608-203c5e6b",
+        "name" : "pipestream-live-write-20261224-173343-b481496e",
         "size" : 0,
         "webUrl" : "https://redacted.example/url/2",
         "commentSettings" : {
@@ -70,8 +70,8 @@
           }
         },
         "fileSystemInfo" : {
-          "createdDateTime" : "2026-12-22T20:46:10Z",
-          "lastModifiedDateTime" : "2026-12-22T20:46:10Z"
+          "createdDateTime" : "2026-12-24T17:33:44Z",
+          "lastModifiedDateTime" : "2026-12-24T17:33:44Z"
         },
         "folder" : {
           "childCount" : 0

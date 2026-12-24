@@ -1,7 +1,7 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://redacted.example/url/3/_api/web/siteusers?$filter=IsSiteAdmin%20eq%20true",
+    "url" : "https://redacted.example/url/3/_api/web/siteusers?$filter=IsSiteAdmin%20eq%20true&$select=*,AadObjectId",
     "authorized" : true,
     "headers" : { }
   },
@@ -18,13 +18,17 @@
           "LoginName" : "i:0#.f|membership|email-1@example.invalid",
           "Title" : "Principal 5",
           "PrincipalType" : 1,
+          "AadObjectId" : {
+            "NameId" : "nameid-0001",
+            "NameIdIssuer" : "urn:federation:microsoftonline"
+          },
           "Email" : "email-1@example.invalid",
           "Expiration" : "",
           "IsEmailAuthenticationGuestUser" : false,
           "IsShareByEmailGuestUser" : false,
           "IsSiteAdmin" : true,
           "UserId" : {
-            "NameId" : "nameid-0001",
+            "NameId" : "nameid-0002",
             "NameIdIssuer" : "urn:federation:microsoftonline"
           },
           "UserPrincipalName" : "email-1@example.invalid"

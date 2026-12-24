@@ -1,26 +1,19 @@
 {
   "request" : {
     "method" : "GET",
-    "url" : "https://graph.microsoft.com/v1.0/groups/00000000-0000-4000-8000-000000000098/transitiveMembers",
+    "url" : "https://graph.microsoft.com/v1.0/groups/00000000-0000-4000-8000-000000000128/transitiveMembers",
     "authorized" : true,
     "headers" : { }
   },
   "response" : {
-    "status" : 404,
+    "status" : 200,
     "headers" : {
-      "content-type" : "application/json"
+      "content-type" : "application/json;odata.metadata=minimal;odata.streaming=true;IEEE754Compatible=false;charset=utf-8"
     },
     "body" : {
       "json" : {
-        "error" : {
-          "code" : "Request_ResourceNotFound",
-          "message" : "Resource '00000000-0000-4000-8000-000000000098' does not exist or one of its queried reference-property objects are not present.",
-          "innerError" : {
-            "date" : "2026-12-22T20:46:53",
-            "request-id" : "00000000-0000-4000-8000-000000000102",
-            "client-request-id" : "00000000-0000-4000-8000-000000000102"
-          }
-        }
+        "@odata.context" : "https://graph.microsoft.com/v1.0/$metadata#directoryObjects",
+        "value" : [ ]
       }
     }
   }
