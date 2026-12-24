@@ -24,10 +24,11 @@ server="$prefix-server"
 fixture="$prefix-fixture"
 probe="$prefix-probe"
 certificate="$prefix-certificate"
+writer="$prefix-writer"
 tls="$prefix-tls"
+protos="$prefix-protos"
 created_network=false
-created_volume=false
-protos=
+volume=
 containers=()
 # Bound every Docker operation as well as each RPC; no published host ports.
 d() { timeout --kill-after=5s 30s docker "$@"; }
@@ -50,11 +51,10 @@ cleanup() {
     echo "Cleanup failed for owned network $network" >&2
     result=1
   fi
-  if $created_volume && ! d volume rm "$tls" >/dev/null; then
-    echo "Cleanup failed for owned volume $tls" >&2
+  if [[ -n "$volume" ]] && ! d volume rm "$volume" >/dev/null; then
+    echo "Cleanup failed for owned volume $volume" >&2
     result=1
   fi
-  if [[ -n "$protos" ]]; then rm -r "$protos"; fi
   printf 'container-smoke mode=%s exit=%s\n' "$mode" "$result"
   exit "$result"
 }
@@ -81,8 +81,17 @@ case "$mode" in
     port=30303
     env_args=(-e CONNECTOR_GRPC_HOST=0.0.0.0 -e CONNECTOR_CONNECTION_IDS=smoke
               -e "CONNECTOR_AGENT_SECRETS=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')")
-    protos=$(mktemp -d)
-    cat > "$protos/health.proto" <<'PROTO'
+    # A named volume, not a bind mount: on the Forgejo runners this script
+    # runs in a container beside the Docker daemon, so the daemon cannot see
+    # its files and would mount an empty directory.
+    volume="$protos"
+    d volume create "$volume" >/dev/null
+    containers+=("$writer")
+    d run -i --name "$writer" --network none --read-only --cap-drop ALL \
+      --security-opt no-new-privileges --cpus 1 --memory 128m --user 0 -v "$volume:/protos" --entrypoint sh "$image" -c '
+set -e
+cat > /protos/health.proto
+chmod 444 /protos/health.proto' <<'PROTO'
 syntax = "proto3";
 package grpc.health.v1;
 message HealthCheckRequest { string service = 1; }
@@ -92,14 +101,13 @@ message HealthCheckResponse {
 }
 service Health { rpc Check(HealthCheckRequest) returns (HealthCheckResponse); }
 PROTO
-    chmod -R a+rX "$protos"
-    probe_mounts=(-v "$protos:/protos:ro")
+    probe_mounts=(-v "$volume:/protos:ro")
     probe_args=(-plaintext -import-path /protos -proto health.proto)
     ;;
   microsoft)
     port=9096
-    created_volume=true
-    d volume create "$tls" >/dev/null
+    volume="$tls"
+    d volume create "$volume" >/dev/null
     containers+=("$certificate")
     d run --name "$certificate" --network none --read-only --cap-drop ALL --cap-add CHOWN \
       --security-opt no-new-privileges --cpus 1 --memory 128m --user 0 -v "$tls:/tls" --entrypoint sh "$image" -c '
