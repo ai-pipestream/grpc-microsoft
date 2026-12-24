@@ -13,6 +13,7 @@ import ai.pipestream.integration.v1.InvokeEntityActionRequest;
 import ai.pipestream.integration.v1.LedgerServiceGrpc;
 import ai.pipestream.integration.v1.ListAssetsRequest;
 import ai.pipestream.integration.v1.ListAssetsResponse;
+import ai.pipestream.integration.v1.ProbeConnectionRequest;
 import ai.pipestream.integration.v1.Run;
 import ai.pipestream.integration.v1.ScopeCursor;
 import ai.pipestream.integration.v1.StartExtractRequest;
@@ -23,6 +24,8 @@ import ai.pipestream.integration.v1.WriteReceipt;
 import com.google.protobuf.Any;
 import com.google.protobuf.Message;
 import io.grpc.ManagedChannel;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -61,6 +64,19 @@ class CoreClient {
     String start(StartExtractRequest request) {
         return EntityServiceGrpc.newBlockingStub(channel).startExtract(request.toBuilder().setConnectionId(connection)
                 .build()).getRun().getRunId();
+    }
+
+    /** Whether the core reaches the connector and the connector the site. */
+    boolean probe() {
+        try {
+            return EntityServiceGrpc.newBlockingStub(channel).probeConnection(ProbeConnectionRequest.newBuilder()
+                    .setConnectionId(connection).build()).getResult().getOk();
+        } catch (StatusRuntimeException e) {
+            if (e.getStatus().getCode() == Status.Code.UNAVAILABLE) {
+                return false;
+            }
+            throw e;
+        }
     }
 
     /** A run as it stands. */

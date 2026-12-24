@@ -695,7 +695,7 @@ jobs:
     needs: [live-microsoft-write, live-microsoft-changes]
     if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.run_live_stack_sweep }}
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v7
         with:

@@ -55,7 +55,7 @@ class MicrosoftLiveSweepIT {
     private static final String FROZEN = "stuck-sink";
     /** Longer than the test lasts, so that no call of the frozen hook ends by itself. */
     private static final Duration HOOK_TIMEOUT = Duration.newBuilder().setSeconds(4 * 3600).build();
-    private static final java.time.Duration PATIENCE = java.time.Duration.ofMinutes(60);
+    private static final java.time.Duration PATIENCE = java.time.Duration.ofMinutes(120);
     private static final java.time.Duration BETWEEN_LOOKS = java.time.Duration.ofMillis(200);
 
     private final ComposeStack compose = new ComposeStack();
@@ -102,6 +102,7 @@ class MicrosoftLiveSweepIT {
         waitFor(() -> core.run(runId).getState() != RunState.RUN_STATE_RUNNING, "the run to fail");
         assertThat(core.run(runId).getState()).isEqualTo(RunState.RUN_STATE_FAILED);
         compose.ready("connector");
+        waitFor(core::probe, "the core to reach the connector again");
         ScopeCursor stored = progress().orElseThrow();
         assertThat(sweep(stored).getStartedAt()).isEqualTo(sweep(first).getStartedAt());
         assertThat(stored.getCursor()).as("no pass has finished the library").isEmpty();
@@ -130,7 +131,11 @@ class MicrosoftLiveSweepIT {
         report("the run that goes on", "sent " + items(log) + " of " + all + " items, completed the library, deleted"
                 + " none of the " + after.size() + " rows, with the hook still frozen");
 
-        waitForRows(row -> delivery(row).getDeliveredRowVersion() >= row.getChangePosition(), "to be delivered");
+        waitForRows(row -> {
+            assertThat(delivery(row).getFailedRowVersion()).as("%s was refused: %s", row.getRef(),
+                    delivery(row).getErrorMessage()).isZero();
+            return delivery(row).getDeliveredRowVersion() >= row.getChangePosition();
+        }, "to be delivered");
         assertThat(core.assets().values()).allMatch(row -> row.getHookRunsList().isEmpty());
         report("the OKF sink", "took every row, with the hook still frozen");
 
