@@ -64,6 +64,7 @@ build. Do not change how tests are run.
 | Who may read, up to Microsoft's crawl contract (`MicrosoftCopilotAccessIT`, certificate: crawls through the Copilot adapter, the core and the connector around a new file with role assignments of its own, while an Entra group and its owners join and leave a new SharePoint group that may read it, and around a folder moved into and out of one such a group may read; the folders and the groups deleted) | `liveWriteTest` | `MicrosoftCopilotAccessTest` (the recorded security passes), `MicrosoftFollowedAccessTest` | none |
 | The release images of the core, the OKF sink and this connector in the core's compose stack (`MicrosoftLiveStackIT`: a full pass with security, every row delivered, the bundle's file bytes compared with Graph's; then a pass from the cursors and a second full pass that deliver nothing; then a full crawl of the site through the Copilot adapter with its secret, every item with its readers, an incremental one, and its refusals without) | `scripts/live-stack.sh`, which runs `liveStackTest`; reads the tenant only | `MicrosoftCorePassTest`, `MicrosoftOkfSinkTest` (one process each) | none |
 | A watch run with `full_pass_interval` through the same stack (`MicrosoftLiveWatchIT`, certificate: every scope dated by the first pass, passes within the interval that reconcile nothing, and the `site_acl` row of a new file, deleted after the first pass, gone with the next full sweep; the file's folder deleted) | `scripts/live-stack.sh` with `MICROSOFT_LIVE_WRITE=1` | `MicrosoftFullSweepTest` (the same steps, `FullSweepWatch`, on the recorded security passes) | none |
+| Scale through the same stack (`MicrosoftLiveScaleIT`: the library seeded with `SCALE_FILES` files under `pipestream-scale/` (default 2000; `ScaleFiles`, left on the site), then a full pass, a pass from the cursors and a pass after 10 files change (given their seeded bytes again after), timed, with the containers' CPU and memory and the stores' sizes) | `scripts/live-stack.sh --scale`, which runs `liveStackScaleTest`; writes | none | none |
 | smoke | `liveSmokeTest` | none | none |
 | stale sharing link groups (`StaleLinkGroups`) | `liveLinkGroupCleanup` (`MICROSOFT_LIVE_LINK_GROUPS=list`, or `delete`) | `StaleLinkGroupsTest` (the rule only) | report only |
 
@@ -84,7 +85,7 @@ protomolt's ACL mapping tests use those files:
 ```
 
 Live runs go through `.github/workflows/ci.yml` `workflow_dispatch` inputs
-(`run_live_write`, `run_live_stack`, `run_live_coverage`, `run_live_admin`,
+(`run_live_write`, `run_live_stack`, `run_live_stack_scale` with `live_stack_scale_files`, `run_live_coverage`, `run_live_admin`,
 `import_recordings_run_id`, `import_admin_recordings_run_id`,
 `run_live_changes`, `run_live_fixture`, `run_live_grant_probe`,
 `run_live_link_groups`). Some inputs change tenant grants, and

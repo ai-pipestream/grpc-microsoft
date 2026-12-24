@@ -159,6 +159,20 @@ tasks.register<Test>("liveWriteTest") {
     }
 }
 
+tasks.register<Test>("liveStackScaleTest") {
+    description = "Seeds the test site's library with thousands of files (SCALE_FILES, left on the site), runs a full pass, a pass from the cursors and a pass after files change through the containers scripts/live-stack.sh --scale started, and prints timings and container use; skips without STACK_DIR"
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    filter {
+        includeTestsMatching("ai.pipestream.microsoft.MicrosoftLiveScaleIT")
+    }
+    outputs.upToDateWhen { false }
+    testLogging {
+        showStandardStreams = true
+    }
+}
+
 tasks.register<Test>("liveStackTest") {
     description = "Runs Extract passes over the test site through the containers scripts/live-stack.sh started, checks the OKF bundle they leave, crawls the site through the Copilot adapter and, with MICROSOFT_LIVE_WRITE=1, watches it around a file it makes and deletes; skips without STACK_DIR"
     group = "verification"

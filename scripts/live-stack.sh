@@ -4,11 +4,17 @@
 # site and the OKF bundle they leave. Reads the tenant only, unless
 # MICROSOFT_LIVE_WRITE=1: then MicrosoftLiveWatchIT also watches the site
 # around a file it makes and deletes. Removes the stack, its volumes and its
-# directory at the end.
-#   CORE_IMAGE=... SINKS_IMAGE=... CONNECTOR_IMAGE=... scripts/live-stack.sh
+# directory at the end. With --scale it runs MicrosoftLiveScaleIT instead,
+# which uploads SCALE_FILES numbered files (default 2000) to the site's
+# library, left there, and times passes over them.
+#   CORE_IMAGE=... SINKS_IMAGE=... CONNECTOR_IMAGE=... scripts/live-stack.sh [--scale]
 # INTEGRATION_DIR is the core checkout (default ../grpc-integration). Needs
 # the MICROSOFT_ credentials and MICROSOFT_SITE_ID in the environment.
 set -euo pipefail
+task=liveStackTest
+if [[ "${1:-}" == --scale ]]; then
+  task=liveStackScaleTest
+fi
 : "${CORE_IMAGE:?CORE_IMAGE is not set}" "${SINKS_IMAGE:?SINKS_IMAGE is not set}"
 : "${CONNECTOR_IMAGE:?CONNECTOR_IMAGE is not set}" "${MICROSOFT_SITE_ID:?MICROSOFT_SITE_ID is not set}"
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -16,10 +22,13 @@ core=$(cd "${INTEGRATION_DIR:-$root/../grpc-integration}" && pwd)
 cd "$root"
 stack=$(mktemp -d)
 export CORE_IMAGE SINKS_IMAGE CONNECTOR_IMAGE
+# The stack a plain docker compose call is about, those of the tests included.
+export COMPOSE_PROJECT_NAME="microsoft-live-stack-$$"
+export COMPOSE_ENV_FILES="$stack/stack.env"
+export COMPOSE_FILE="$core/compose/compose.yml:$root/compose/connector.yml"
 export OKF_RULES_DIR="$root/grpc-microsoft-output/build/okf"
 compose() {
-  docker compose --project-name "microsoft-live-stack-$$" --env-file "$stack/stack.env" \
-    -f "$core/compose/compose.yml" -f "$root/compose/connector.yml" "$@"
+  docker compose "$@"
 }
 cleanup() {
   result=$?
@@ -42,4 +51,4 @@ trap 'exit 143' TERM
 "$core/compose/new-stack.sh" "$stack"
 compose up --detach --wait --wait-timeout 180
 STACK_DIR="$stack" OPERATOR_TOKEN=$(sed -n 's/^OPERATOR_TOKEN=//p' "$stack/stack.env") \
-  ./gradlew --no-daemon -PintegrationDir="$core" :grpc-microsoft-service:liveStackTest
+  ./gradlew --no-daemon -PintegrationDir="$core" :grpc-microsoft-service:"$task"
