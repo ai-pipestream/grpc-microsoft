@@ -120,10 +120,10 @@ class RecordingRoundTripTest {
     void aFolderLeftOutIsInNoListing(@TempDir Path directory) throws Exception {
         String base = fake.baseUrl();
         fake.stub("/drives/" + DRIVE + "/root/children", FakeGraphServer.Stub.json("{\"value\":["
-                + "{\"id\":\"1\",\"webUrl\":\"https://contoso.sharepoint.com/Docs/large\"},"
-                + "{\"id\":\"2\",\"webUrl\":\"https://contoso.sharepoint.com/Docs/large/a.txt\"},"
+                + "{\"id\":\"1\",\"name\":\"large\",\"parentReference\":{\"path\":\"/drives/d/root:\"}},"
+                + "{\"id\":\"2\",\"name\":\"a.csv\",\"parentReference\":{\"path\":\"/drives/d/root:/large/b\"}},"
                 + "{\"id\":\"3\",\"FileRef\":\"/Docs/large/a.txt\"},"
-                + "{\"id\":\"4\",\"webUrl\":\"https://contoso.sharepoint.com/Docs/larger/b.txt\"},"
+                + "{\"id\":\"4\",\"name\":\"b.txt\",\"parentReference\":{\"path\":\"/drives/d/root:/larger\"}},"
                 + "{\"id\":\"5\",\"FileRef\":\"/Docs/c.txt\"}],\"@odata.count\":5}"));
         RecordingTransport recorder = new RecordingTransport(
                 new WithoutFolder(RecordingTransport.http(), "large"), new RecordingScrubber(base), blobs, base);

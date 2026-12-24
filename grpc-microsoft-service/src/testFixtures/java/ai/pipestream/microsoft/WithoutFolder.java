@@ -57,9 +57,9 @@ final class WithoutFolder implements GraphTransport {
         return left ? Recordings.JSON.writeValueAsBytes(listing) : body;
     }
 
-    /** Whether Graph's web URL or SharePoint's path of an item leads through the folder. */
+    /** Whether the path Graph gives of an item's parent, or SharePoint's path of the item, leads through the folder. */
     private boolean inFolder(JsonNode item) {
-        return (item.path("webUrl").asText() + "/").contains(folder)
-                || (item.path("FileRef").asText() + "/").contains(folder);
+        return (item.path("parentReference").path("path").asText() + "/" + item.path("name").asText() + "/")
+                .contains(folder) || (item.path("FileRef").asText() + "/").contains(folder);
     }
 }
