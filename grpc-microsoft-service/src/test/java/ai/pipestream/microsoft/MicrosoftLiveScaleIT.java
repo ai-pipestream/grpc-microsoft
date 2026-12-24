@@ -12,23 +12,28 @@ import ai.pipestream.integration.v1.SinkBinding;
 import ai.pipestream.integration.v1.SinkDelivery;
 import ai.pipestream.integration.v1.StartExtractRequest;
 import ai.pipestream.microsoft.v1.ExtractOptions;
-import ai.pipestream.okf.warc.WarcParse;
 import com.google.protobuf.Any;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import java.util.zip.GZIPInputStream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -47,10 +52,14 @@ class MicrosoftLiveScaleIT {
     /** How long one pass and its delivery may take ({@code SCALE_PATIENCE_MINUTES}). */
     private static final Duration PATIENCE = Duration.ofMinutes(setting("SCALE_PATIENCE_MINUTES", 180));
     private static final Duration POLL = Duration.ofSeconds(15);
+    /** How long the sink may take to write the bundle once it has every row. */
+    private static final Duration BUNDLE_PATIENCE = Duration.ofMinutes(30);
     private static final Duration SAMPLE = Duration.ofSeconds(5);
     /** Longer than the bundle's quiet time and the sink's check for due bundles together. */
     private static final Duration SETTLED = Duration.ofSeconds(30);
     private static final int EDITS = 10;
+    /** How often the seed tries what Graph refused. */
+    private static final int SEED_ROUNDS = 3;
 
     private LiveStack stack;
     private CoreClient core;
@@ -69,22 +78,29 @@ class MicrosoftLiveScaleIT {
             seed(files, driveId);
             bind();
             sampler.start();
-            firstPass();
-            sizes();
-            compare();
-            passFromTheCursors();
-            editPass(files, driveId);
-            sampler.report();
+            try {
+                long started = firstPass();
+                compare(started);
+                sizes();
+                passFromTheCursors();
+                editPass(files, driveId);
+            } finally {
+                sampler.report();
+                warnings();
+            }
         }
     }
 
     private void seed(GraphFiles files, String driveId) throws IOException, InterruptedException {
-        ScaleFiles.Result result = new ScaleFiles(files, driveId).seed(FILES);
-        report("Listing the seed's folders took " + seconds(result.listing()) + " and found " + result.found()
-                + " files");
-        report("Seeding uploaded " + result.uploaded() + " files, " + mib(result.bytes()) + " MiB, in "
-                + seconds(result.writing()) + "; failures " + result.failures());
-        assertThat(result.failures()).as("uploads Graph refused while seeding").isEmpty();
+        ScaleFiles.Result result = null;
+        for (int round = 0; round < SEED_ROUNDS && (result == null || !result.failures().isEmpty()); round++) {
+            result = new ScaleFiles(files, driveId).seed(FILES);
+            report("Listing the seed's folders took " + seconds(result.listing()) + " and found " + result.found()
+                    + " files");
+            report("Seeding uploaded " + result.uploaded() + " files, " + mib(result.bytes()) + " MiB, in "
+                    + seconds(result.writing()) + "; failures " + result.failures());
+        }
+        assertThat(result.failures()).as("uploads Graph refused in the last round of seeding").isEmpty();
     }
 
     private void bind() {
@@ -96,43 +112,56 @@ class MicrosoftLiveScaleIT {
                         .setQuiet(com.google.protobuf.Duration.newBuilder().setSeconds(1)).build()))).build());
     }
 
-    /** Sweeps the site in full and waits until the sink has acknowledged every row. */
-    private void firstPass() throws InterruptedException {
+    /**
+     * Sweeps the site in full, looks at the rows while it runs, and waits until the sink has acknowledged every
+     * row.
+     *
+     * @return when the pass started, in {@link System#nanoTime()}
+     */
+    private long firstPass() throws Exception {
         long started = System.nanoTime();
-        CoreClient.Finished pass = pass(false);
-        Duration took = Duration.ofNanos(System.nanoTime() - started);
-        long entities = pass.run().getEntityCountsMap().values().stream().mapToLong(Long::longValue).sum();
-        report("First pass took " + seconds(took) + ": " + rate(entities, took) + " entities a second");
-
-        List<String> progress = new ArrayList<>();
         long deadline = started + PATIENCE.toNanos();
-        while (true) {
-            long listed = System.nanoTime();
-            Map<String, Asset> rows = core.assets();
-            Duration listing = Duration.ofNanos(System.nanoTime() - listed);
-            long delivered = rows.values().stream().filter(row -> delivery(row).getDeliveredRowVersion()
-                    >= row.getChangePosition()).count();
-            long refused = rows.values().stream().filter(row -> delivery(row).getFailedRowVersion() != 0).count();
-            progress.add(seconds(Duration.ofNanos(System.nanoTime() - started)) + " " + delivered + "/" + rows.size()
-                    + (refused > 0 ? " refused " + refused : "") + " (listing " + listing.toMillis() + " ms)");
-            if (!rows.isEmpty() && delivered == rows.size()) {
-                Duration all = Duration.ofNanos(System.nanoTime() - started);
-                report("Every one of " + rows.size() + " rows delivered " + seconds(all) + " after the pass started: "
-                        + rate(rows.size(), all) + " rows a second end to end; listing every row took "
-                        + listing.toMillis() + " ms");
-                break;
+        AtomicLong ended = new AtomicLong();
+        List<String> progress = new ArrayList<>();
+        try (ExecutorService runner = Executors.newSingleThreadExecutor()) {
+            Future<CoreClient.Finished> pass = runner.submit(() -> {
+                CoreClient.Finished finished = pass(false);
+                ended.set(System.nanoTime());
+                return finished;
+            });
+            while (true) {
+                boolean done = pass.isDone();
+                long listed = System.nanoTime();
+                Map<String, Asset> rows = core.assets();
+                Duration listing = Duration.ofNanos(System.nanoTime() - listed);
+                long delivered = rows.values().stream().filter(MicrosoftLiveScaleIT::isDelivered).count();
+                progress.add(since(started) + " " + delivered + "/" + rows.size() + " in " + listing.toMillis()
+                        + " ms");
+                if (done) {
+                    CoreClient.Finished finished = pass.get();
+                    if (delivered == rows.size()) {
+                        Duration took = Duration.ofNanos(ended.get() - started);
+                        Duration all = Duration.ofNanos(System.nanoTime() - started);
+                        report("First pass took " + seconds(took) + ": " + rate(finished.run().getEntityCountsMap()
+                                .values().stream().mapToLong(Long::longValue).sum(), took) + " entities a second");
+                        report("Every one of " + rows.size() + " rows delivered within " + seconds(all)
+                                + " of the start of the pass");
+                        break;
+                    }
+                }
+                if (System.nanoTime() > deadline) {
+                    rows.values().stream().filter(row -> delivery(row).getFailedRowVersion() != 0)
+                            .map(row -> "Refused: " + row.getRef().getKind() + ": "
+                                    + delivery(row).getErrorMessage())
+                            .distinct().limit(20).forEach(MicrosoftLiveScaleIT::report);
+                    throw new AssertionError(delivered + " of " + rows.size() + " rows delivered after " + PATIENCE);
+                }
+                TimeUnit.MILLISECONDS.sleep(POLL.toMillis());
             }
-            if (System.nanoTime() > deadline) {
-                report("Rows when patience ran out: " + delivered + " of " + rows.size() + " delivered, " + refused
-                        + " refused");
-                rows.values().stream().filter(row -> delivery(row).getFailedRowVersion() != 0)
-                        .map(row -> "Refused: " + row.getRef().getKind() + ": " + delivery(row).getErrorMessage())
-                        .distinct().limit(20).forEach(MicrosoftLiveScaleIT::report);
-                throw new AssertionError("not every row was delivered within " + PATIENCE);
-            }
-            TimeUnit.MILLISECONDS.sleep(POLL.toMillis());
+        } finally {
+            report("Rows delivered/recorded and the time the ledger took to list them: " + thin(progress));
         }
-        report("Delivery progress (time delivered/rows): " + thin(progress));
+        return started;
     }
 
     private void sizes() throws IOException {
@@ -155,33 +184,44 @@ class MicrosoftLiveScaleIT {
     }
 
     /** Every seeded file is in the archive of the bundle with its bytes. */
-    private void compare() throws IOException, InterruptedException {
-        Map<String, Asset> rows = core.assets();
-        Map<String, Asset> seeded = new TreeMap<>();
-        rows.values().stream().filter(row -> row.getRef().getKind().equals("drive_item"))
+    private void compare(long started) throws IOException, InterruptedException {
+        Map<String, Integer> seeded = new HashMap<>();
+        core.assets().values().stream().filter(row -> row.getRef().getKind().equals("drive_item"))
                 .filter(row -> ScaleFiles.number(row.getTitle()) >= 0 && ScaleFiles.number(row.getTitle()) < FILES)
-                .forEach(row -> seeded.put(row.getTitle(), row));
-        report("Seeded files in the ledger: " + seeded.size() + " of " + FILES);
+                .forEach(row -> seeded.put(row.getSourceUri(), ScaleFiles.number(row.getTitle())));
+        assertThat(seeded).as("seeded files in the ledger").hasSize(FILES);
         Path archive = stack.bundle(CONNECTION).resolve("bundle.warc.gz");
-        long deadline = System.nanoTime() + Duration.ofMinutes(10).toNanos();
+        long deadline = System.nanoTime() + BUNDLE_PATIENCE.toNanos();
         while (true) {
+            Set<Integer> right = new HashSet<>();
             long read = System.nanoTime();
-            Map<String, byte[]> archived;
-            try (InputStream in = new GZIPInputStream(Files.newInputStream(archive))) {
-                archived = WarcParse.parse(in.readAllBytes()).stream()
-                        .filter(record -> record.type().equals("resource"))
-                        .collect(Collectors.toMap(WarcParse.Record::targetUri, WarcParse.Record::block, (a, b) -> b));
-            }
-            Duration reading = Duration.ofNanos(System.nanoTime() - read);
-            long right = seeded.values().stream().filter(row -> Arrays.equals(archived.get(row.getSourceUri()),
-                    ScaleFiles.file(ScaleFiles.number(row.getTitle())).bytes())).count();
-            if (right == FILES || System.nanoTime() > deadline) {
-                report("The archive (" + archived.size() + " resources, read in " + seconds(reading) + ") holds "
-                        + right + " of " + FILES + " seeded files byte for byte");
-                assertThat(right).as("seeded files in the archive with their bytes").isEqualTo(FILES);
+            int resources = Files.exists(archive) ? WarcStream.resources(archive, (uri, bytes) -> {
+                Integer number = seeded.get(uri);
+                if (number != null && Arrays.equals(ScaleFiles.file(number).bytes(), bytes)) {
+                    right.add(number);
+                }
+            }) : 0;
+            boolean whole = right.size() == FILES;
+            if (whole || System.nanoTime() > deadline) {
+                report((whole ? "The bundle was whole within " : "The bundle was NOT whole after ") + since(started)
+                        + " of the start of the pass: its archive (" + resources + " resources, read in "
+                        + since(read) + ") holds " + right.size() + " of " + FILES + " seeded files byte for byte");
+                assertThat(right).as("seeded files in the archive with their bytes").hasSize(FILES);
                 return;
             }
             TimeUnit.MILLISECONDS.sleep(POLL.toMillis());
+        }
+    }
+
+    /** Reports how many lines of each container's log are warnings, and what the first ones say. */
+    private static void warnings() throws IOException, InterruptedException {
+        for (String service : List.of("core", "sinks", "connector")) {
+            List<String> lines = new Compose().run("logs", "--no-color", "--no-log-prefix", service).lines()
+                    .filter(line -> line.contains("WARN") || line.contains("SEVERE") || line.contains("Exception"))
+                    .toList();
+            report("Warnings of " + service + ": " + lines.size());
+            lines.stream().filter(line -> !line.contains("@")).distinct().limit(8)
+                    .forEach(line -> report("  " + line.substring(0, Math.min(300, line.length()))));
         }
     }
 
@@ -204,46 +244,47 @@ class MicrosoftLiveScaleIT {
      * gives them their seeded bytes again.
      */
     private void editPass(GraphFiles files, String driveId) throws Exception {
-        long edit = System.currentTimeMillis();
-        Map<String, byte[]> edited = new TreeMap<>();
+        byte[] bytes = ("changed by the scale proof at " + Instant.now()).getBytes(StandardCharsets.UTF_8);
+        List<ScaleFiles.Scaled> edited = new ArrayList<>();
         int step = Math.max(1, FILES / EDITS);
-        for (int number = step / 2; number < FILES && edited.size() < EDITS; number += step) {
-            ScaleFiles.Scaled file = ScaleFiles.file(number);
-            byte[] bytes = (new String(ScaleFiles.file(number, edit).bytes(), StandardCharsets.ISO_8859_1)
-                    .substring(0, 1024) + " edited " + edit).getBytes(StandardCharsets.ISO_8859_1);
-            files.uploadOrSession(driveId, "/" + ScaleFiles.ROOT + "/" + String.format("section-%03d",
-                    number / ScaleFiles.FILES_PER_SECTION) + "/" + file.name(), bytes, file.mediaType());
-            edited.put(file.name(), bytes);
-        }
-        Map<String, Long> before = versions(core.assets());
-        long started = System.nanoTime();
-        pass(true);
-        Duration took = Duration.ofNanos(System.nanoTime() - started);
-        long deadline = System.nanoTime() + Duration.ofMinutes(10).toNanos();
-        while (true) {
-            long done = core.assets().entrySet().stream().filter(row -> edited.containsKey(row.getValue().getTitle()))
-                    .filter(row -> row.getValue().getRef().getKind().equals("drive_item"))
-                    .filter(row -> !Long.valueOf(row.getValue().getRowVersion()).equals(before.get(row.getKey())))
-                    .filter(row -> delivery(row.getValue()).getDeliveredRowVersion()
-                            >= row.getValue().getChangePosition())
-                    .count();
-            if (done == edited.size()) {
-                break;
+        try {
+            for (int number = step / 2; number < FILES && edited.size() < EDITS; number += step) {
+                ScaleFiles.Scaled file = ScaleFiles.file(number);
+                edited.add(file);
+                upload(files, driveId, file, bytes);
             }
-            assertThat(System.nanoTime()).as("%s of %s changed files delivered", done, edited.size())
-                    .isLessThan(deadline);
-            TimeUnit.SECONDS.sleep(2);
+            Set<String> names = edited.stream().map(ScaleFiles.Scaled::name).collect(Collectors.toSet());
+            Map<String, Long> before = versions(core.assets());
+            long started = System.nanoTime();
+            pass(true);
+            String took = since(started);
+            long deadline = System.nanoTime() + Duration.ofMinutes(10).toNanos();
+            while (true) {
+                long done = core.assets().entrySet().stream().filter(row -> names.contains(row.getValue().getTitle()))
+                        .filter(row -> row.getValue().getRef().getKind().equals("drive_item"))
+                        .filter(row -> row.getValue().getRowVersion() != before.getOrDefault(row.getKey(), 0L))
+                        .filter(row -> isDelivered(row.getValue())).count();
+                if (done == names.size()) {
+                    break;
+                }
+                assertThat(System.nanoTime()).as("%s of %s changed files delivered", done, names.size())
+                        .isLessThan(deadline);
+                TimeUnit.SECONDS.sleep(2);
+            }
+            report("A pass from the cursors after " + names.size() + " changed files took " + took
+                    + "; they were delivered within " + since(started) + " of its start");
+        } finally {
+            for (ScaleFiles.Scaled file : edited) {
+                upload(files, driveId, file, file.bytes());
+            }
         }
-        report("A pass from the cursors after " + edited.size() + " changed files took " + seconds(took)
-                + "; they were delivered " + seconds(Duration.ofNanos(System.nanoTime() - started))
-                + " after it started");
-        for (String name : edited.keySet()) {
-            int number = ScaleFiles.number(name);
-            ScaleFiles.Scaled file = ScaleFiles.file(number);
-            files.uploadOrSession(driveId, "/" + ScaleFiles.ROOT + "/" + String.format("section-%03d",
-                    number / ScaleFiles.FILES_PER_SECTION) + "/" + name, file.bytes(), file.mediaType());
-        }
-        report("The changed files hold their seeded bytes again");
+    }
+
+    private static void upload(GraphFiles files, String driveId, ScaleFiles.Scaled file, byte[] bytes)
+            throws IOException, InterruptedException {
+        files.uploadOrSession(driveId, "/" + ScaleFiles.ROOT + "/"
+                + ScaleFiles.section(ScaleFiles.number(file.name()) / ScaleFiles.FILES_PER_SECTION) + "/"
+                + file.name(), bytes, file.mediaType());
     }
 
     private CoreClient.Finished pass(boolean resume) {
@@ -259,6 +300,10 @@ class MicrosoftLiveScaleIT {
     private static SinkDelivery delivery(Asset row) {
         return row.getDeliveriesList().stream().filter(delivery -> delivery.getBindingId().equals(BINDING))
                 .findFirst().orElse(SinkDelivery.getDefaultInstance());
+    }
+
+    private static boolean isDelivered(Asset row) {
+        return delivery(row).getDeliveredRowVersion() >= row.getChangePosition();
     }
 
     private static Map<String, Long> versions(Map<String, Asset> rows) {
@@ -282,6 +327,10 @@ class MicrosoftLiveScaleIT {
 
     private static String seconds(Duration duration) {
         return String.format("%.1f s", duration.toMillis() / 1000.0);
+    }
+
+    private static String since(long started) {
+        return seconds(Duration.ofNanos(System.nanoTime() - started));
     }
 
     private static String rate(long count, Duration duration) {

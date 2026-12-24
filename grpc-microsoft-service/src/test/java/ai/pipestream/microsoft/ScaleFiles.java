@@ -5,23 +5,27 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.TreeMap;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * The files of the scale proof in the test site's document library: folder {@value #ROOT} with sections of
  * {@value #FILES_PER_SECTION} files. Each file's name and bytes follow from its number alone: text, CSV, Markdown
- * or bytes that do not compress, from 1 KiB to 6 MiB. Seeding uploads only what the library does not hold yet and
- * leaves everything on the site.
+ * or bytes that do not compress, from 1 KiB to 6 MiB. Seeding uploads only what the library does not hold yet, or
+ * holds with another size, and leaves everything on the site.
  */
 final class ScaleFiles {
 
@@ -63,9 +67,9 @@ final class ScaleFiles {
      */
     Result seed(int files) throws IOException, InterruptedException {
         long started = System.nanoTime();
-        Set<String> existing = ConcurrentHashMap.newKeySet();
+        Map<String, Long> existing = new HashMap<>();
         int sections = (files + FILES_PER_SECTION - 1) / FILES_PER_SECTION;
-        Set<String> folders = ConcurrentHashMap.newKeySet();
+        Set<String> folders = new HashSet<>();
         try {
             graph.childrenAll(driveId, "/" + ROOT).forEach(item -> folders.add(item.path("name").asText()));
         } catch (GraphClient.GraphApiException e) {
@@ -77,7 +81,7 @@ final class ScaleFiles {
             String folder = section(section);
             if (folders.contains(folder)) {
                 for (JsonNode item : graph.childrenAll(driveId, "/" + ROOT + "/" + folder)) {
-                    existing.add(item.path("name").asText());
+                    existing.put(item.path("name").asText(), item.path("size").asLong());
                 }
             }
         }
@@ -85,21 +89,28 @@ final class ScaleFiles {
         long writing = System.nanoTime();
         Map<String, Integer> failures = new ConcurrentHashMap<>();
         AtomicLong bytes = new AtomicLong();
-        int uploaded = 0;
+        AtomicInteger uploaded = new AtomicInteger();
         try (ExecutorService workers = Executors.newFixedThreadPool(WORKERS)) {
             List<Future<?>> made = new ArrayList<>();
             for (int number = 0; number < files; number++) {
                 Scaled file = file(number);
-                if (existing.contains(file.name())) {
+                if (existing.getOrDefault(file.name(), -1L) == file.bytes().length) {
                     continue;
                 }
-                uploaded++;
-                String path = "/" + ROOT + "/" + section(number / FILES_PER_SECTION) + "/" + file.name();
-                made.add(workers.submit(() -> {
-                    graph.uploadOrSession(driveId, path, file.bytes(), file.mediaType());
+                String folder = section(number / FILES_PER_SECTION);
+                Callable<Void> upload = () -> {
+                    graph.uploadOrSession(driveId, "/" + ROOT + "/" + folder + "/" + file.name(), file.bytes(),
+                            file.mediaType());
                     bytes.addAndGet(file.bytes().length);
+                    uploaded.incrementAndGet();
                     return null;
-                }));
+                };
+                Future<Void> future = workers.submit(upload);
+                made.add(future);
+                if (folders.add(folder)) {
+                    // The first upload of a folder makes it; the others wait for that.
+                    settle(future);
+                }
             }
             for (Future<?> future : made) {
                 try {
@@ -111,12 +122,19 @@ final class ScaleFiles {
                 }
             }
         }
-        int failed = failures.values().stream().mapToInt(Integer::intValue).sum();
-        return new Result(existing.size(), uploaded - failed, bytes.get(), listing,
+        return new Result(existing.size(), uploaded.get(), bytes.get(), listing,
                 Duration.ofNanos(System.nanoTime() - writing), new TreeMap<>(failures));
     }
 
-    private static String section(int section) {
+    private static void settle(Future<?> future) throws InterruptedException {
+        try {
+            future.get();
+        } catch (ExecutionException e) {
+            // Counted with the others.
+        }
+    }
+
+    static String section(int section) {
         return String.format("section-%03d", section);
     }
 
@@ -128,11 +146,10 @@ final class ScaleFiles {
      * The name and bytes of a numbered file.
      *
      * @param number its number
-     * @param edit 0 for the seeded bytes, else another version of them
      * @return the file
      */
-    static Scaled file(int number, long edit) {
-        SplittableRandom random = new SplittableRandom(number * 31L + edit);
+    static Scaled file(int number) {
+        SplittableRandom random = new SplittableRandom(number);
         int roll = random.nextInt(100);
         int size = roll < 75 ? random.nextInt(1024, 32 * 1024)
                 : roll < 97 ? random.nextInt(32 * 1024, 512 * 1024) : random.nextInt(1024 * 1024, 6 * 1024 * 1024);
@@ -149,11 +166,6 @@ final class ScaleFiles {
                 yield new Scaled(stem + ".bin", "application/octet-stream", bytes);
             }
         };
-    }
-
-    /** The seeded name and bytes of a numbered file. */
-    static Scaled file(int number) {
-        return file(number, 0);
     }
 
     /**
