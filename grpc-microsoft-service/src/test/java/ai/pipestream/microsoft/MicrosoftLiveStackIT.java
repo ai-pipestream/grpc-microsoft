@@ -142,7 +142,7 @@ class MicrosoftLiveStackIT {
             assertThat(last.getStatus().getResult()).as("%s", last.getStatus()).isEqualTo(OperationResult.Success);
             Map<String, CrawlItem> items = bits.stream().filter(CrawlStreamBit::hasCrawlItem)
                     .map(CrawlStreamBit::getCrawlItem)
-                    .collect(Collectors.toMap(CrawlItem::getItemId, Function.identity()));
+                    .collect(Collectors.toMap(CrawlItem::getItemId, Function.identity(), (first, last) -> last));
             List<Asset> driveItems = rows.values().stream()
                     .filter(row -> row.getRef().getKind().equals("drive_item")).toList();
             assertThat(items.keySet()).containsExactlyInAnyOrderElementsOf(
