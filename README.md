@@ -382,24 +382,33 @@ Extract run of a catalog connection of the connector platform core
 (`EntityService.StartExtract`, then `WatchRun`). Microsoft credentials,
 sites and drives belong to that connection; this process holds none.
 
-Connector id (stable, put this in the GCA manifest):
-`43760992-c66e-46bd-b937-b63e021aa63b`
+Connector id (stable): `43760992-c66e-46bd-b937-b63e021aa63b`
 
-The agent's manifest names it with the one kind of sign-in the connector takes:
+To connect it, on the Windows computer the agent runs on:
 
-```json
-{
-  "connectorId": "43760992-c66e-46bd-b937-b63e021aa63b",
-  "authTypes": ["Basic"],
-  "additionalCrawlsSupported": ["Incremental"]
-}
-```
+1. Install Microsoft's
+   [Graph connector agent](https://learn.microsoft.com/en-us/microsoft-365/copilot/connectors/connector-agent)
+   and register it with an Entra app. The permissions the app needs are under
+   [Who may read an item](#who-may-read-an-item).
+2. Name the connector's port in
+   `C:\Program Files\Graph connector agent\CustomConnectorPortMap.json` and
+   restart the service `GcaHostService`:
 
-When the administrator makes the connection in the Microsoft 365 admin center,
-they choose Basic authentication and enter one of the connector's
-[secrets](#who-may-call-the-copilot-connector) as the password. The user name
-and the data source URL are not read. The custom configuration is this JSON
-(GCA does not interpret it):
+   ```json
+   { "43760992-c66e-46bd-b937-b63e021aa63b": "30303" }
+   ```
+3. Start the core and this process.
+4. In the Microsoft 365 admin center, open Copilot, Connectors, Gallery,
+   Created by your org, and create a connector that syncs from a data source.
+   Enter the connector id and choose the agent. Choose Basic authentication
+   and enter one of the connector's [secrets](#who-may-call-the-copilot-connector)
+   as the password. The user name and the data source URL are not read.
+5. Paste the custom configuration, and check it before you create the
+   connection: the admin center does not let it be changed afterwards.
+6. After the connection exists, set its incremental crawl: the choice made
+   while creating it is not kept.
+
+The custom configuration is this JSON (GCA does not interpret it):
 
 ```json
 {
@@ -415,8 +424,7 @@ and the data source URL are not read. The custom configuration is this JSON
 another type, is a `ValidationFailure` that names it. `ValidateAuthentication`
 checks that the core serves the Microsoft connector;
 `ValidateCustomConfiguration` probes the connection `connectionId` names and
-refuses a `folderPath` that no document library of it has. The admin center
-does not let the configuration be changed once the connection exists.
+refuses a `folderPath` that no document library of it has.
 
 Crawl checkpoints: `customMarkerData` is only ever the cursors an Extract
 run ended with (base64url), or empty. The agent stores the checkpoint of the
@@ -475,6 +483,10 @@ GRPC_TLS_TRUST_FILE=tls/ca.pem            # signs the core's certificate
 GRPC_CALL_TOKEN=<the connector's token>
 ./gradlew :grpc-microsoft-connector:run
 ```
+
+To see what Microsoft indexed, open the connection in the admin center and
+look an item up by its id under Index browser. It shows the item's properties
+and its access list, and whether a given user may see it.
 
 ### Who may read an item
 
