@@ -90,10 +90,12 @@ class MicrosoftLiveScaleIT {
                 sizes();
                 downloads(files, driveId);
                 List<String> changed = passFromTheCursors();
-                report("Fields of the drive that Graph answers differently since before the first pass: "
-                        + differing(drive, graph.get(drivePath)));
+                Set<String> moved = differing(drive, graph.get(drivePath));
+                report("Fields of the drive that Graph answers differently since before the first pass: " + moved);
                 editPass(files, driveId);
-                assertThat(changed).as("rows changed by a pass from the cursors").isEmpty();
+                // Graph recounts a drive's quota for a while after an upload, and the drive's row carries it.
+                assertThat(changed).as("rows changed by a pass from the cursors; the drive moved in " + moved)
+                        .isSubsetOf(moved.isEmpty() ? List.of() : List.of("drive"));
             } finally {
                 sampler.report();
                 warnings();
@@ -256,7 +258,7 @@ class MicrosoftLiveScaleIT {
     }
 
     /**
-     * Reads the site from the stored cursors: nothing changed, so no row should.
+     * Reads the site from the stored cursors: only a row whose source Graph answers differently may change.
      *
      * @return the kinds of the rows that did change
      */
