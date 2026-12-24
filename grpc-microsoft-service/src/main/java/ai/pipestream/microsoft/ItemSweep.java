@@ -89,6 +89,19 @@ final class ItemSweep {
         void unread(MicrosoftEntity named, Exception cause);
     }
 
+    /** Takes where a full enumeration goes on after each page but the last. */
+    @FunctionalInterface
+    interface Progress {
+        /**
+         * Everything before a page was handed to the output.
+         *
+         * @param nextLink the link of the page
+         * @param unread Graph ids of the items the enumeration could not read so far
+         * @param resynced whether it runs because Graph no longer accepted the sweep's delta link
+         */
+        void at(String nextLink, List<String> unread, boolean resynced);
+    }
+
     /**
      * Where a sweep of items, or of a kind of directory objects, resumes.
      *
@@ -135,10 +148,13 @@ final class ItemSweep {
     private final int atOnce;
     private final Items items;
     private final Output output;
+    private final Progress progress;
     private final String runId;
     private final boolean failOnExpiredLink;
 
     private boolean full;
+    /** Whether Graph no longer accepted the delta link the sweep started from. */
+    private boolean resynced;
     private String readUnder;
     /** Items an earlier sweep could not read and this one has not seen yet. */
     private final Set<String> pending = new LinkedHashSet<>();
@@ -154,15 +170,19 @@ final class ItemSweep {
      * @param atOnce the most requests the connection has in flight
      * @param items the drive or list
      * @param output takes what the sweep finds, on the calling thread
+     * @param progress takes where a full enumeration goes on, on the calling thread; it is told
+     *        nothing more once more than {@link #UNREAD_LIMIT} items could not be read
      * @param runId the change cursor of a full enumeration
      * @param failOnExpiredLink whether a delta link Graph no longer accepts fails the sweep
      *        instead of starting it again in full
      */
-    ItemSweep(GraphPager pager, int atOnce, Items items, Output output, String runId, boolean failOnExpiredLink) {
+    ItemSweep(GraphPager pager, int atOnce, Items items, Output output, Progress progress, String runId,
+            boolean failOnExpiredLink) {
         this.pager = pager;
         this.atOnce = atOnce;
         this.items = items;
         this.output = output;
+        this.progress = progress;
         this.runId = runId;
         this.failOnExpiredLink = failOnExpiredLink;
     }
@@ -183,39 +203,97 @@ final class ItemSweep {
         readUnder = full ? runId : since.link();
         pending.addAll(full ? List.of() : since.unread());
         moved.addAll(rescoped);
-        GraphPager.DeltaOutcome read = pager.delta(items.delta(), since.link(), items.headers(),
-                new GraphPager.DeltaVisitor() {
-                    @Override
-                    public void resync(DeltaResync resync) throws MicrosoftCrawler.ExpiredDeltaLinkException {
-                        if (failOnExpiredLink) {
-                            throw new MicrosoftCrawler.ExpiredDeltaLinkException(items.scope());
-                        }
-                        full = true;
-                        readUnder = runId;
-                        pending.clear();
-                        unread.clear();
-                    }
-
-                    @Override
-                    public void item(JsonNode record) throws IOException, InterruptedException {
-                        page(List.of(record));
-                    }
-
-                    @Override
-                    public void page(List<JsonNode> records) throws IOException, InterruptedException {
-                        deliver(PageReads.all(records.stream().filter(record -> !id(record).isEmpty()).toList(),
-                                atOnce, items::read));
-                    }
-                });
+        String deltaLink = pager.delta(items.delta(), since.link(), items.headers(), new Pages() {
+            @Override
+            public void resync(DeltaResync resync) throws MicrosoftCrawler.ExpiredDeltaLinkException {
+                if (failOnExpiredLink) {
+                    throw new MicrosoftCrawler.ExpiredDeltaLinkException(items.scope());
+                }
+                full = true;
+                resynced = true;
+                readUnder = runId;
+                pending.clear();
+                unread.clear();
+            }
+        }).deltaLink();
         if (!full) {
             readPending();
             readMoved();
         }
-        if (unread.size() > UNREAD_LIMIT) {
-            return new Outcome(full, read.resynced(), read.deltaLink(), full ? Position.START : since, false);
+        return ended(deltaLink, since);
+    }
+
+    /**
+     * Goes on with a full enumeration that an earlier sweep began. When
+     * Graph no longer accepts the link, everything is enumerated again.
+     *
+     * @param nextLink the link of the first page that was not read
+     * @param before Graph ids of the items the enumeration could not read before
+     * @param startedOver called before everything is enumerated again
+     * @return how it ended, never as resynced
+     * @throws IOException when the delta cannot be read
+     * @throws InterruptedException if the calling thread is interrupted
+     */
+    Outcome goOn(String nextLink, List<String> before, Runnable startedOver)
+            throws IOException, InterruptedException {
+        full = true;
+        readUnder = runId;
+        unread.addAll(before);
+        boolean[] accepted = new boolean[1];
+        Pages pages = new Pages() {
+            @Override
+            public void resync(DeltaResync resync) {
+                startedOver.run();
+                unread.clear();
+            }
+
+            @Override
+            public void page(List<JsonNode> records) throws IOException, InterruptedException {
+                accepted[0] = true;
+                super.page(records);
+            }
+        };
+        String deltaLink;
+        try {
+            deltaLink = pager.delta(items.delta(), nextLink, items.headers(), pages).deltaLink();
+        } catch (GraphClient.GraphApiException e) {
+            if (accepted[0] || e.status() != 400 && e.status() != 404) {
+                throw e;
+            }
+            startedOver.run();
+            unread.clear();
+            deltaLink = pager.delta(items.delta(), "", items.headers(), pages).deltaLink();
         }
-        return new Outcome(full, read.resynced(), read.deltaLink(),
-                new Position(read.deltaLink(), List.copyOf(unread)), true);
+        return ended(deltaLink, Position.START);
+    }
+
+    private Outcome ended(String deltaLink, Position since) {
+        if (unread.size() > UNREAD_LIMIT) {
+            return new Outcome(full, resynced, deltaLink, full ? Position.START : since, false);
+        }
+        return new Outcome(full, resynced, deltaLink, new Position(deltaLink, List.copyOf(unread)), true);
+    }
+
+    /** Reads the items of each page and hands them to the output. */
+    private abstract class Pages implements GraphPager.DeltaVisitor {
+
+        @Override
+        public void item(JsonNode record) throws IOException, InterruptedException {
+            page(List.of(record));
+        }
+
+        @Override
+        public void page(List<JsonNode> records) throws IOException, InterruptedException {
+            deliver(PageReads.all(records.stream().filter(record -> !id(record).isEmpty()).toList(),
+                    atOnce, items::read));
+        }
+
+        @Override
+        public void more(String nextLink) {
+            if (full && unread.size() <= UNREAD_LIMIT) {
+                progress.at(nextLink, List.copyOf(unread), resynced);
+            }
+        }
     }
 
     private static String id(JsonNode record) {

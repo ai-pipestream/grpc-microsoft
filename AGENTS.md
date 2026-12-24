@@ -186,6 +186,11 @@ Reviewers do not dispatch them.
   and lists it finished. A cursor therefore holds everything its scope resumes
   from and never relies on the cursor of another scope. `PassCompleted.cursors`
   holds only the empty cursors of scopes the next pass starts over.
+- A full sweep of a drive or list sends a `ScopeProgress` after every page but
+  the last (`ItemSweep.Progress`). Its cursor is a `CrawlCursor` with one entry
+  in `sweeps`: the next page and what the sweep knew when it began (its start,
+  the change token, who could read). What a sweep needs at its end and cannot
+  read again belongs in `SweepProgress`.
 - What a pass cannot read is an `EntityError` and the pass goes on.
   `ReadFailures.endsPass` names the failures that end it: what every other read
   would meet too. An unread item stays in the cursor

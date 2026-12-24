@@ -245,8 +245,11 @@ cursors of the one before reads only what changed, deletes included. The
 marker of a drive or list carries its cursor, and the connection-level marker
 that of users and groups, so a pass that fails or is cancelled is resumed
 after the scopes it finished; a drive or list without a cursor is swept in
-full. A site has no cursor: its drives, lists, groups and admins are listed on
-every pass. A
+full. After every page but the last of such a sweep a `ScopeProgress` says where
+it goes on, and a pass whose `since` holds that as `sweep_cursor` goes on from
+that page. It starts the sweep over when it reads other kinds or options than
+the pass that sent it, or when Graph no longer takes the page's link. A site has
+no cursor: its drives, lists, groups and admins are listed on every pass. A
 drive whose delta link Graph rejects with `410 Gone` is swept again in full.
 What a pass cannot read (a 403, a 404, a server error that outlasts the
 retries, a record that cannot be mapped) is an `EntityError`, and the pass goes
@@ -417,8 +420,9 @@ checks that the core serves the Microsoft connector;
 `ValidateCustomConfiguration` probes the connection `connectionId` names.
 
 Crawl checkpoints: `customMarkerData` is only ever the cursors an Extract
-run ended with (base64url), or empty. Every checkpoint written while a crawl
-runs repeats the marker the request carried, and the last one carries the
+run ended with (base64url), those it was started with and those of its scope
+markers, or empty. Every checkpoint written while a crawl runs
+repeats the marker the request carried, and the last one carries the
 cursors the run ended with. An incremental crawl hands the stored cursors
 back as `StartExtractRequest.since`, so it is a delta pass: only what
 changed since then, with each delete as a `DeletedItem`. With no stored

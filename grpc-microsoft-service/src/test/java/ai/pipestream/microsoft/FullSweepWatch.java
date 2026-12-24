@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.pipestream.integration.v1.Asset;
 import ai.pipestream.integration.v1.EntityRef;
+import ai.pipestream.integration.v1.PassRecorded;
 import ai.pipestream.integration.v1.ScopeCompleted;
 import ai.pipestream.integration.v1.ScopeCursor;
 import ai.pipestream.integration.v1.StartWatchRequest;
@@ -80,24 +81,24 @@ final class FullSweepWatch {
                 .setFullPassInterval(proto(interval))
                 .setOptions(Any.pack(ExtractOptions.newBuilder().setIncludeLists(true)
                         .setItemInclude(DriveItemInclude.getDefaultInstance()).build())).build())) {
-            WatchedPasses.Pass first = next(watch);
+            Swept first = next(watch);
             Timestamp began = sweptAt(first);
-            assertThat(first.recorded().getCursorsList()).allSatisfy(entry ->
+            assertThat(first.checkpoint()).allSatisfy(entry ->
                     assertThat(entry.getCursor().isEmpty()).as("%s", entry.getScope())
                             .isEqualTo(!List.of("drive", "list").contains(entry.getScope().getKind())));
-            assertThat(first.recorded().getCursorsList()).extracting(entry -> entry.getScope().getKind())
+            assertThat(first.checkpoint()).extracting(entry -> entry.getScope().getKind())
                     .contains("site", "drive", "list", "");
             String acl = file.acl(core);
-            report.accept("the first pass", "every scope swept in full; " + entries(first.recorded().getCursorsList()));
+            report.accept("the first pass", "every scope swept in full; " + entries(first.checkpoint()));
 
             deletion.run();
-            WatchedPasses.Pass pass = next(watch);
+            Swept pass = next(watch);
             int within = 0;
             boolean gone = false;
             for (; pass.markers().stream().noneMatch(ScopeCompleted::hasFullSweepAt); pass = next(watch)) {
                 within++;
                 assertThat(pass.recorded().getReconciled()).isZero();
-                assertThat(pass.recorded().getCursorsList()).isNotEmpty().allSatisfy(entry ->
+                assertThat(pass.checkpoint()).isNotEmpty().allSatisfy(entry ->
                         assertThat(entry.getFullSweepAt()).as("%s", entry.getScope()).isEqualTo(began));
                 gone |= deletedBy(core.assets().get(file.row()), pass);
             }
@@ -116,34 +117,38 @@ final class FullSweepWatch {
                     + " role assignments").isTrue();
             report.accept("the pass after the interval", "every scope swept in full; "
                     + pass.recorded().getReconciled() + " row(s) reconciled away, among them the role assignments of"
-                    + " the file; " + entries(pass.recorded().getCursorsList()));
+                    + " the file; " + entries(pass.checkpoint()));
 
-            WatchedPasses.Pass last = next(watch);
+            Swept last = next(watch);
             assertThat(last.markers()).noneMatch(ScopeCompleted::hasFullSweepAt);
             assertThat(last.recorded().getReconciled()).isZero();
             report.accept("the pass after it", "nothing reconciled");
         }
     }
 
-    private static WatchedPasses.Pass next(WatchedPasses watch) {
+    /** A recorded pass and the checkpoint after it. */
+    private record Swept(PassRecorded recorded, List<ScopeCompleted> markers, List<ScopeCursor> checkpoint) {
+    }
+
+    private Swept next(WatchedPasses watch) {
         WatchedPasses.Pass pass = watch.next();
         assertThat(pass.errors()).isEmpty();
-        return pass;
+        return new Swept(pass.recorded(), pass.markers(), core.cursors());
     }
 
     /** The one time every marker and every checkpoint entry of a full sweep carries. */
-    private static Timestamp sweptAt(WatchedPasses.Pass pass) {
+    private static Timestamp sweptAt(Swept pass) {
         List<Timestamp> times = pass.markers().stream().map(ScopeCompleted::getFullSweepAt).distinct().toList();
         assertThat(times).hasSize(1).doesNotContain(Timestamp.getDefaultInstance());
-        assertThat(pass.recorded().getCursorsList()).extracting(ScopeCursor::getScope)
+        assertThat(pass.checkpoint()).extracting(ScopeCursor::getScope)
                 .containsExactlyInAnyOrderElementsOf(pass.markers().stream().map(ScopeCompleted::getScope).toList());
-        assertThat(pass.recorded().getCursorsList()).extracting(ScopeCursor::getFullSweepAt)
+        assertThat(pass.checkpoint()).extracting(ScopeCursor::getFullSweepAt)
                 .containsOnly(times.getFirst());
         return times.getFirst();
     }
 
     /** Whether a row was marked deleted by this pass. */
-    private static boolean deletedBy(Asset row, WatchedPasses.Pass pass) {
+    private static boolean deletedBy(Asset row, Swept pass) {
         return row.hasDeletedAt() && row.getRunId().equals(pass.recorded().getPassRunId());
     }
 

@@ -198,6 +198,37 @@ message CrawlCursor {
   // list names one unavailable record; the first sweep it is not refused to
   // is a full one, and so is the first it is refused to.
   repeated string refused_security = 14;
+  // Drive id, or `site_id/list_id`, to where a full sweep of it goes on
+  // that has not ended. The cursor a sweep sends while it runs holds this
+  // entry alone.
+  map<string, SweepProgress> sweeps = 15;
+}
+
+// Where a full sweep of one drive or list goes on, and what the sweep knew
+// when it began.
+message SweepProgress {
+  // `@odata.nextLink` of the first delta page it has not read.
+  string next_link = 1;
+  // When the sweep began.
+  google.protobuf.Timestamp started_at = 2;
+  // Graph ids of the items it could not read so far.
+  repeated string unread_items = 3;
+  // Entities sent so far, by kind.
+  map<string, int64> entity_counts = 4;
+  // The change token the site's SharePoint change log was read to when the
+  // sweep began, as in CrawlCursor.security_change_tokens.
+  string security_change_token = 5;
+  // True when SharePoint refused the security of the drive or list.
+  bool security_refused = 6;
+  // Who could read the items when the sweep began, as in
+  // CrawlCursor.item_readers.
+  ItemReaders item_readers = 7;
+  // True when the sweep began because Graph no longer accepted the delta
+  // link of the drive or list.
+  bool resynced = 8;
+  // Digest of the kinds, options and folder the pass reads. A pass that
+  // reads something else starts the sweep over.
+  bytes selection = 9;
 }
 
 // Who could read the items of one drive or list, as digests of the role

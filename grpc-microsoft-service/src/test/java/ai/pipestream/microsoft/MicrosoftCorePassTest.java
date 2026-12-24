@@ -179,6 +179,42 @@ class MicrosoftCorePassTest {
                 .containsExactlyInAnyOrder("drive-1", "drive-2");
     }
 
+    @Test
+    void aPassThatFailsInsideADriveGoesOnFromThePageItReached() {
+        String delta = "/drives/drive-1/root/delta";
+        String first = MicrosoftFixtures.fileJson("file-1", "one.txt", "drive-1");
+        String second = MicrosoftFixtures.fileJson("file-2", "two.txt", "drive-1");
+        graph.stub(delta, MicrosoftFixtures.deltaJson(graph.baseUrl() + delta + "?token=d1", first, second,
+                MicrosoftFixtures.fileJson("file-3", "three.txt", "drive-1")));
+        core.extract(StartExtractRequest.getDefaultInstance());
+        graph.stub(delta, MicrosoftFixtures.pageJson(graph.baseUrl() + delta + "?token=p2", first));
+        graph.stub(delta + "?token=p2", FakeGraphServer.error(401, "InvalidAuthenticationToken", Map.of()));
+
+        CorePasses.Finished failed = core.extract(StartExtractRequest.getDefaultInstance());
+
+        assertThat(failed.run().getState()).isEqualTo(RunState.RUN_STATE_FAILED);
+        assertThat(core.cursors()).filteredOn(cursor -> cursor.getScope().getNativeId().equals("drive-1"))
+                .singleElement().satisfies(cursor -> assertThat(cursor.getSweepCursor()).isNotEmpty());
+
+        graph.stub(delta + "?token=p2", MicrosoftFixtures.deltaJson(graph.baseUrl() + delta + "?token=d2", second));
+        int read = graph.requestsTo(delta).size();
+
+        CorePasses.Finished resumed = core.extract(StartExtractRequest.newBuilder().setResume(true).setReconcile(true)
+                .build());
+
+        assertThat(resumed.run().getState()).isEqualTo(RunState.RUN_STATE_COMPLETED);
+        assertThat(graph.requestsTo(delta)).hasSize(read + 1).last()
+                .satisfies(request -> assertThat(request.query()).isEqualTo("token=p2"));
+        assertThat(core.assets().get("drive_item:drive-1/file-1").hasDeletedAt()).isFalse();
+        assertThat(core.assets().get("drive_item:drive-1/file-2").hasDeletedAt()).isFalse();
+        assertThat(core.assets().get("drive_item:drive-1/file-3").hasDeletedAt()).isTrue();
+        assertThat(core.cursors()).filteredOn(cursor -> cursor.getScope().getNativeId().equals("drive-1"))
+                .singleElement().satisfies(cursor -> {
+                    assertThat(cursor.getSweepCursor()).isEmpty();
+                    assertThat(cursor.getCursor()).isNotEmpty();
+                });
+    }
+
     /** The list columns of a file, with a note of {@code bytes} characters. */
     private static String columns(int bytes) {
         return "{\"fields\":{\"Notes\":\"" + "x".repeat(bytes) + "\"}}";

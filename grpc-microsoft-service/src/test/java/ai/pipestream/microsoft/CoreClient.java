@@ -7,6 +7,7 @@ import ai.pipestream.integration.v1.EntityRef;
 import ai.pipestream.integration.v1.EntityServiceGrpc;
 import ai.pipestream.integration.v1.FetchEntityRequest;
 import ai.pipestream.integration.v1.GetCheckpointRequest;
+import ai.pipestream.integration.v1.GetCheckpointResponse;
 import ai.pipestream.integration.v1.GetRunRequest;
 import ai.pipestream.integration.v1.InvokeEntityActionRequest;
 import ai.pipestream.integration.v1.LedgerServiceGrpc;
@@ -93,8 +94,16 @@ class CoreClient {
 
     /** The cursors of the connection's checkpoint. */
     List<ScopeCursor> cursors() {
-        return LedgerServiceGrpc.newBlockingStub(channel).getCheckpoint(GetCheckpointRequest.newBuilder()
-                .setConnectionId(connection).build()).getCheckpoint().getCursorsList();
+        LedgerServiceGrpc.LedgerServiceBlockingStub ledger = LedgerServiceGrpc.newBlockingStub(channel);
+        List<ScopeCursor> cursors = new ArrayList<>();
+        GetCheckpointRequest.Builder request = GetCheckpointRequest.newBuilder().setConnectionId(connection);
+        GetCheckpointResponse page;
+        do {
+            page = ledger.getCheckpoint(request.build());
+            cursors.addAll(page.getCheckpoint().getCursorsList());
+            request.setPageToken(page.getNextPageToken());
+        } while (!page.getNextPageToken().isEmpty());
+        return cursors;
     }
 
     /** The rows of the ledger, by kind and native id. */
