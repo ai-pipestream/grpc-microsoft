@@ -48,8 +48,10 @@ together with the pages after it, as one page.
 `RecordingScrubber` replaces, with the same placeholder for the same real
 value: GUIDs (tenant, client, list, user ids, eTags), drive ids, drive item
 ids, tenant host names, email addresses and UPNs, display names of users,
-groups and apps, access tokens, and every URL that is not on the Graph host
-(web URLs, download, upload-session and monitor URLs). `Authorization` and
+groups and apps, access tokens, the tokens of page and delta links, and every
+URL that is not on the Graph host (web URLs, download, upload-session and
+monitor URLs). The placeholder of a GUID is a GUID, also where SharePoint gives
+it as the name of a user, so a replay can tell readers by it. `Authorization` and
 cookies are never recorded; token-endpoint calls do not pass through the
 recorder. A file that still looks like it holds tenant data is not written,
 and `RecordingsHygieneTest` checks every committed file again.
