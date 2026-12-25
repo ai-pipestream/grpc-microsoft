@@ -141,9 +141,9 @@ jobs:
           path: grpc-integration
           token: ${{ secrets.CICD_TOKEN || github.token }}
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "25"
           cache: gradle
       - run: ./gradlew --no-daemon build -PintegrationDir=../grpc-integration
@@ -257,9 +257,9 @@ jobs:
           path: grpc-integration
           token: ${{ secrets.CICD_TOKEN || github.token }}
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "25"
           cache: gradle
       - name: Live Microsoft Graph smoke
@@ -315,9 +315,9 @@ jobs:
           path: grpc-integration
           token: ${{ secrets.CICD_TOKEN || github.token }}
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "25"
           cache: gradle
       - name: Live Microsoft Graph coverage run
@@ -367,9 +367,9 @@ jobs:
           path: grpc-integration
           token: ${{ secrets.CICD_TOKEN || github.token }}
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "25"
           cache: gradle
       - name: Live Microsoft Graph fixture
@@ -419,9 +419,9 @@ jobs:
           path: grpc-integration
           token: ${{ secrets.CICD_TOKEN || github.token }}
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "25"
           cache: gradle
       - name: Live Microsoft Graph grant probe
@@ -471,9 +471,9 @@ jobs:
           path: grpc-integration
           token: ${{ secrets.CICD_TOKEN || github.token }}
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "25"
           cache: gradle
       - name: Live admin service read and dry run
@@ -529,9 +529,9 @@ jobs:
           path: grpc-integration
           token: ${{ secrets.CICD_TOKEN || github.token }}
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "25"
           cache: gradle
       - name: Set the test app's role back
@@ -578,9 +578,9 @@ jobs:
           path: grpc-integration
           token: ${{ secrets.CICD_TOKEN || github.token }}
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "25"
           cache: gradle
       - name: Live Microsoft Graph write test
@@ -652,9 +652,9 @@ jobs:
           path: grpc-integration
           token: ${{ secrets.CICD_TOKEN || github.token }}
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "25"
           cache: gradle
       - uses: docker/setup-buildx-action@v3
@@ -722,9 +722,9 @@ jobs:
           path: grpc-integration
           token: ${{ secrets.CICD_TOKEN || github.token }}
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "25"
           cache: gradle
       - uses: docker/setup-buildx-action@v3
@@ -787,9 +787,9 @@ jobs:
           path: grpc-integration
           token: ${{ secrets.CICD_TOKEN || github.token }}
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "25"
           cache: gradle
       - uses: docker/setup-buildx-action@v3
@@ -854,9 +854,9 @@ jobs:
           path: grpc-integration
           token: ${{ secrets.CICD_TOKEN || github.token }}
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "25"
       - name: Sharing link groups of the test site
         working-directory: grpc-microsoft
@@ -913,9 +913,9 @@ jobs:
           path: grpc-integration
           token: ${{ secrets.CICD_TOKEN || github.token }}
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "25"
           cache: gradle
       - name: Start a temporary tunnel to the receiver port
@@ -1043,9 +1043,9 @@ jobs:
           echo "email address: $n matches outside the placeholder domains"
           if [ "$n" -gt 0 ]; then fail=1; fi
           exit $fail
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "25"
           cache: gradle
       - name: Hygiene test on the imported recordings
@@ -1126,9 +1126,9 @@ jobs:
           echo "email address: $n matches outside the placeholder domains"
           if [ "$n" -gt 0 ]; then fail=1; fi
           exit $fail
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: "25"
           cache: gradle
       - name: Replay and hygiene tests on the imported recordings
