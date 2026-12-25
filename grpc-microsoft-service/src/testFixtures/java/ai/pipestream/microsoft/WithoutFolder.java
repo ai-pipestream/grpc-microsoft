@@ -1,5 +1,6 @@
 package ai.pipestream.microsoft;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -76,15 +77,21 @@ final class WithoutFolder implements GraphTransport {
         return response.body() == null ? new byte[0] : response.body();
     }
 
-    /** What a response lists; empty when it is no listing. */
+    /** What a response lists; empty when it is no listing. JSON that breaks off is a failure of the read. */
     private static Optional<ObjectNode> listing(HttpResponse<byte[]> response) throws IOException {
         byte[] body = body(response);
         if (body.length == 0
                 || !response.headers().firstValue("content-type").orElse("").startsWith("application/json")) {
             return Optional.empty();
         }
-        return Recordings.JSON.readTree(new String(body, StandardCharsets.UTF_8)) instanceof ObjectNode listing
-                && listing.path("value").isArray() ? Optional.of(listing) : Optional.empty();
+        JsonNode answer;
+        try {
+            answer = Recordings.JSON.readTree(new String(body, StandardCharsets.UTF_8));
+        } catch (JacksonException e) {
+            throw new IOException("the answer is not JSON: " + e.getMessage(), e);
+        }
+        return answer instanceof ObjectNode listing && listing.path("value").isArray()
+                ? Optional.of(listing) : Optional.empty();
     }
 
     /** The link to the next page, removed from a listing; empty after the last one. */

@@ -157,4 +157,14 @@ class RecordingRoundTripTest {
         assertThat(listing.has("@odata.nextLink")).isFalse();
         assertThat(listing.path("@odata.deltaLink").asString()).endsWith("token=4");
     }
+
+    @Test
+    void aListingThatBreaksOffIsAFailureOfTheReadAsWithoutTheWrapper() {
+        String route = "/drives/" + DRIVE + "/root/children";
+        fake.stub(route, FakeGraphServer.Stub.json("{\"value\":[{\"id\":\"1\""));
+
+        assertThatThrownBy(() -> new GraphClient(fake.baseUrl(), () -> "secret-token",
+                AuthMode.AUTH_MODE_APPLICATION, new WithoutFolder(RecordingTransport.http(), "large")).get(route))
+                .isInstanceOf(IOException.class).hasMessageStartingWith("the answer is not JSON: ");
+    }
 }

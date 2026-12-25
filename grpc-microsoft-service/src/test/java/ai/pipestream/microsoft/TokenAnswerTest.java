@@ -10,30 +10,54 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.core.JacksonException;
 
 /** What a token endpoint and a token may hold in place of the JSON they should. */
 class TokenAnswerTest {
 
-    @Test
-    void aTokenEndpointThatDoesNotAnswerJsonFailsTheRequestWithWhatItSaid() throws Exception {
-        HttpServer authority = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    private final HttpServer authority;
+    private final GraphAuth auth;
+    private volatile String answer = "";
+
+    TokenAnswerTest() throws IOException {
+        authority = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         authority.createContext("/", exchange -> {
-            byte[] page = "<html>Service unavailable</html>".getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(503, page.length);
-            exchange.getResponseBody().write(page);
+            byte[] body = answer.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(503, body.length);
+            exchange.getResponseBody().write(body);
             exchange.close();
         });
         authority.start();
-        try (GraphAuth auth = new GraphAuth(new GraphAuth.Config(
-                "http://127.0.0.1:" + authority.getAddress().getPort(), "tenant", "client", "secret"))) {
-            assertThatThrownBy(auth::clientCredentials).isInstanceOf(IOException.class)
-                    .hasMessageContaining("returned HTTP 503 and body was not JSON: <html>Service unavailable</html>")
-                    .hasCauseInstanceOf(JacksonException.class);
-        } finally {
-            authority.stop(0);
-        }
+        auth = new GraphAuth(new GraphAuth.Config(
+                "http://127.0.0.1:" + authority.getAddress().getPort(), "tenant", "client", "secret"));
+    }
+
+    @AfterEach
+    void stop() {
+        auth.close();
+        authority.stop(0);
+    }
+
+    @Test
+    void anAnswerThatIsNotJsonFailsTheRequestWithWhatItSaid() {
+        answer = "<html>Service unavailable</html>";
+
+        assertThatThrownBy(auth::clientCredentials).isInstanceOf(IOException.class)
+                .hasMessageContaining("returned HTTP 503 and body was not JSON: <html>Service unavailable</html>")
+                .hasCauseInstanceOf(JacksonException.class);
+    }
+
+    @Test
+    void anErrorThatIsAnObjectFailsTheRequestWithWhatItSaid() {
+        answer = "{\"error\":{\"code\":\"ServiceUnavailable\",\"message\":\"busy\"}}";
+        String said = "Token request failed: {\"code\":\"ServiceUnavailable\",\"message\":\"busy\"} - ";
+
+        assertThatThrownBy(auth::clientCredentials).isInstanceOf(IOException.class).hasMessage(said);
+        assertThatThrownBy(() -> auth.tokens("https://graph.test/.default").get())
+                .isInstanceOf(IllegalStateException.class).hasMessageEndingWith(said)
+                .hasCauseInstanceOf(IOException.class);
     }
 
     @Test
