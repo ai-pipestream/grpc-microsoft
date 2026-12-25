@@ -6,7 +6,7 @@ import ai.pipestream.microsoft.v1.SitePrincipalType;
 import ai.pipestream.microsoft.v1.SiteRoleAssignment;
 import ai.pipestream.microsoft.v1.SiteRoleDefinition;
 import ai.pipestream.microsoft.v1.SiteSharingLinkGroup;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.util.UUID;
 
 /** Maps SharePoint REST security objects to their messages. */
@@ -22,13 +22,13 @@ final class SiteSecurityMapper {
     static final String SHARING_LINK_LOGIN = "SharingLinks.";
 
     static SiteGroup toGroup(JsonNode node) {
-        String login = node.path("LoginName").asText("");
+        String login = node.path("LoginName").asString("");
         SiteGroup.Builder group = SiteGroup.newBuilder()
                 .setId(node.path("Id").asInt(0))
-                .setTitle(node.path("Title").asText(""))
+                .setTitle(node.path("Title").asString(""))
                 .setLoginName(login)
-                .setDescription(node.path("Description").asText(""))
-                .setOwnerTitle(node.path("OwnerTitle").asText(""))
+                .setDescription(node.path("Description").asString(""))
+                .setOwnerTitle(node.path("OwnerTitle").asString(""))
                 .setHidden(node.path("IsHiddenInUI").asBoolean(false))
                 .setOnlyMembersViewMembership(node.path("OnlyAllowMembersViewMembership").asBoolean(false));
         SiteSharingLinkGroup link = sharingLink(login);
@@ -82,19 +82,19 @@ final class SiteSecurityMapper {
     private static final String OWNERS_SUFFIX = "_o";
 
     static SitePrincipal toPrincipal(JsonNode node) {
-        String login = node.path("LoginName").asText("");
+        String login = node.path("LoginName").asString("");
         SitePrincipalType type = principalType(node.path("PrincipalType").asInt(0));
         SitePrincipal.Builder principal = SitePrincipal.newBuilder()
                 .setId(node.path("Id").asInt(0))
                 .setPrincipalType(type)
                 .setLoginName(login)
-                .setTitle(node.path("Title").asText(""))
-                .setEmail(node.path("Email").asText(""))
+                .setTitle(node.path("Title").asString(""))
+                .setEmail(node.path("Email").asString(""))
                 .setUserPrincipalName(userPrincipalName(node, type, login))
                 .setSiteAdmin(node.path("IsSiteAdmin").asBoolean(false))
                 .setHidden(node.path("IsHiddenInUI").asBoolean(false));
         if (type == SitePrincipalType.SITE_PRINCIPAL_TYPE_USER) {
-            principal.setDirectoryObjectId(objectId(node.path("AadObjectId").path("NameId").asText("")));
+            principal.setDirectoryObjectId(objectId(node.path("AadObjectId").path("NameId").asString("")));
         }
         if (type == SitePrincipalType.SITE_PRINCIPAL_TYPE_SECURITY_GROUP) {
             String objectId = directoryObjectId(login);
@@ -112,7 +112,7 @@ final class SiteSecurityMapper {
 
     /** The user's principal name; when SharePoint omits it, the one in a membership login name. */
     private static String userPrincipalName(JsonNode node, SitePrincipalType type, String login) {
-        String reported = node.path("UserPrincipalName").asText("");
+        String reported = node.path("UserPrincipalName").asString("");
         if (!reported.isEmpty() || type != SitePrincipalType.SITE_PRINCIPAL_TYPE_USER
                 || !login.startsWith(MEMBERSHIP_LOGIN)) {
             return reported;
@@ -124,8 +124,8 @@ final class SiteSecurityMapper {
         JsonNode mask = node.path("BasePermissions");
         return SiteRoleDefinition.newBuilder()
                 .setId(node.path("Id").asLong(0))
-                .setName(node.path("Name").asText(""))
-                .setDescription(node.path("Description").asText(""))
+                .setName(node.path("Name").asString(""))
+                .setDescription(node.path("Description").asString(""))
                 .setRoleTypeKind(node.path("RoleTypeKind").asInt(0))
                 .setHidden(node.path("Hidden").asBoolean(false))
                 .setBasePermissionsHigh((int) mask.path("High").asLong(0))

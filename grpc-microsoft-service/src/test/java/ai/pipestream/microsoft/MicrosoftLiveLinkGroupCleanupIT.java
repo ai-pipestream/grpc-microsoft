@@ -75,7 +75,7 @@ class MicrosoftLiveLinkGroupCleanupIT {
             return current.accessToken();
         }, AuthMode.AUTH_MODE_APPLICATION);
         String siteId = client.get("/sites/" + GraphPaths.site(config.siteId()) + "?$select=id")
-                .path("id").asText("");
+                .path("id").asString("");
         assertThat(siteId).as("id of the test site").isNotBlank();
 
         ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();

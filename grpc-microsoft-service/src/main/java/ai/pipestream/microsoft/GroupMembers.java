@@ -6,7 +6,7 @@ import ai.pipestream.microsoft.v1.DirectoryObject;
 import ai.pipestream.microsoft.v1.GraphGroup;
 import ai.pipestream.microsoft.v1.GraphGroupMember;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.google.protobuf.Timestamp;
 import java.io.IOException;
 import java.util.HashSet;
@@ -83,7 +83,7 @@ final class GroupMembers implements DirectorySweep.Objects {
         for (JsonNode member : record.path("members@delta")) {
             if (member.has("@removed")) {
                 DirectoryMember gone = DirectoryMember.newBuilder().setOther(DirectoryObject.newBuilder()
-                        .setId(member.path("id").asText(""))).build();
+                        .setId(member.path("id").asString(""))).build();
                 pass.send(record(groupId, gone), ChangeOperation.CHANGE_OPERATION_DELETE, full);
             }
         }
@@ -98,19 +98,19 @@ final class GroupMembers implements DirectorySweep.Objects {
         Set<String> gone = new HashSet<>();
         for (JsonNode record : records) {
             for (JsonNode member : record.path("members@delta")) {
-                String id = member.path("id").asText("");
+                String id = member.path("id").asString("");
                 boolean removed = member.has("@removed");
                 (removed ? missing : gone).remove(id);
                 if (removed) {
                     gone.add(id);
-                } else if (LISTED.contains(member.path("@odata.type").asText(""))) {
+                } else if (LISTED.contains(member.path("@odata.type").asString(""))) {
                     missing.add(id);
                 }
             }
         }
         Set<String> awaited = late.get(groupId);
         pager.forEach(members(groupId), Map.of(), node -> {
-            String id = node.path("id").asText("");
+            String id = node.path("id").asString("");
             missing.remove(id);
             if (!gone.contains(id) && (awaited == null || awaited.contains(id))) {
                 pass.send(record(groupId, mapper.toMember(node)), ChangeOperation.CHANGE_OPERATION_UPSERT, full);

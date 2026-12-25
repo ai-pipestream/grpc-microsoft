@@ -1,6 +1,6 @@
 package ai.pipestream.microsoft;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import io.grpc.Status;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;

@@ -283,7 +283,7 @@ A = application (client credentials) token, D = delegated token.
 
 * `protoc` (libprotoc 35.1, via `grpcio-tools`) compiles all eight files with
   `--include_imports` (`buf` was not available in the sandbox; the Gradle
-  protobuf plugin uses protoc 4.29.3, which accepts the same proto3 syntax).
+  protobuf plugin runs its own protoc, which accepts the same proto3 syntax).
   Java generation was NOT run (the pip protoc ships without
   `protoc-gen-java`); generated-name clashes were reviewed by inspection
   (no `foo` / `foo_list` / `foo_count` pairs, no camelCase collisions, the

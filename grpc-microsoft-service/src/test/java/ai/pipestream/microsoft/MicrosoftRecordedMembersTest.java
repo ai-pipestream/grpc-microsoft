@@ -7,7 +7,7 @@ import ai.pipestream.integration.v1.ChangeOperation;
 import ai.pipestream.integration.v1.ConnectionContext;
 import ai.pipestream.integration.v1.ExtractRequest;
 import ai.pipestream.microsoft.v1.ExtractOptions;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -57,7 +57,7 @@ class MicrosoftRecordedMembersTest {
     @Test
     void theMembersOnEveryPageAreSentAndCounted() throws Exception {
         assertThat(firstPage.path("value")).hasSize(1);
-        assertThat(firstPage.path("@odata.nextLink").asText()).isNotEmpty();
+        assertThat(firstPage.path("@odata.nextLink").asString()).isNotEmpty();
 
         RecordedGraph.Pass pass = pass(null);
 
@@ -69,7 +69,7 @@ class MicrosoftRecordedMembersTest {
                     assertThat(change.getEntity().getScope().getNativeId()).isEqualTo(groupId);
                 });
         assertThat(pass.changed(KIND)).doesNotHaveDuplicates()
-                .contains(member(firstPage.path("value").path(0).path("id").asText()));
+                .contains(member(firstPage.path("value").path(0).path("id").asString()));
         assertThat(pass.markers().get("group/" + groupId).getEntityCountsMap()).containsExactly(Map.entry(KIND, 2L));
     }
 

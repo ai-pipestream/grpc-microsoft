@@ -3,7 +3,7 @@ package ai.pipestream.microsoft;
 import ai.pipestream.microsoft.v1.ListItem;
 import ai.pipestream.microsoft.v1.ListItemRef;
 import ai.pipestream.microsoft.v1.PermissionTarget;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
 import java.util.List;
@@ -70,8 +70,8 @@ final class ListItemReader {
         boolean deleted = node.path("deleted").isObject() || node.path("@removed").isObject();
         if (!deleted && (!node.path("fields").isObject()
                 || (driveItem && !node.path("driveItem").isObject()))
-                && !node.path("id").asText("").isEmpty()) {
-            source = pager.get(itemCandidates(node.path("id").asText()), Map.of());
+                && !node.path("id").asString("").isEmpty()) {
+            source = pager.get(itemCandidates(node.path("id").asString()), Map.of());
         }
         ListItem item = mapper.toListItem(source, siteId, listId);
         if (permissions && !deleted) {

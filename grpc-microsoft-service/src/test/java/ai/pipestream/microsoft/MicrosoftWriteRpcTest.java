@@ -46,8 +46,8 @@ import ai.pipestream.microsoft.v1.UploadItemHeader;
 import ai.pipestream.microsoft.v1.UploadItemRequest;
 import ai.pipestream.microsoft.v1.UploadItemResponse;
 import ai.pipestream.microsoft.v1.WriteErrorCode;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.Duration;
 import com.google.protobuf.Timestamp;
@@ -268,7 +268,7 @@ class MicrosoftWriteRpcTest {
         assertThat(put.bodyLength()).isEqualTo(1000);
         FakeGraphServer.RecordedRequest patch = fake.requests().stream()
                 .filter(r -> r.method().equals("PATCH")).findFirst().orElseThrow();
-        assertThat(body(patch).path("Summary").asText()).isEqualTo("short");
+        assertThat(body(patch).path("Summary").asString()).isEqualTo("short");
     }
 
     @Test
@@ -297,7 +297,7 @@ class MicrosoftWriteRpcTest {
         FakeGraphServer.RecordedRequest create = fake.only(createRoute);
         assertThat(create.authorization()).isEqualTo("Bearer token");
         assertThat(create.ifMatch()).isEqualTo("\"e9\"");
-        assertThat(body(create).path("item").path("@microsoft.graph.conflictBehavior").asText())
+        assertThat(body(create).path("item").path("@microsoft.graph.conflictBehavior").asString())
                 .isEqualTo("rename");
         List<FakeGraphServer.RecordedRequest> puts = fake.requestsTo("/upload/s1");
         assertThat(puts).allMatch(r -> r.authorization() == null);
@@ -604,9 +604,9 @@ class MicrosoftWriteRpcTest {
                 .getItem().getId()).isEqualTo("n1");
         FakeGraphServer.RecordedRequest post = fake.only("/drives/d1/items/p1/children");
         assertThat(post.method()).isEqualTo("POST");
-        assertThat(body(post).path("name").asText()).isEqualTo("New");
+        assertThat(body(post).path("name").asString()).isEqualTo("New");
         assertThat(body(post).path("folder").isObject()).isTrue();
-        assertThat(body(post).path("@microsoft.graph.conflictBehavior").asText()).isEqualTo("fail");
+        assertThat(body(post).path("@microsoft.graph.conflictBehavior").asString()).isEqualTo("fail");
 
         assertThat(stub.createFolder(CreateFolderRequest.newBuilder().setDriveId("d1")
                 .setParentPath("/a/b").setName("New").build()).getItem().getId()).isEqualTo("n2");
@@ -634,7 +634,7 @@ class MicrosoftWriteRpcTest {
                 MicrosoftFixtures.fileJson("f1", "a.txt", "d1")));
         stub.updateDriveItem(UpdateDriveItemRequest.newBuilder().setItem(item("f1"))
                 .setDescription("a note").build());
-        assertThat(body(fake.only("/drives/d1/items/f1")).path("description").asText())
+        assertThat(body(fake.only("/drives/d1/items/f1")).path("description").asString())
                 .isEqualTo("a note");
     }
 
@@ -655,10 +655,10 @@ class MicrosoftWriteRpcTest {
         assertThat(patch.ifMatch()).isEqualTo("\"e1\"");
         assertThat(patch.query()).isEqualTo("@microsoft.graph.conflictBehavior=rename");
         JsonNode body = body(patch);
-        assertThat(body.path("name").asText()).isEqualTo("new.txt");
-        assertThat(body.path("parentReference").path("id").asText()).isEqualTo("p2");
-        assertThat(body.path("description").asText("unset")).isEmpty();
-        assertThat(body.path("fileSystemInfo").path("lastModifiedDateTime").asText())
+        assertThat(body.path("name").asString()).isEqualTo("new.txt");
+        assertThat(body.path("parentReference").path("id").asString()).isEqualTo("p2");
+        assertThat(body.path("description").asString("unset")).isEmpty();
+        assertThat(body.path("fileSystemInfo").path("lastModifiedDateTime").asString())
                 .isEqualTo("2023-11-14T22:13:20Z");
         assertThat(body.path("fileSystemInfo").has("createdDateTime")).isFalse();
 
@@ -717,9 +717,9 @@ class MicrosoftWriteRpcTest {
         assertThat(events.get(1).getItem().getDriveId()).isEqualTo("d2");
         FakeGraphServer.RecordedRequest copy = fake.only("/drives/d1/items/f1/copy");
         assertThat(copy.query()).isEqualTo("@microsoft.graph.conflictBehavior=replace");
-        assertThat(body(copy).path("parentReference").path("driveId").asText()).isEqualTo("d2");
-        assertThat(body(copy).path("parentReference").path("id").asText()).isEqualTo("p9");
-        assertThat(body(copy).path("name").asText()).isEqualTo("b.txt");
+        assertThat(body(copy).path("parentReference").path("driveId").asString()).isEqualTo("d2");
+        assertThat(body(copy).path("parentReference").path("id").asString()).isEqualTo("p9");
+        assertThat(body(copy).path("name").asString()).isEqualTo("b.txt");
         assertThat(fake.requestsTo("/monitor/1")).hasSize(2)
                 .allMatch(r -> r.authorization() == null);
     }
@@ -867,7 +867,7 @@ class MicrosoftWriteRpcTest {
         FakeGraphServer.RecordedRequest sent = fake.only(create);
         assertThat(sent.authorization()).isEqualTo("Bearer sharepoint-token");
         assertThat(body(sent).path("parameters").path("Options").asInt()).isEqualTo(8);
-        assertThat(body(sent).path("parameters").path("SchemaXml").asText()).isEqualTo(
+        assertThat(body(sent).path("parameters").path("SchemaXml").asString()).isEqualTo(
                 "<Field Type=\"URL\" Format=\"Hyperlink\" Name=\"Link\" StaticName=\"Link\""
                         + " DisplayName=\"A &quot;link&quot; &amp; more\" Required=\"TRUE\"/>");
         assertThat(fake.requestsTo(listRoute + "/columns")).extracting(
@@ -894,7 +894,7 @@ class MicrosoftWriteRpcTest {
                                 .setTermId("g1").setLabel("Cats"))))
                 .build());
 
-        assertThat(body(fake.only(LIST_ROUTE + "/items/7/fields")).path("Topic_0").asText())
+        assertThat(body(fake.only(LIST_ROUTE + "/items/7/fields")).path("Topic_0").asString())
                 .isEqualTo("-1;#Cats|g1");
     }
 
@@ -923,11 +923,11 @@ class MicrosoftWriteRpcTest {
         String value = "<Value xmlns:q1=\"http://www.w3.org/2001/XMLSchema\" p4:type=\"q1:string\""
                 + " xmlns:p4=\"http://www.w3.org/2001/XMLSchema-instance\">";
         List<FakeGraphServer.RecordedRequest> sent = fake.requestsTo(create);
-        assertThat(body(sent.get(0)).path("parameters").path("SchemaXml").asText()).isEqualTo(
+        assertThat(body(sent.get(0)).path("parameters").path("SchemaXml").asString()).isEqualTo(
                 "<Field Type=\"Note\" Hidden=\"TRUE\" CanToggleHidden=\"TRUE\""
                         + " ShowInViewForms=\"FALSE\" Name=\"Topics_0\" StaticName=\"Topics_0\""
                         + " DisplayName=\"Topics_0\"/>");
-        assertThat(body(sent.get(1)).path("parameters").path("SchemaXml").asText()).isEqualTo(
+        assertThat(body(sent.get(1)).path("parameters").path("SchemaXml").asString()).isEqualTo(
                 "<Field Type=\"TaxonomyFieldTypeMulti\" Mult=\"TRUE\" ShowField=\"Term1033\""
                         + " Name=\"Topics\" StaticName=\"Topics\" DisplayName=\"Topics\">"
                         + "<Customization><ArrayOfProperty>"
@@ -976,8 +976,8 @@ class MicrosoftWriteRpcTest {
         assertThat(created.getListId()).isEqualTo("l1");
         assertThat(created.getFields(0).getStringValue()).isEqualTo("New");
         JsonNode body = body(fake.only(LIST_ROUTE + "/items"));
-        assertThat(body.path("fields").path("Title").asText()).isEqualTo("New");
-        assertThat(body.path("contentType").path("id").asText()).isEqualTo("0x01");
+        assertThat(body.path("fields").path("Title").asString()).isEqualTo("New");
+        assertThat(body.path("contentType").path("id").asString()).isEqualTo("0x01");
 
         ListItemRef ref = ListItemRef.newBuilder().setSiteId(SITE).setListId("l1").setItemId("8")
                 .build();
@@ -1093,7 +1093,7 @@ class MicrosoftWriteRpcTest {
             throws Exception {
         for (int i = 0; i < batches.size(); i++) {
             for (JsonNode request : body(batches.get(i)).path("requests")) {
-                if (request.path("url").asText().endsWith(urlEnd)) {
+                if (request.path("url").asString().endsWith(urlEnd)) {
                     return i;
                 }
             }
@@ -1175,10 +1175,10 @@ class MicrosoftWriteRpcTest {
             body(batch).path("requests").forEach(sent::add);
         }
         assertThat(sent).hasSize(6);
-        JsonNode stale = sent.stream().filter(r -> r.path("url").asText().endsWith("/stale"))
+        JsonNode stale = sent.stream().filter(r -> r.path("url").asString().endsWith("/stale"))
                 .findFirst().orElseThrow();
-        assertThat(stale.path("method").asText()).isEqualTo("DELETE");
-        assertThat(stale.path("headers").path("If-Match").asText()).isEqualTo("\"stale\"");
+        assertThat(stale.path("method").asString()).isEqualTo("DELETE");
+        assertThat(stale.path("headers").path("If-Match").asString()).isEqualTo("\"stale\"");
         assertThat(sent).noneMatch(r -> r.has("dependsOn"));
         assertThat(batchOf(batches, "/drives/d1/items/f1"))
                 .isGreaterThan(batchOf(batches, "/drives/d1/root/children"));

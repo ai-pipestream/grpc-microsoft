@@ -5,9 +5,9 @@ import ai.pipestream.microsoft.v1.Subscription;
 import ai.pipestream.microsoft.v1.SubscriptionChangeType;
 import ai.pipestream.microsoft.v1.SubscriptionResource;
 import ai.pipestream.microsoft.v1.UpdateSubscriptionRequest;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.google.protobuf.Timestamp;
 import io.grpc.Status;
 
@@ -113,7 +113,7 @@ final class GraphSubscriptions {
         while (next != null && !next.isBlank()) {
             JsonNode page = graph.get(next);
             page.path("value").forEach(node -> out.add(entry(node)));
-            next = page.path("@odata.nextLink").asText("");
+            next = page.path("@odata.nextLink").asString("");
         }
         return out;
     }
@@ -186,27 +186,27 @@ final class GraphSubscriptions {
     }
 
     static Entry entry(JsonNode node) {
-        return new Entry(subscription(node), node.path("clientState").asText(""));
+        return new Entry(subscription(node), node.path("clientState").asString(""));
     }
 
     static Subscription subscription(JsonNode node) {
         Subscription.Builder out = Subscription.newBuilder()
-                .setId(node.path("id").asText(""))
-                .setResource(node.path("resource").asText(""))
-                .setNotificationUrl(node.path("notificationUrl").asText(""))
-                .setLifecycleNotificationUrl(node.path("lifecycleNotificationUrl").asText(""))
-                .setApplicationId(node.path("applicationId").asText(""))
-                .setCreatorId(node.path("creatorId").asText(""))
+                .setId(node.path("id").asString(""))
+                .setResource(node.path("resource").asString(""))
+                .setNotificationUrl(node.path("notificationUrl").asString(""))
+                .setLifecycleNotificationUrl(node.path("lifecycleNotificationUrl").asString(""))
+                .setApplicationId(node.path("applicationId").asString(""))
+                .setCreatorId(node.path("creatorId").asString(""))
                 .setIncludeResourceData(node.path("includeResourceData").asBoolean(false))
-                .setLatestSupportedTlsVersion(node.path("latestSupportedTlsVersion").asText(""))
-                .setNotificationUrlAppId(node.path("notificationUrlAppId").asText(""));
-        for (String type : StringUtil.split(node.path("changeType").asText(""), ',', -1)) {
+                .setLatestSupportedTlsVersion(node.path("latestSupportedTlsVersion").asString(""))
+                .setNotificationUrlAppId(node.path("notificationUrlAppId").asString(""));
+        for (String type : StringUtil.split(node.path("changeType").asString(""), ',', -1)) {
             SubscriptionChangeType parsed = changeType(type);
             if (parsed != SubscriptionChangeType.SUBSCRIPTION_CHANGE_TYPE_UNSPECIFIED) {
                 out.addChangeTypes(parsed);
             }
         }
-        Timestamp expires = timestamp(node.path("expirationDateTime").asText(""));
+        Timestamp expires = timestamp(node.path("expirationDateTime").asString(""));
         if (expires != null) {
             out.setExpirationDateTime(expires);
         }

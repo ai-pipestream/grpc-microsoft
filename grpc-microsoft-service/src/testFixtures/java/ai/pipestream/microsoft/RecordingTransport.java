@@ -1,6 +1,6 @@
 package ai.pipestream.microsoft;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.net.http.HttpClient;
@@ -95,9 +95,9 @@ final class RecordingTransport implements GraphTransport {
                 throw new IllegalStateException("exchange " + number + " of "
                         + scenarioDir.getFileName() + " still holds tenant data: " + violations);
             }
-            String url = exchange.path("request").path("url").asText();
+            String url = exchange.path("request").path("url").asString();
             String name = String.format(Locale.ROOT, "%03d-%s-%s.json", number,
-                    exchange.path("request").path("method").asText(),
+                    exchange.path("request").path("method").asString(),
                     Recordings.shortRoute(url, graphBaseUrl));
             Files.writeString(scenarioDir.resolve(name), text, StandardCharsets.UTF_8);
         }

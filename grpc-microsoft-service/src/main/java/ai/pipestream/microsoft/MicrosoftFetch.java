@@ -12,7 +12,7 @@ import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.SharePointList;
 import ai.pipestream.microsoft.v1.SharepointIds;
 import ai.pipestream.microsoft.v1.Site;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.google.protobuf.Timestamp;
 import io.grpc.Status;
 import java.io.IOException;

@@ -110,9 +110,9 @@ import ai.pipestream.microsoft.v1.UploadItemRequest;
 import ai.pipestream.microsoft.v1.UploadItemResponse;
 import ai.pipestream.microsoft.v1.UserChange;
 import ai.pipestream.server.FlowControlInterceptor;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.Message;
 import io.grpc.Status;
@@ -851,7 +851,7 @@ public final class MicrosoftGrpcService
                 routeSegments = new String[] {"drives", driveId, "root"};
             } else {
                 JsonNode driveNode = session.graph().get(drive + "?$select=id,driveType", Map.of());
-                if (!"personal".equals(driveNode.path("driveType").asText(""))) {
+                if (!"personal".equals(driveNode.path("driveType").asString(""))) {
                     throw new IllegalArgumentException("folder-scoped delta (item_id) is supported on "
                             + "OneDrive personal only; OneDrive for Business and SharePoint support "
                             + "delta on the drive root");
@@ -1321,7 +1321,7 @@ public final class MicrosoftGrpcService
             web.post(path + (request.getInherit() ? "/resetroleinheritance"
                     : "/breakroleinheritance(copyRoleAssignments=" + request.getCopyRoleAssignments()
                             + ",clearSubscopes=" + request.getClearSubscopes() + ")"),
-                    com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode());
+                    tools.jackson.databind.node.JsonNodeFactory.instance.objectNode());
             return SetSiteRoleInheritanceResponse.newBuilder()
                     .setHasUniqueRoleAssignments(web.get(path + "?$select=HasUniqueRoleAssignments")
                             .path("HasUniqueRoleAssignments").asBoolean(false))
@@ -1506,19 +1506,19 @@ public final class MicrosoftGrpcService
         while (true) {
             GraphClient.Reply reply = session.graph().getUnauthenticated(monitor);
             JsonNode operation = reply.body();
-            String status = operation.path("status").asText("");
+            String status = operation.path("status").asString("");
             if (status.equalsIgnoreCase("failed")) {
                 throw new GraphClient.GraphApiException(GraphClient.GraphApiException.NO_HTTP_STATUS,
-                        operation.path("error").path("code").asText("operationFailed"),
-                        operation.path("error").path("message").asText("the copy failed"),
+                        operation.path("error").path("code").asString("operationFailed"),
+                        operation.path("error").path("message").asString("the copy failed"),
                         operation.toString());
             }
-            String resourceId = operation.path("resourceId").asText("");
+            String resourceId = operation.path("resourceId").asString("");
             if (!resourceId.isBlank() && !status.equalsIgnoreCase("inProgress")
                     && !status.equalsIgnoreCase("notStarted")) {
                 return session.graph().get(GraphPaths.item(targetDrive, resourceId), Map.of());
             }
-            if (!operation.path("id").asText("").isBlank() && status.isEmpty()) {
+            if (!operation.path("id").asString("").isBlank() && status.isEmpty()) {
                 return operation;
             }
             if (reply.status() == 303 && !reply.location().isBlank()) {
@@ -1588,7 +1588,7 @@ public final class MicrosoftGrpcService
             }
             Map<String, JsonNode> existing = new LinkedHashMap<>();
             session.pager().forEach(List.of(route), Map.of(), node -> {
-                existing.put(node.path("name").asText(""), node);
+                existing.put(node.path("name").asString(""), node);
                 return true;
             });
             EnsureColumnsResponse.Builder response = EnsureColumnsResponse.newBuilder();
@@ -1629,19 +1629,19 @@ public final class MicrosoftGrpcService
         String noteColumnId = "";
         if (ColumnSpecs.isTerm(spec)) {
             if (termStoreId.isBlank()) {
-                termStoreId = web.get(SharePointRest.KEYWORDS_TERM_STORE).path("SspId").asText("");
+                termStoreId = web.get(SharePointRest.KEYWORDS_TERM_STORE).path("SspId").asString("");
             }
             if (termStoreId.isBlank()) {
                 throw Status.FAILED_PRECONDITION.withDescription("the site names no term store for "
                         + "column " + spec.getName() + "; set term_store_id").asRuntimeException();
             }
             noteColumnId = web.post(create, ColumnSpecs.toSharePointTermNote(spec))
-                    .path("Id").asText("");
+                    .path("Id").asString("");
         }
         web.post(create, ColumnSpecs.toSharePoint(spec, termStoreId, noteColumnId));
         JsonNode[] created = new JsonNode[1];
         session.pager().forEach(List.of(route), Map.of(), node -> {
-            if (node.path("name").asText("").equals(spec.getName())) {
+            if (node.path("name").asString("").equals(spec.getName())) {
                 created[0] = node;
             }
             return created[0] == null;
@@ -1756,7 +1756,7 @@ public final class MicrosoftGrpcService
             return siteId;
         }
         return session.graph().get("/sites/" + GraphPaths.site(siteId) + "?$select=id", Map.of())
-                .path("id").asText(siteId);
+                .path("id").asString(siteId);
     }
 
     private static void requireDelegated(MicrosoftSessions.Session session, String route) {

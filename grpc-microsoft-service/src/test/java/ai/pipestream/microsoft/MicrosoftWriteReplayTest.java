@@ -2,7 +2,7 @@ package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.AuthMode;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.google.protobuf.Message;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
@@ -64,10 +64,10 @@ class MicrosoftWriteReplayTest {
         Map<String, byte[]> blobs = new ConcurrentHashMap<>();
         ReplayTransport transport = new ReplayTransport(blobs);
         List<String> termIds = new ArrayList<>();
-        run.path("termIds").forEach(id -> termIds.add(id.asText()));
-        WriteScenarios.Backend backend = new WriteScenarios.Backend(run.path("siteId").asText(),
-                run.path("driveId").asText(), run.path("suffix").asText(), Duration.ofMillis(1),
-                blobs, run.path("termSetId").asText(), termIds);
+        run.path("termIds").forEach(id -> termIds.add(id.asString()));
+        WriteScenarios.Backend backend = new WriteScenarios.Backend(run.path("siteId").asString(),
+                run.path("driveId").asString(), run.path("suffix").asString(), Duration.ofMillis(1),
+                blobs, run.path("termSetId").asString(), termIds);
         WriteScenarios scenarios = recorded ? start(run, transport, backend)
                 : new WriteScenarios(null, null, null, null, backend);
 
@@ -110,7 +110,7 @@ class MicrosoftWriteReplayTest {
 
     private WriteScenarios start(JsonNode run, ReplayTransport transport,
             WriteScenarios.Backend backend) throws Exception {
-        String graphBaseUrl = run.path("graphBaseUrl").asText();
+        String graphBaseUrl = run.path("graphBaseUrl").asString();
         MicrosoftConnectorConfig config = MicrosoftConnectorConfig.builder()
                 .tenantId("replay-tenant").clientId("replay-client").clientSecret("replay-secret")
                 .siteId(backend.siteId()).graphBaseUrl(graphBaseUrl).authority(graphBaseUrl)

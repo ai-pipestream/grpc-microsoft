@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
 import java.security.cert.CertificateFactory;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import javax.net.ssl.SSLContext;
@@ -64,6 +65,21 @@ class NotificationReceiverTest {
             assertThat(first).isNotNull();
             assertThat(first.getSubscriptionId()).isEqualTo("a");
             assertThat(listener.queue().poll(200, TimeUnit.MILLISECONDS)).isNull();
+        }
+    }
+
+    @Test
+    void answers400ToABodyThatIsNotJsonAndServesTheNextOne() throws Exception {
+        try (NotificationReceiver receiver = NotificationReceiver.start(0, "state", new NotificationBus(),
+                Clock.systemUTC(), Optional.empty())) {
+            URI address = URI.create("http://127.0.0.1:" + receiver.port() + NotificationReceiver.NOTIFICATIONS_PATH);
+            for (Map.Entry<String, Integer> sent : List.of(Map.entry("{\"value\":[", 400),
+                    Map.entry("not json", 400), Map.entry("{\"value\":[]}", 202))) {
+                HttpResponse<String> answer = http.send(HttpRequest.newBuilder(address)
+                        .POST(HttpRequest.BodyPublishers.ofString(sent.getKey())).build(),
+                        HttpResponse.BodyHandlers.ofString());
+                assertThat(answer.statusCode()).as(sent.getKey()).isEqualTo(sent.getValue());
+            }
         }
     }
 

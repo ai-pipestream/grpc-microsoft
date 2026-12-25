@@ -1,7 +1,7 @@
 package ai.pipestream.microsoft;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.net.http.HttpRequest;
@@ -71,7 +71,7 @@ final class ReplayTransport implements GraphTransport {
         }
         next++;
         JsonNode response = exchange.path("response");
-        ObjectNode headers = response.path("headers").deepCopy();
+        ObjectNode headers = (ObjectNode) response.path("headers").deepCopy();
         if (headers.has("retry-after")) {
             headers.put("retry-after", "0");
         }

@@ -1,7 +1,7 @@
 package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.DeltaResync;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
@@ -57,8 +57,8 @@ final class GroupMemberScenarios {
             int pages = 0;
             for (String next = DirectoryWriter.group(groupId) + "/members?$top=1"; !next.isEmpty(); pages++) {
                 JsonNode page = client.get(next);
-                page.path("value").forEach(member -> ids.add(member.path("id").asText()));
-                next = page.path("@odata.nextLink").asText("");
+                page.path("value").forEach(member -> ids.add(member.path("id").asString()));
+                next = page.path("@odata.nextLink").asString("");
             }
             return new Seen(ids, pages);
         });
@@ -111,7 +111,7 @@ final class GroupMemberScenarios {
                     public void item(JsonNode group) {
                         for (JsonNode member : group.path("members@delta")) {
                             if (member.has("@removed") == removed) {
-                                ids.add(member.path("id").asText());
+                                ids.add(member.path("id").asString());
                             }
                         }
                     }

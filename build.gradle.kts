@@ -28,6 +28,11 @@ subprojects {
             constraints {
                 add("implementation", "com.google.guava:guava:33.8.0-jre")
             }
+            // The shared core brings protobuf-java-util and Jackson 2 at its own
+            // versions. Every module of a family has to be on one release, so
+            // these platforms move them to this build's.
+            add("implementation", platform(libs.protobuf.bom))
+            add("implementation", platform(libs.jackson2.bom))
         }
         extensions.configure<JavaPluginExtension> {
             toolchain {

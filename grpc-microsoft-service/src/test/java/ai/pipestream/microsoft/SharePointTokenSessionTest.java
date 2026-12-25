@@ -9,8 +9,8 @@ import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.ListSiteGroupsRequest;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.google.protobuf.Any;
 import com.sun.net.httpserver.HttpServer;
 import io.grpc.ManagedChannel;
@@ -184,7 +184,7 @@ class SharePointTokenSessionTest {
         String jwt = request.form().get("client_assertion");
         List<String> parts = List.of(StringUtil.split(jwt, '.'));
         assertThat(parts).hasSize(3);
-        assertThat(JSON.readTree(Base64.getUrlDecoder().decode(parts.get(0))).path("x5t").asText())
+        assertThat(JSON.readTree(Base64.getUrlDecoder().decode(parts.get(0))).path("x5t").asString())
                 .isEqualTo(ClientCertificate.fromPem(pem(pemName)).thumbprint());
         Signature signature = Signature.getInstance("SHA256withRSA");
         signature.initVerify(certificate(pem(pemName)).getPublicKey());
@@ -231,8 +231,8 @@ class SharePointTokenSessionTest {
         assertThat(second.path()).isEqualTo("/fabrikam-tenant/oauth2/v2.0/token");
         assertThat(second.form()).containsEntry("client_id", "fabrikam-client");
         JsonNode claims = claimsSignedBy(second, FIRST);
-        assertThat(claims.path("iss").asText()).isEqualTo("fabrikam-client");
-        assertThat(claims.path("aud").asText()).endsWith("/fabrikam-tenant/oauth2/v2.0/token");
+        assertThat(claims.path("iss").asString()).isEqualTo("fabrikam-client");
+        assertThat(claims.path("aud").asString()).endsWith("/fabrikam-tenant/oauth2/v2.0/token");
         assertThat(sharePointBearers()).last().isEqualTo("Bearer " + second.issued());
     }
 
@@ -288,15 +288,15 @@ class SharePointTokenSessionTest {
         TokenRequest first = sharePointTokenRequests().get(0);
         TokenRequest second = sharePointTokenRequests().get(1);
         assertThat(first.path()).isEqualTo("/tenant-one/oauth2/v2.0/token");
-        assertThat(claimsSignedBy(first, FIRST).path("iss").asText()).isEqualTo("client-one");
+        assertThat(claimsSignedBy(first, FIRST).path("iss").asString()).isEqualTo("client-one");
         assertThat(second.path()).isEqualTo("/tenant-two/oauth2/v2.0/token");
-        assertThat(claimsSignedBy(second, SECOND).path("iss").asText()).isEqualTo("client-two");
+        assertThat(claimsSignedBy(second, SECOND).path("iss").asString()).isEqualTo("client-two");
         assertThat(sharePointBearers()).containsExactly("Bearer " + first.issued(), "Bearer " + first.issued(),
                 "Bearer " + second.issued());
         List<TokenRequest> graphTokens = tokenRequests.stream()
                 .filter(request -> !sharePointTokenRequests().contains(request)).toList();
         assertThat(graphTokens).hasSize(2);
-        assertThat(claimsSignedBy(graphTokens.get(0), FIRST).path("iss").asText()).isEqualTo("client-one");
-        assertThat(claimsSignedBy(graphTokens.get(1), SECOND).path("iss").asText()).isEqualTo("client-two");
+        assertThat(claimsSignedBy(graphTokens.get(0), FIRST).path("iss").asString()).isEqualTo("client-one");
+        assertThat(claimsSignedBy(graphTokens.get(1), SECOND).path("iss").asString()).isEqualTo("client-two");
     }
 }

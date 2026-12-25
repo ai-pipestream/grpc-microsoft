@@ -41,7 +41,7 @@ import ai.pipestream.server.WatchStream;
 import ai.pipestream.server.WriteDedupe;
 import ai.pipestream.server.WriteRefused;
 import ai.pipestream.server.WriteStream;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;

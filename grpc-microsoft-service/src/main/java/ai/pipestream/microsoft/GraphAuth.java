@@ -1,7 +1,8 @@
 package ai.pipestream.microsoft;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.net.URI;
@@ -258,13 +259,13 @@ public final class GraphAuth implements AutoCloseable {
                         + "/oauth2/v2.0/devicecode",
                 Map.of("client_id", config.clientId(), "scope", scope));
         if (start.has("error")) {
-            throw new IOException("Device-code start failed: " + start.path("error").asText()
-                    + " - " + start.path("error_description").asText());
+            throw new IOException("Device-code start failed: " + start.path("error").asString()
+                    + " - " + start.path("error_description").asString());
         }
         prompt.accept(new DeviceCodePrompt(
-                start.path("verification_uri").asText(),
-                start.path("user_code").asText(),
-                start.path("message").asText()));
+                start.path("verification_uri").asString(),
+                start.path("user_code").asString(),
+                start.path("message").asString()));
 
         long intervalSeconds = Math.max(1, start.path("interval").asLong(5));
         Instant deadline = Instant.now().plusSeconds(start.path("expires_in").asLong(900));
@@ -273,8 +274,8 @@ public final class GraphAuth implements AutoCloseable {
             JsonNode poll = postForm(tokenEndpoint(), Map.of(
                     "grant_type", "urn:ietf:params:oauth:grant-type:device_code",
                     "client_id", config.clientId(),
-                    "device_code", start.path("device_code").asText()));
-            String error = poll.path("error").asText("");
+                    "device_code", start.path("device_code").asString()));
+            String error = poll.path("error").asString("");
             switch (error) {
                 case "" -> {
                     return token(poll);
@@ -284,7 +285,7 @@ public final class GraphAuth implements AutoCloseable {
                 }
                 case "slow_down" -> intervalSeconds += 5;
                 default -> throw new IOException("Device-code sign-in failed: " + error
-                        + " - " + poll.path("error_description").asText());
+                        + " - " + poll.path("error_description").asString());
             }
         }
         throw new IOException("Device-code sign-in expired before it was approved");
@@ -315,14 +316,14 @@ public final class GraphAuth implements AutoCloseable {
 
     private static Token token(JsonNode response) throws IOException {
         if (response.has("error")) {
-            String message = "Token request failed: " + response.path("error").asText()
-                    + " - " + response.path("error_description").asText();
-            if (REJECTED.contains(response.path("error").asText())) {
+            String message = "Token request failed: " + response.path("error").asString()
+                    + " - " + response.path("error_description").asString();
+            if (REJECTED.contains(response.path("error").asString())) {
                 throw new RejectedCredentialsException(message);
             }
             throw new IOException(message);
         }
-        String accessToken = response.path("access_token").asText("");
+        String accessToken = response.path("access_token").asString("");
         if (accessToken.isBlank()) {
             throw new IOException(
                     "Token response carried neither an access_token nor an error field");
@@ -331,7 +332,7 @@ public final class GraphAuth implements AutoCloseable {
                 accessToken,
                 Instant.now().plusSeconds(response.path("expires_in").asLong(3600)),
                 response.path("refresh_token").isMissingNode()
-                        ? null : response.path("refresh_token").asText());
+                        ? null : response.path("refresh_token").asString());
     }
 
     /** The OAuth errors of a token request whose client id, secret or certificate Entra refuses. */
@@ -387,7 +388,7 @@ public final class GraphAuth implements AutoCloseable {
         JsonNode parsed;
         try {
             parsed = JSON.readTree(response.body());
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new IOException(tokenEndpointFailure(url, response, "body was not JSON"), e);
         }
         if (parsed == null || !parsed.isObject()) {

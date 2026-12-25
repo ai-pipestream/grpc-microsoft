@@ -1,9 +1,9 @@
 package ai.pipestream.microsoft;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -93,7 +93,7 @@ final class RecordingScrubber {
 
     /** Scrubs every string value of a JSON tree; keys stay. */
     synchronized JsonNode json(JsonNode node) {
-        String context = node.path("@odata.context").asText("");
+        String context = node.path("@odata.context").asString("");
         directoryListing = context.contains("$metadata#users") || context.contains("$metadata#groups")
                 || context.contains("$metadata#directoryObjects");
         try {
@@ -114,42 +114,42 @@ final class RecordingScrubber {
             for (Map.Entry<String, JsonNode> entry : node.properties()) {
                 JsonNode value = entry.getValue();
                 // A GUID is replaced as one wherever it stands: a link's permission can have its item's.
-                boolean encodedId = value.isTextual() && !guid(value.asText()) && permission(node);
+                boolean encodedId = value.isString() && !guid(value.asString()) && permission(node);
                 if (directory && !DIRECTORY_KEPT.contains(entry.getKey())
-                        && !entry.getKey().endsWith("DateTime") && (value.isTextual()
-                        || (value.isArray() && !value.isEmpty() && value.get(0).isTextual()))) {
+                        && !entry.getKey().endsWith("DateTime") && (value.isString()
+                        || (value.isArray() && !value.isEmpty() && value.get(0).isString()))) {
                     out.set(entry.getKey(), directoryValue(value));
                 } else if (change && !CHANGE_KEPT.contains(entry.getKey())) {
                     out.set(entry.getKey(), changeValue(value));
-                } else if (principal && value.isTextual() && (PRINCIPAL_NAMES.contains(entry.getKey())
-                        || (entry.getKey().equals("LoginName") && value.asText().indexOf('|') < 0))) {
-                    if (systemGroup(value.asText())) {
+                } else if (principal && value.isString() && (PRINCIPAL_NAMES.contains(entry.getKey())
+                        || (entry.getKey().equals("LoginName") && value.asString().indexOf('|') < 0))) {
+                    if (systemGroup(value.asString())) {
                         // A group SharePoint names itself: only a kind and ids.
-                        out.put(entry.getKey(), text(value.asText()));
+                        out.put(entry.getKey(), text(value.asString()));
                     } else {
                         // A principal a live run created carries the run's own name.
-                        out.put(entry.getKey(), value.asText().startsWith(LIVE_RUN_PREFIX) ? value.asText()
-                                : name("principal", value.asText(), "Principal %d"));
+                        out.put(entry.getKey(), value.asString().startsWith(LIVE_RUN_PREFIX) ? value.asString()
+                                : name("principal", value.asString(), "Principal %d"));
                     }
                 } else if (entry.getKey().equals("shareId") && encodedId) {
                     // A share id is the sharing URL, base64-encoded.
-                    out.put(entry.getKey(), value.asText().equals(node.path("id").asText())
-                            ? placeholder("permission", value.asText(), "permission-%04d")
-                            : name("share", value.asText(), "share-%04d"));
-                } else if (value.isTextual() && (node.has(entry.getKey() + "LookupId")
+                    out.put(entry.getKey(), value.asString().equals(node.path("id").asString())
+                            ? placeholder("permission", value.asString(), "permission-%04d")
+                            : name("share", value.asString(), "share-%04d"));
+                } else if (value.isString() && (node.has(entry.getKey() + "LookupId")
                         || (entry.getKey().equals("LookupValue") && node.has("LookupId")))) {
                     // The shown value of a lookup or person column can be a person's name.
-                    out.put(entry.getKey(), name("lookup", value.asText(), "Lookup value %d"));
-                } else if (entry.getKey().equals("NameId") && value.isTextual() && !guid(value.asText())) {
-                    out.put(entry.getKey(), name("nameid", value.asText(), "nameid-%04d"));
-                } else if (entry.getKey().equals("displayName") && value.isTextual()
+                    out.put(entry.getKey(), name("lookup", value.asString(), "Lookup value %d"));
+                } else if (entry.getKey().equals("NameId") && value.isString() && !guid(value.asString())) {
+                    out.put(entry.getKey(), name("nameid", value.asString(), "nameid-%04d"));
+                } else if (entry.getKey().equals("displayName") && value.isString()
                         && IDENTITIES.contains(parentKey)) {
-                    out.put(entry.getKey(), placeholder("name", value.asText(), "Identity %d"));
+                    out.put(entry.getKey(), placeholder("name", value.asString(), "Identity %d"));
                 } else if (entry.getKey().equals("id") && encodedId) {
                     // A permission id can be the grantee's sign-in name, base64-encoded.
-                    String id = placeholder("permission", value.asText(), "permission-%04d");
-                    if (value.asText().length() >= ENCODED_ID_LENGTH) {
-                        permissionIds.put(value.asText(), id);
+                    String id = placeholder("permission", value.asString(), "permission-%04d");
+                    if (value.asString().length() >= ENCODED_ID_LENGTH) {
+                        permissionIds.put(value.asString(), id);
                     }
                     out.put(entry.getKey(), id);
                 } else {
@@ -163,7 +163,7 @@ final class RecordingScrubber {
             node.forEach(element -> out.add(json(element, parentKey)));
             return out;
         }
-        return node.isTextual() ? JsonNodeFactory.instance.textNode(text(node.asText())) : node;
+        return node.isString() ? JsonNodeFactory.instance.stringNode(text(node.asString())) : node;
     }
 
     /** Whether a name is one SharePoint gives the group of a sharing link or of limited access. */
@@ -191,23 +191,23 @@ final class RecordingScrubber {
     /** Whether a JSON object is an Entra user, group or other directory object. */
     private static boolean directoryObject(JsonNode node) {
         return node.has("userPrincipalName") || node.has("mailNickname") || node.has("securityEnabled")
-                || DIRECTORY_TYPES.contains(node.path("@odata.type").asText());
+                || DIRECTORY_TYPES.contains(node.path("@odata.type").asString());
     }
 
     /** A directory property: addresses become placeholder addresses, anything else a numbered value. */
     private JsonNode directoryValue(JsonNode value) {
         if (value.isArray()) {
             ArrayNode out = JsonNodeFactory.instance.arrayNode();
-            value.forEach(element -> out.add(element.isTextual() ? directoryValue(element) : element));
+            value.forEach(element -> out.add(element.isString() ? directoryValue(element) : element));
             return out;
         }
-        String text = value.asText();
+        String text = value.asString();
         if (text.startsWith(LIVE_RUN_PREFIX)) {
             // A group a live run created carries the run's own name.
             return value;
         }
         String scrubbed = text(text);
-        return JsonNodeFactory.instance.textNode(scrubbed.equals(text)
+        return JsonNodeFactory.instance.stringNode(scrubbed.equals(text)
                 ? name("directory", text, "Directory value %d") : scrubbed);
     }
 
@@ -226,11 +226,11 @@ final class RecordingScrubber {
             value.forEach(element -> out.add(changeValue(element)));
             return out;
         }
-        if (!value.isTextual()) {
+        if (!value.isString()) {
             return value;
         }
-        String scrubbed = text(value.asText());
-        return JsonNodeFactory.instance.textNode(scrubbed.equals(value.asText())
+        String scrubbed = text(value.asString());
+        return JsonNodeFactory.instance.stringNode(scrubbed.equals(value.asString())
                 ? name("change", scrubbed, "Change value %d") : scrubbed);
     }
 

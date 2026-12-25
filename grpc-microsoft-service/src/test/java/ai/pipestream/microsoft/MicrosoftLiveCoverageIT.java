@@ -197,8 +197,8 @@ class MicrosoftLiveCoverageIT {
             String graphToken = MicrosoftSessions.tokenSupplier(auth).get();
             java.net.http.HttpClient http = java.net.http.HttpClient.newHttpClient();
             String site = "/sites/" + GraphPaths.site(siteId);
-            String webUrl = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
-                    fetch(http, graph + site + "?$select=webUrl", graphToken).body()).path("webUrl").asText("");
+            String webUrl = new tools.jackson.databind.ObjectMapper().readTree(
+                    fetch(http, graph + site + "?$select=webUrl", graphToken).body()).path("webUrl").asString("");
             Map<String, String> graphRoutes = new java.util.LinkedHashMap<>();
             graphRoutes.put("site store", graph + site + "/termStore");
             graphRoutes.put("site store, id only", graph + site + "/termStore?$select=id");
@@ -210,16 +210,16 @@ class MicrosoftLiveCoverageIT {
                 line.append(' ').append(route.getKey()).append(" = ")
                         .append(outcome(fetch(http, route.getValue(), graphToken))).append(';');
             }
-            com.fasterxml.jackson.databind.JsonNode groups = new com.fasterxml.jackson.databind.ObjectMapper()
+            tools.jackson.databind.JsonNode groups = new tools.jackson.databind.ObjectMapper()
                     .readTree(fetch(http, graph + site + "/termStore/groups", graphToken).body()).path("value");
             int named = 0;
             Map<String, Integer> scopes = new java.util.TreeMap<>();
-            for (com.fasterxml.jackson.databind.JsonNode group : groups) {
-                scopes.merge(group.path("scope").asText("?"), 1, Integer::sum);
-                if (group.path("displayName").asText("").equals(WriteScenarios.TERM_GROUP)) {
+            for (tools.jackson.databind.JsonNode group : groups) {
+                scopes.merge(group.path("scope").asString("?"), 1, Integer::sum);
+                if (group.path("displayName").asString("").equals(WriteScenarios.TERM_GROUP)) {
                     named++;
                     line.append(" test group sets = ").append(outcome(fetch(http, graph + site
-                            + "/termStore/groups/" + group.path("id").asText("") + "/sets", graphToken)))
+                            + "/termStore/groups/" + group.path("id").asString("") + "/sets", graphToken)))
                             .append(';');
                 }
             }
@@ -243,9 +243,9 @@ class MicrosoftLiveCoverageIT {
     private static String outcome(java.net.http.HttpResponse<String> response) {
         String code = "";
         try {
-            code = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.body())
-                    .path("error").path("code").asText("");
-        } catch (IOException e) {
+            code = new tools.jackson.databind.ObjectMapper().readTree(response.body())
+                    .path("error").path("code").asString("");
+        } catch (tools.jackson.core.JacksonException e) {
             code = "";
         }
         return response.statusCode() + (code.isEmpty() ? "" : " " + code);

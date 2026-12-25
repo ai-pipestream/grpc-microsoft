@@ -21,9 +21,9 @@ import ai.pipestream.microsoft.v1.UpdateDriveItemRequest;
 import ai.pipestream.microsoft.v1.UpdateDriveItemResponse;
 import ai.pipestream.microsoft.v1.UpdateListItemFieldsRequest;
 import ai.pipestream.microsoft.v1.UpdateListItemFieldsResponse;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.google.protobuf.Timestamp;
 import io.grpc.Status;
 
@@ -133,7 +133,7 @@ final class WritePlans {
             List<ListFieldWriter.Link> links) throws IOException, InterruptedException {
         JsonNode ids = session.graph().get(listItemRoute + "?$select=id,sharepointIds", Map.of())
                 .path("sharepointIds");
-        String webUrl = ids.path("siteUrl").asText("");
+        String webUrl = ids.path("siteUrl").asString("");
         if (webUrl.isBlank()) {
             throw Status.FAILED_PRECONDITION
                     .withDescription("Graph names no site URL to write the hyperlink through")
@@ -148,13 +148,13 @@ final class WritePlans {
         }
         body.put("bNewDocumentUpdate", false);
         JsonNode answer = sharePoint.get().webAt(session, webUrl).post(SharePointRest.item(
-                ids.path("listId").asText(""), ids.path("listItemId").asText(""))
+                ids.path("listId").asString(""), ids.path("listItemId").asString(""))
                 + "/ValidateUpdateListItem", body);
         for (JsonNode value : answer.path("value")) {
             if (value.path("HasException").asBoolean(false)) {
                 throw Status.INVALID_ARGUMENT.withDescription("column "
-                        + value.path("FieldName").asText("") + ": "
-                        + value.path("ErrorMessage").asText("")).asRuntimeException();
+                        + value.path("FieldName").asString("") + ": "
+                        + value.path("ErrorMessage").asString("")).asRuntimeException();
             }
         }
     }
@@ -237,7 +237,7 @@ final class WritePlans {
             throws IOException, InterruptedException {
         JsonNode drive = session.graph().get(
                 GraphPaths.drive(driveId) + "?$select=id,driveType", Map.of());
-        String type = drive.path("driveType").asText("");
+        String type = drive.path("driveType").asString("");
         if (!"personal".equals(type)) {
             throw Status.FAILED_PRECONDITION
                     .withDescription("description is stored on OneDrive personal drives only; drive "
@@ -335,7 +335,7 @@ final class WritePlans {
             return UpdateListItemFieldsResponse.newBuilder()
                     .addAllOutcomes(patch.outcomes())
                     .addAllFields(mapper.toListColumns(fields))
-                    .setEtag(fields.path("@odata.etag").asText(""))
+                    .setEtag(fields.path("@odata.etag").asString(""))
                     .build();
         };
         if (patch.fields().isEmpty()) {
@@ -345,8 +345,8 @@ final class WritePlans {
                     new GraphClient.Call("GET", itemRoute + "?$select=id,eTag", Map.of(), null),
                     reply -> {
                         if (!expected.isEmpty()
-                                && !expected.equals(reply.body().path("eTag").asText(""))
-                                && !expected.equals(reply.body().path("@odata.etag").asText(""))) {
+                                && !expected.equals(reply.body().path("eTag").asString(""))
+                                && !expected.equals(reply.body().path("@odata.etag").asString(""))) {
                             throw Status.ABORTED.withDescription("the item changed: its eTag is "
                                     + "not " + expected).asRuntimeException();
                         }
@@ -360,7 +360,7 @@ final class WritePlans {
                 reply -> UpdateListItemFieldsResponse.newBuilder()
                         .addAllOutcomes(patch.outcomes())
                         .addAllFields(mapper.toListColumns(reply.body()))
-                        .setEtag(reply.body().path("@odata.etag").asText(""))
+                        .setEtag(reply.body().path("@odata.etag").asString(""))
                         .build(), after);
     }
 
@@ -386,9 +386,9 @@ final class WritePlans {
             public int personId(String email) throws IOException, InterruptedException {
                 JsonNode list = session.graph().get(
                         listRoute + "?$select=id,parentReference,sharepointIds", Map.of());
-                String siteId = list.path("parentReference").path("siteId").asText("");
+                String siteId = list.path("parentReference").path("siteId").asString("");
                 if (siteId.isBlank()) {
-                    siteId = list.path("sharepointIds").path("siteId").asText("");
+                    siteId = list.path("sharepointIds").path("siteId").asString("");
                 }
                 if (siteId.isBlank()) {
                     throw Status.FAILED_PRECONDITION
@@ -434,7 +434,7 @@ final class WritePlans {
                 + GraphPaths.query("fields/EMail eq '" + email.replace("'", "''") + "'");
         JsonNode page = session.graph().get(route,
                 Map.of("Prefer", GraphPaths.HONOR_NON_INDEXED));
-        String id = page.path("value").path(0).path("id").asText("");
+        String id = page.path("value").path(0).path("id").asString("");
         try {
             return Integer.parseInt(id);
         } catch (NumberFormatException e) {
@@ -451,8 +451,8 @@ final class WritePlans {
         session.pager().forEach(
                 java.util.List.of(listRoute + "/columns?$select=name,displayName"), Map.of(),
                 node -> {
-                    String name = node.path("name").asText("");
-                    String displayName = node.path("displayName").asText("");
+                    String name = node.path("name").asString("");
+                    String displayName = node.path("displayName").asString("");
                     displayNames.put(name, displayName);
                     namesByDisplayName.putIfAbsent(displayName, name);
                     return true;
@@ -476,19 +476,19 @@ final class WritePlans {
             String listRoute, String termColumn) throws IOException, InterruptedException {
         JsonNode ids = session.graph().get(listRoute + "?$select=id,sharepointIds", Map.of())
                 .path("sharepointIds");
-        String webUrl = ids.path("siteUrl").asText("");
+        String webUrl = ids.path("siteUrl").asString("");
         if (webUrl.isBlank()) {
             return "";
         }
         SharePointRest.Web web = sharePoint.get().webAt(session, webUrl);
-        String fields = SharePointRest.fields(ids.path("listId").asText(""));
+        String fields = SharePointRest.fields(ids.path("listId").asString(""));
         String noteId = web.get(fields + "/getbyinternalnameortitle('"
-                + GraphPaths.query(termColumn.replace("'", "''")) + "')").path("TextField").asText("");
+                + GraphPaths.query(termColumn.replace("'", "''")) + "')").path("TextField").asString("");
         if (noteId.isBlank()) {
             return "";
         }
         return web.get(fields + "(guid'" + GraphPaths.segment(noteId, "note column id")
-                + "')?$select=InternalName").path("InternalName").asText("");
+                + "')?$select=InternalName").path("InternalName").asString("");
     }
 
     private static <T extends com.google.protobuf.Message> T valid(T message) {

@@ -57,8 +57,8 @@ final class GroupOwners {
         String route = DirectoryWriter.group(groupId) + "/owners";
         try {
             pager.forEach(List.of(route + "?$select=id,userPrincipalName", route), Map.of(), node -> {
-                owners.addOwners(EntraGroupOwner.newBuilder().setId(node.path("id").asText(""))
-                        .setUserPrincipalName(node.path("userPrincipalName").asText("")));
+                owners.addOwners(EntraGroupOwner.newBuilder().setId(node.path("id").asString(""))
+                        .setUserPrincipalName(node.path("userPrincipalName").asString("")));
                 return true;
             });
         } catch (GraphClient.GraphApiException e) {

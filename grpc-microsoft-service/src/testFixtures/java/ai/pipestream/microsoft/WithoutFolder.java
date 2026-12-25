@@ -1,8 +1,8 @@
 package ai.pipestream.microsoft;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.net.URI;
@@ -92,14 +92,14 @@ final class WithoutFolder implements GraphTransport {
         String next = "";
         for (String property : NEXT_LINKS) {
             JsonNode link = listing.remove(property);
-            next = link == null ? next : link.asText();
+            next = link == null ? next : link.asString();
         }
         return next;
     }
 
     private static void add(Map<String, JsonNode> items, ObjectNode listing) {
         for (JsonNode item : listing.path("value")) {
-            String id = IDS.stream().filter(item::hasNonNull).map(property -> item.path(property).asText())
+            String id = IDS.stream().filter(item::hasNonNull).map(property -> item.path(property).asString())
                     .findFirst().orElse("item " + items.size() + " without an id");
             items.remove(id);
             items.put(id, item);
@@ -116,8 +116,8 @@ final class WithoutFolder implements GraphTransport {
 
     /** Whether the path Graph gives of an item's parent, or SharePoint's path of the item, leads through a folder. */
     private boolean inFolder(JsonNode item) {
-        String graph = item.path("parentReference").path("path").asText() + "/" + item.path("name").asText() + "/";
-        String sharePoint = item.path("FileRef").asText() + "/";
+        String graph = item.path("parentReference").path("path").asString() + "/" + item.path("name").asString() + "/";
+        String sharePoint = item.path("FileRef").asString() + "/";
         return folders.stream().map(folder -> "/" + folder + "/")
                 .anyMatch(path -> graph.contains(path) || sharePoint.contains(path));
     }

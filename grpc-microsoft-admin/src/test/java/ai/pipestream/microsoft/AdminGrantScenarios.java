@@ -10,8 +10,8 @@ import ai.pipestream.microsoft.v1.RevokeSiteAppGrantRequest;
 import ai.pipestream.microsoft.v1.SiteAppGrant;
 import ai.pipestream.microsoft.v1.SiteAppGrantState;
 import ai.pipestream.microsoft.v1.SiteAppRole;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
@@ -301,7 +301,7 @@ final class AdminGrantScenarios {
                 .put("siteId", scrubber.text(backend.siteId()))
                 .put("granteeId", scrubber.text(backend.granteeId()))
                 .put("selfId", scrubber.text(backend.selfId()))
-                .put("selfName", scrubber.json(named).path("application").path("displayName").asText())
+                .put("selfName", scrubber.json(named).path("application").path("displayName").asString())
                 .put("change", backend.change());
         Files.createDirectories(recordings);
         Files.writeString(recordings.resolve(Recordings.RUN_FILE),
@@ -326,11 +326,11 @@ final class AdminGrantScenarios {
                     .map(scenario -> new Replayed(scenario, false, null, List.of())).toList();
         }
         JsonNode run = Recordings.JSON.readTree(runFile.toFile());
-        Backend backend = new Backend(run.path("siteId").asText(), run.path("granteeId").asText(),
-                run.path("selfId").asText(), run.path("selfName").asText(), run.path("change").asBoolean());
+        Backend backend = new Backend(run.path("siteId").asString(), run.path("granteeId").asString(),
+                run.path("selfId").asString(), run.path("selfName").asString(), run.path("change").asBoolean());
         ReplayTransport transport = new ReplayTransport(new ConcurrentHashMap<>());
         List<Replayed> replayed = new ArrayList<>();
-        try (Running running = new Running(new GraphClient(run.path("graphBaseUrl").asText(),
+        try (Running running = new Running(new GraphClient(run.path("graphBaseUrl").asString(),
                 () -> "replay-token", AuthMode.AUTH_MODE_APPLICATION, transport, ReplayTransport.LIMITS),
                 backend)) {
             for (Scenario scenario : running.scenarios.all()) {

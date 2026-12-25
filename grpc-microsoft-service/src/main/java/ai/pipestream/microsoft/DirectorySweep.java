@@ -1,7 +1,7 @@
 package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.DeltaResync;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -149,7 +149,7 @@ final class DirectorySweep {
 
                     @Override
                     public void item(JsonNode record) {
-                        String id = record.path("id").asText("");
+                        String id = record.path("id").asString("");
                         if (!id.isEmpty()) {
                             take(id, record);
                         }

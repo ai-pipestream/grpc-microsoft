@@ -14,9 +14,9 @@ import ai.pipestream.microsoft.v1.RevokeSiteAppGrantResponse;
 import ai.pipestream.microsoft.v1.SiteAppGrant;
 import ai.pipestream.microsoft.v1.SiteAppGrantState;
 import ai.pipestream.microsoft.v1.SiteAppRole;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 import io.grpc.stub.StreamObserver;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -139,7 +139,7 @@ public final class MicrosoftAdminGrpcService extends MicrosoftAdminServiceGrpc.M
         String permissions = permissionsPath(siteId);
         List<String> ids = new ArrayList<>();
         pager.forEach(List.of(permissions), Map.of(), node -> {
-            ids.add(node.path("id").asText(""));
+            ids.add(node.path("id").asString(""));
             return true;
         });
         List<SiteAppGrant> grants = new ArrayList<>();
@@ -163,7 +163,7 @@ public final class MicrosoftAdminGrpcService extends MicrosoftAdminServiceGrpc.M
     /** The grant of {@code appId} in a permission Graph just answered. */
     private static SiteAppGrant grantOf(JsonNode permission, String siteId, String appId) {
         for (JsonNode identity : identities(permission)) {
-            if (identity.path("application").path("id").asText("").equalsIgnoreCase(appId)) {
+            if (identity.path("application").path("id").asString("").equalsIgnoreCase(appId)) {
                 return grant(permission, siteId, identity.path("application"));
             }
         }
@@ -172,14 +172,14 @@ public final class MicrosoftAdminGrpcService extends MicrosoftAdminServiceGrpc.M
 
     private static SiteAppGrant grant(JsonNode permission, String siteId, JsonNode application) {
         SiteAppGrant.Builder grant = SiteAppGrant.newBuilder()
-                .setId(permission.path("id").asText(""))
+                .setId(permission.path("id").asString(""))
                 .setSiteId(siteId.trim())
-                .setAppId(application.path("id").asText(""))
-                .setAppDisplayName(application.path("displayName").asText(""));
+                .setAppId(application.path("id").asString(""))
+                .setAppDisplayName(application.path("displayName").asString(""));
         for (JsonNode role : permission.path("roles")) {
-            SiteAppRole known = role(role.asText(""));
+            SiteAppRole known = role(role.asString(""));
             if (known == SiteAppRole.SITE_APP_ROLE_UNSPECIFIED) {
-                grant.addOtherRoles(role.asText(""));
+                grant.addOtherRoles(role.asString(""));
             } else {
                 grant.addRoles(known);
             }

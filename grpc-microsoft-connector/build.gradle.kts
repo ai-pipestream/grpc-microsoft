@@ -47,3 +47,23 @@ protobuf {
 application {
     mainClass = "ai.pipestream.microsoft.connector.ConnectorServer"
 }
+
+// Microsoft's contracts are compiled on their own. protoc's Java generator
+// (4.37) writes switches that fall through on purpose, and repeated message
+// fields that the serial check refuses. Those two checks are off for the
+// generated classes only; the adapter keeps them.
+val compileContracts = tasks.register<JavaCompile>("compileContracts") {
+    description = "Compiles the generated classes of Microsoft's contracts."
+    source(tasks.named("generateProto"))
+    include("**/*.java")
+    classpath = configurations.compileClasspath.get()
+    destinationDirectory = layout.buildDirectory.dir("classes/java/contracts")
+    options.compilerArgs.addAll(listOf("-Xlint:-serial", "-Xlint:-fallthrough"))
+}
+tasks.named<JavaCompile>("compileJava") {
+    exclude("microsoft/graph/**")
+    classpath += files(compileContracts)
+}
+sourceSets.main {
+    output.dir(compileContracts)
+}

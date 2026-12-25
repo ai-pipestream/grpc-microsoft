@@ -10,7 +10,7 @@ import ai.pipestream.microsoft.v1.SiteChange;
 import ai.pipestream.microsoft.v1.SiteChangeObject;
 import ai.pipestream.microsoft.v1.SiteChangeScope;
 import ai.pipestream.microsoft.v1.SiteChangeType;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.Status;
@@ -146,8 +146,8 @@ class SiteChangesRpcTest {
                         "RoleDefinitionAdd", "RoleDefinitionDelete", "RoleDefinitionUpdate",
                         "SecurityPolicy", "Site", "SystemUpdate", "Update", "User", "View", "Web");
         assertThat(first.properties()).allMatch(flag -> flag.getValue().asBoolean());
-        assertThat(query(1).path("ChangeTokenStart").path("StringValue").asText()).isEqualTo(SECOND);
-        assertThat(query(2).path("ChangeTokenStart").path("StringValue").asText()).isEqualTo(THIRD);
+        assertThat(query(1).path("ChangeTokenStart").path("StringValue").asString()).isEqualTo(SECOND);
+        assertThat(query(2).path("ChangeTokenStart").path("StringValue").asString()).isEqualTo(THIRD);
     }
 
     @Test

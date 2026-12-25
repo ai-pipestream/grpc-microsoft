@@ -1,7 +1,7 @@
 package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.DriveItem;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -65,7 +65,7 @@ final class FolderScope {
         if (item.has("file")) {
             throw new MissingFolderException(folderPath);
         }
-        return new FolderScope(pager, driveId, item.path("id").asText());
+        return new FolderScope(pager, driveId, item.path("id").asString());
     }
 
     boolean contains(DriveItem item) throws IOException, InterruptedException {
@@ -120,7 +120,7 @@ final class FolderScope {
             chain.add(current);
             JsonNode node = pager.get(List.of(GraphPaths.item(driveId, current)
                     + "?$select=id,parentReference"), Map.of());
-            current = node.path("parentReference").path("id").asText("");
+            current = node.path("parentReference").path("id").asString("");
         }
         boolean result = verdict != null && verdict;
         for (String id : chain) {
