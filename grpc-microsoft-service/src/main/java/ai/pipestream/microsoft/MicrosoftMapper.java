@@ -67,7 +67,7 @@ import ai.pipestream.microsoft.v1.TextColumn;
 import ai.pipestream.microsoft.v1.ThumbnailColumn;
 import ai.pipestream.microsoft.v1.UserChange;
 import ai.pipestream.microsoft.v1.Video;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.google.protobuf.Timestamp;
 
 import java.time.Instant;
@@ -123,8 +123,8 @@ public final class MicrosoftMapper {
         if (node.path("accountEnabled").isBoolean()) {
             b.setAccountEnabled(node.path("accountEnabled").booleanValue());
         }
-        node.path("proxyAddresses").forEach(address -> b.addProxyAddresses(address.asText()));
-        node.path("otherMails").forEach(address -> b.addOtherMails(address.asText()));
+        node.path("proxyAddresses").forEach(address -> b.addProxyAddresses(address.asString()));
+        node.path("otherMails").forEach(address -> b.addOtherMails(address.asString()));
         return b.build();
     }
 
@@ -149,7 +149,7 @@ public final class MicrosoftMapper {
         if (node.path("securityEnabled").isBoolean()) {
             b.setSecurityEnabled(node.path("securityEnabled").booleanValue());
         }
-        node.path("groupTypes").forEach(type -> b.addGroupTypes(type.asText()));
+        node.path("groupTypes").forEach(type -> b.addGroupTypes(type.asString()));
         return b.build();
     }
 
@@ -639,7 +639,7 @@ public final class MicrosoftMapper {
                     .setAllowTextEntry(f.path("allowTextEntry").asBoolean(false))
                     .setDisplayAs(text(f, "displayAs"));
             for (JsonNode choice : f.path("choices")) {
-                c.addChoices(choice.asText());
+                c.addChoices(choice.asString());
             }
             b.setChoice(c);
         } else if ((f = node.path("lookup")).isObject()) {
@@ -712,7 +712,7 @@ public final class MicrosoftMapper {
                 .setShareId(text(node, "shareId"))
                 .setHasPassword(node.path("hasPassword").asBoolean(false));
         for (JsonNode role : node.path("roles")) {
-            b.addRoles(role.asText());
+            b.addRoles(role.asString());
         }
         JsonNode grantedTo = node.path("grantedToV2").isObject() ? node.path("grantedToV2")
                 : node.path("grantedTo");
@@ -851,7 +851,7 @@ public final class MicrosoftMapper {
                 continue;
             }
             if (element.isValueNode()) {
-                scalars.add(element.asText());
+                scalars.add(element.asString());
             } else if (element.isObject()) {
                 Map<String, String> leaves = new LinkedHashMap<>();
                 leaves(element, "", leaves);
@@ -860,7 +860,7 @@ public final class MicrosoftMapper {
             } else if (element.isArray()) {
                 for (JsonNode inner : element) {
                     if (inner.isValueNode() && !inner.isNull()) {
-                        scalars.add(inner.asText());
+                        scalars.add(inner.asString());
                     }
                 }
             }
@@ -885,14 +885,14 @@ public final class MicrosoftMapper {
                 List<String> parts = new ArrayList<>();
                 value.forEach(v -> {
                     if (v.isValueNode() && !v.isNull()) {
-                        parts.add(v.asText());
+                        parts.add(v.asString());
                     }
                 });
                 if (!parts.isEmpty()) {
                     out.put(path, String.join(", ", parts));
                 }
             } else if (!value.isNull()) {
-                out.put(path, value.asText());
+                out.put(path, value.asString());
             }
         }
     }
@@ -908,8 +908,8 @@ public final class MicrosoftMapper {
         if (value.isNumber()) {
             return b.setDoubleValue(value.doubleValue()).build();
         }
-        String text = value.asText();
-        if (value.isTextual() && looksLikeTimestamp(text)) {
+        String text = value.asString();
+        if (value.isString() && looksLikeTimestamp(text)) {
             Timestamp ts = timestamp(text);
             if (ts != null) {
                 return b.setTimestampValue(ts).build();
@@ -1080,10 +1080,10 @@ public final class MicrosoftMapper {
             b.setFocalLength(node.path("focalLength").doubleValue());
         }
         if (node.path("iso").isNumber()) {
-            b.setIso(node.path("iso").intValue());
+            b.setIso(node.path("iso").asInt());
         }
         if (node.path("orientation").isNumber()) {
-            b.setOrientation(node.path("orientation").intValue());
+            b.setOrientation(node.path("orientation").asInt());
         }
         ts(node, "takenDateTime", b::setTakenAt);
         return b.build();
@@ -1238,12 +1238,12 @@ public final class MicrosoftMapper {
         if (node.isBoolean()) {
             return node.booleanValue();
         }
-        return node.isTextual() && node.asText().equalsIgnoreCase("true");
+        return node.isString() && node.asString().equalsIgnoreCase("true");
     }
 
     private static long longValue(JsonNode node, String field) {
         JsonNode value = node.path(field);
-        return value.isNumber() ? value.longValue() : 0L;
+        return value.isNumber() ? value.asLong() : 0L;
     }
 
     private static String firstText(JsonNode node, String... fields) {
@@ -1258,6 +1258,6 @@ public final class MicrosoftMapper {
 
     private static String text(JsonNode node, String field) {
         JsonNode value = node.path(field);
-        return value.isTextual() ? value.asText() : "";
+        return value.isString() ? value.asString() : "";
     }
 }

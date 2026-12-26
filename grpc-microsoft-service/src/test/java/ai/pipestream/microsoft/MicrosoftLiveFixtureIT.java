@@ -78,9 +78,9 @@ class MicrosoftLiveFixtureIT {
         String graphBaseUrl = GraphLinks.stripTrailingSlashes(config.graphBaseUrl());
         GraphClient client = new GraphClient(graphBaseUrl, () -> token, AuthMode.AUTH_MODE_APPLICATION);
         String site = "/sites/" + GraphPaths.site(config.siteId());
-        String siteId = client.get(site + "?$select=id").path("id").asText("");
+        String siteId = client.get(site + "?$select=id").path("id").asString("");
         String driveId = config.driveIds().isEmpty()
-                ? client.get(site + "/drive?$select=id").path("id").asText("")
+                ? client.get(site + "/drive?$select=id").path("id").asString("")
                 : config.driveIds().get(0);
         assertThat(siteId).as("the site id").isNotBlank();
         assertThat(driveId).as("the default document library").isNotBlank();

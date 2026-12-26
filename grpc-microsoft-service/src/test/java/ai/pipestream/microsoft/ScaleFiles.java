@@ -1,6 +1,6 @@
 package ai.pipestream.microsoft;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -71,7 +71,7 @@ final class ScaleFiles {
         int sections = (files + FILES_PER_SECTION - 1) / FILES_PER_SECTION;
         Set<String> folders = new HashSet<>();
         try {
-            graph.childrenAll(driveId, "/" + ROOT).forEach(item -> folders.add(item.path("name").asText()));
+            graph.childrenAll(driveId, "/" + ROOT).forEach(item -> folders.add(item.path("name").asString()));
         } catch (GraphClient.GraphApiException e) {
             if (e.status() != 404) {
                 throw e;
@@ -81,7 +81,7 @@ final class ScaleFiles {
             String folder = section(section);
             if (folders.contains(folder)) {
                 for (JsonNode item : graph.childrenAll(driveId, "/" + ROOT + "/" + folder)) {
-                    existing.put(item.path("name").asText(), item.path("size").asLong());
+                    existing.put(item.path("name").asString(), item.path("size").asLong());
                 }
             }
         }

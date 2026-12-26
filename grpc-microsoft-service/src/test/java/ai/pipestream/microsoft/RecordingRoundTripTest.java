@@ -1,7 +1,7 @@
 package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.AuthMode;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,12 +45,12 @@ class RecordingRoundTripTest {
     private static String calls(GraphClient graph, String driveId, byte[] upload) throws Exception {
         JsonNode created = graph.putBytes("/drives/" + driveId + "/root:/a.txt:/content", upload,
                 upload.length, "text/plain", Map.of("if-match", "\"e1\""));
-        String itemId = created.path("id").asText();
+        String itemId = created.path("id").asString();
         JsonNode patched = graph.execute(new GraphClient.Call("PATCH",
                 "/drives/" + driveId + "/items/" + itemId, Map.of(),
                 GraphClient.object().put("name", "b.txt"))).body();
         byte[] downloaded = graph.getBytes("/drives/" + driveId + "/items/" + itemId + "/content");
-        return itemId + " " + patched.path("createdBy").path("user").path("displayName").asText()
+        return itemId + " " + patched.path("createdBy").path("user").path("displayName").asString()
                 + " " + new String(downloaded, StandardCharsets.UTF_8);
     }
 
@@ -89,16 +89,16 @@ class RecordingRoundTripTest {
                     "tempauth");
         }
         JsonNode put = Recordings.JSON.readTree(files.get(0).toFile());
-        assertThat(put.path("request").path("url").asText())
+        assertThat(put.path("request").path("url").asString())
                 .isEqualTo(base + "/drives/b!drive-0001/root:/a.txt:/content");
         assertThat(put.path("request").path("authorized").asBoolean()).isTrue();
-        assertThat(put.path("request").path("headers").path("if-match").asText())
+        assertThat(put.path("request").path("headers").path("if-match").asString())
                 .isEqualTo("\"e1\"");
-        assertThat(put.path("request").path("body").path("sha256").asText())
+        assertThat(put.path("request").path("body").path("sha256").asString())
                 .isEqualTo(Recordings.sha256(content));
         JsonNode download = Recordings.JSON.readTree(files.get(3).toFile());
         assertThat(download.path("request").path("authorized").asBoolean()).isFalse();
-        assertThat(download.path("response").path("body").path("blob").asText())
+        assertThat(download.path("response").path("body").path("blob").asString())
                 .isEqualTo(Recordings.sha256(content));
 
         ReplayTransport replay = new ReplayTransport(blobs);
@@ -130,7 +130,7 @@ class RecordingRoundTripTest {
 
         JsonNode listing = new GraphClient(base, () -> "secret-token", AuthMode.AUTH_MODE_APPLICATION, recorder)
                 .get("/drives/" + DRIVE + "/root/children");
-        assertThat(listing.path("value").findValuesAsText("id")).containsExactly("4", "5");
+        assertThat(listing.path("value").findValuesAsString("id")).containsExactly("4", "5");
         assertThat(listing.path("@odata.count").asInt()).isEqualTo(5);
 
         assertThat(recorder.save(directory)).isEqualTo(1);
@@ -152,9 +152,19 @@ class RecordingRoundTripTest {
         JsonNode listing = new GraphClient(base, () -> "secret-token", AuthMode.AUTH_MODE_APPLICATION,
                 new WithoutFolder(RecordingTransport.http(), "large", "other")).get(route);
 
-        assertThat(listing.path("value").findValuesAsText("id")).containsExactly("2", "0");
+        assertThat(listing.path("value").findValuesAsString("id")).containsExactly("2", "0");
         assertThat(listing.path("value").path(1).path("size").asInt()).isEqualTo(2);
         assertThat(listing.has("@odata.nextLink")).isFalse();
-        assertThat(listing.path("@odata.deltaLink").asText()).endsWith("token=4");
+        assertThat(listing.path("@odata.deltaLink").asString()).endsWith("token=4");
+    }
+
+    @Test
+    void aListingThatBreaksOffIsAFailureOfTheReadAsWithoutTheWrapper() {
+        String route = "/drives/" + DRIVE + "/root/children";
+        fake.stub(route, FakeGraphServer.Stub.json("{\"value\":[{\"id\":\"1\""));
+
+        assertThatThrownBy(() -> new GraphClient(fake.baseUrl(), () -> "secret-token",
+                AuthMode.AUTH_MODE_APPLICATION, new WithoutFolder(RecordingTransport.http(), "large")).get(route))
+                .isInstanceOf(IOException.class).hasMessageStartingWith("the answer is not JSON: ");
     }
 }

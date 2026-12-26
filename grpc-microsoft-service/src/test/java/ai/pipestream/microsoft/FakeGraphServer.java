@@ -188,39 +188,35 @@ final class FakeGraphServer implements AutoCloseable {
      */
     void enableBatch() {
         respond("/$batch", request -> {
-            try {
-                com.fasterxml.jackson.databind.ObjectMapper json =
-                        new com.fasterxml.jackson.databind.ObjectMapper();
-                com.fasterxml.jackson.databind.node.ObjectNode answer = json.createObjectNode();
-                com.fasterxml.jackson.databind.node.ArrayNode responses =
-                        answer.putArray("responses");
-                for (com.fasterxml.jackson.databind.JsonNode sub
-                        : json.readTree(request.body()).path("requests")) {
-                    String url = sub.path("url").asText();
-                    int mark = url.indexOf('?');
-                    String path = java.net.URLDecoder.decode(mark < 0 ? url : url.substring(0, mark),
-                            StandardCharsets.UTF_8);
-                    String query = mark < 0 ? "" : url.substring(mark + 1);
-                    String body = sub.has("body") ? sub.path("body").toString() : "";
-                    RecordedRequest recorded = new RecordedRequest(sub.path("method").asText(),
-                            path, query, request.authorization(), null, body.length(), null, null,
-                            sub.path("headers").path("If-Match").asText(null), body);
-                    requests.add(recorded);
-                    Stub stub = resolve(recorded);
-                    com.fasterxml.jackson.databind.node.ObjectNode response = responses.addObject()
-                            .put("id", sub.path("id").asText())
-                            .put("status", stub.status());
-                    com.fasterxml.jackson.databind.node.ObjectNode headers =
-                            response.putObject("headers");
-                    stub.headers().forEach(headers::put);
-                    if (stub.body().length > 0) {
-                        response.set("body", json.readTree(stub.body()));
-                    }
+            tools.jackson.databind.ObjectMapper json =
+                    new tools.jackson.databind.ObjectMapper();
+            tools.jackson.databind.node.ObjectNode answer = json.createObjectNode();
+            tools.jackson.databind.node.ArrayNode responses =
+                    answer.putArray("responses");
+            for (tools.jackson.databind.JsonNode sub
+                    : json.readTree(request.body()).path("requests")) {
+                String url = sub.path("url").asString();
+                int mark = url.indexOf('?');
+                String path = java.net.URLDecoder.decode(mark < 0 ? url : url.substring(0, mark),
+                        StandardCharsets.UTF_8);
+                String query = mark < 0 ? "" : url.substring(mark + 1);
+                String body = sub.has("body") ? sub.path("body").toString() : "";
+                RecordedRequest recorded = new RecordedRequest(sub.path("method").asString(),
+                        path, query, request.authorization(), null, body.length(), null, null,
+                        sub.path("headers").path("If-Match").asString(null), body);
+                requests.add(recorded);
+                Stub stub = resolve(recorded);
+                tools.jackson.databind.node.ObjectNode response = responses.addObject()
+                        .put("id", sub.path("id").asString())
+                        .put("status", stub.status());
+                tools.jackson.databind.node.ObjectNode headers =
+                        response.putObject("headers");
+                stub.headers().forEach(headers::put);
+                if (stub.body().length > 0) {
+                    response.set("body", json.readTree(stub.body()));
                 }
-                return Stub.json(answer.toString());
-            } catch (IOException e) {
-                throw new java.io.UncheckedIOException(e);
             }
+            return Stub.json(answer.toString());
         });
     }
 

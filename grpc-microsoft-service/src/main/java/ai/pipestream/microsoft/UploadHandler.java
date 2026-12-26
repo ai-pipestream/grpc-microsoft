@@ -7,7 +7,7 @@ import ai.pipestream.microsoft.v1.UploadItemHeader;
 import ai.pipestream.microsoft.v1.UploadItemRequest;
 import ai.pipestream.microsoft.v1.UploadItemResponse;
 import ai.pipestream.microsoft.v1.UploadProgress;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.google.protobuf.ByteString;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;

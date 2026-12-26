@@ -2,9 +2,9 @@ package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.AuthMode;
 import ai.pipestream.microsoft.v1.MicrosoftChangeServiceGrpc;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import io.grpc.ManagedChannel;
 import io.grpc.MethodDescriptor;
 import io.grpc.Server;
@@ -125,7 +125,7 @@ class MicrosoftLiveChangeIT {
         GraphClient direct = new GraphClient(graphBaseUrl, bearer, AuthMode.AUTH_MODE_APPLICATION);
         String site = "/sites/" + GraphPaths.site(config.siteId());
         String driveId = config.driveIds().isEmpty()
-                ? direct.get(site + "/drive?$select=id").path("id").asText("")
+                ? direct.get(site + "/drive?$select=id").path("id").asString("")
                 : config.driveIds().get(0);
         if (driveId.isBlank()) {
             throw new IllegalStateException("the site's default document library was not found");
@@ -299,7 +299,7 @@ class MicrosoftLiveChangeIT {
     /** Whether a posted body is a lifecycle notification. */
     private static boolean lifecycle(JsonNode envelope) {
         for (JsonNode item : envelope.path("value")) {
-            if (!item.path("lifecycleEvent").asText("").isEmpty()) {
+            if (!item.path("lifecycleEvent").asString("").isEmpty()) {
                 return true;
             }
         }

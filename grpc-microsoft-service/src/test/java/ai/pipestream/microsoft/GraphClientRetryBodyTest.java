@@ -154,7 +154,7 @@ class GraphClientRetryBodyTest {
                 .then(429, Map.of("Retry-After", "0"), "{\"error\":{\"code\":\"tooManyRequests\"}}")
                 .then(200, Map.of(), "{\"id\":\"x1\"}");
 
-        assertThat(client(transport).get("/drives/d1/items/x1").path("id").asText()).isEqualTo("x1");
+        assertThat(client(transport).get("/drives/d1/items/x1").path("id").asString()).isEqualTo("x1");
         assertThat(transport.requests).hasSize(2);
         assertThat(transport.bodies).isEmpty();
     }

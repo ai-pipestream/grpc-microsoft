@@ -120,7 +120,7 @@ final class MicrosoftAccessFetch {
     private GraphGroupMember groupMember(String groupId, String memberId) throws IOException, InterruptedException {
         GraphGroupMember.Builder found = GraphGroupMember.newBuilder().setGroupId(groupId);
         session.pager().forEach(GroupMembers.members(groupId), Map.of(), node -> {
-            if (node.path("id").asText("").equals(memberId)) {
+            if (node.path("id").asString("").equals(memberId)) {
                 found.setMember(mapper.toMember(node));
             }
             return !found.hasMember();

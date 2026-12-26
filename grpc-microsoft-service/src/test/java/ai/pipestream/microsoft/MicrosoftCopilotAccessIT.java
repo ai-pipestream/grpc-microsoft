@@ -24,8 +24,8 @@ import ai.pipestream.microsoft.v1.SiteGroupMembers;
 import ai.pipestream.microsoft.v1.SitePrincipal;
 import ai.pipestream.microsoft.v1.SiteRoleAssignment;
 import ai.pipestream.microsoft.v1.SiteSecurable;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.google.protobuf.Any;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
@@ -125,11 +125,11 @@ class MicrosoftCopilotAccessIT {
 
     @Test
     void whoMayReadAFileReachesTheNextCrawls() throws Exception {
-        String driveId = graph.get("/sites/" + GraphPaths.site(siteId) + "/drive?$select=id").path("id").asText();
+        String driveId = graph.get("/sites/" + GraphPaths.site(siteId) + "/drive?$select=id").path("id").asString();
         JsonNode file = new GraphFiles(graph).upload(driveId, "/" + name, "read.txt",
                 ("who may read " + name).getBytes(StandardCharsets.UTF_8), "text/plain");
-        String fileId = file.path("id").asText();
-        folder = "/drives/" + driveId + "/items/" + file.path("parentReference").path("id").asText();
+        String fileId = file.path("id").asString();
+        folder = "/drives/" + driveId + "/items/" + file.path("parentReference").path("id").asString();
         String itemId = driveId + "/" + fileId;
         List<String> admins = payload("site_admins", "site_admins/" + siteId, SiteAdmins.class).getAdminsList()
                 .stream().map(SitePrincipal::getDirectoryObjectId).filter(user -> !user.isEmpty())
@@ -157,8 +157,8 @@ class MicrosoftCopilotAccessIT {
         String entraGroup = entraGroup();
         List<String> owners = StreamSupport.stream(graph.get("/groups/" + entraGroup
                         + "/owners?$select=id,userPrincipalName").path("value").spliterator(), false)
-                .filter(owner -> !owner.path("userPrincipalName").asText("").isEmpty())
-                .map(owner -> "Grant User " + owner.path("id").asText()).toList();
+                .filter(owner -> !owner.path("userPrincipalName").asString("").isEmpty())
+                .map(owner -> "Grant User " + owner.path("id").asString()).toList();
         SitePrincipal members = join(GROUP_CLAIM + entraGroup);
         SitePrincipal claim = join(GROUP_CLAIM + entraGroup + "_o");
         assertThat(claim.getDirectoryGroupOwners()).isTrue();
@@ -196,15 +196,15 @@ class MicrosoftCopilotAccessIT {
 
     @Test
     void whatIsInAMovedFolderTakesTheReadersOfItsNewPlace() throws Exception {
-        String driveId = graph.get("/sites/" + GraphPaths.site(siteId) + "/drive?$select=id").path("id").asText();
+        String driveId = graph.get("/sites/" + GraphPaths.site(siteId) + "/drive?$select=id").path("id").asString();
         GraphFiles files = new GraphFiles(graph);
-        String closed = upload(files, driveId, "closed", "kept.txt").path("parentReference").path("id").asText();
+        String closed = upload(files, driveId, "closed", "kept.txt").path("parentReference").path("id").asString();
         String top = graph.get("/drives/" + driveId + "/items/" + closed + "?$select=parentReference")
-                .path("parentReference").path("id").asText();
+                .path("parentReference").path("id").asString();
         folder = "/drives/" + driveId + "/items/" + top;
         JsonNode file = upload(files, driveId, "open", "inner.txt");
-        String open = file.path("parentReference").path("id").asText();
-        String itemId = driveId + "/" + file.path("id").asText();
+        String open = file.path("parentReference").path("id").asString();
+        String itemId = driveId + "/" + file.path("id").asString();
         letOneGroupRead(listItem(driveId, closed));
         String entraGroup = entraGroup();
         join(GROUP_CLAIM + entraGroup);
@@ -241,7 +241,7 @@ class MicrosoftCopilotAccessIT {
     /** Moves a folder, and reports what Graph's delta and the site's change log say of it. */
     private CrawlCheckpoint move(String driveId, String itemId, String into, CrawlCheckpoint checkpoint)
             throws Exception {
-        String link = graph.get("/drives/" + driveId + "/root/delta?token=latest").path("@odata.deltaLink").asText();
+        String link = graph.get("/drives/" + driveId + "/root/delta?token=latest").path("@odata.deltaLink").asString();
         try (MicrosoftGrpcService service = new MicrosoftGrpcService(MicrosoftConnectorConfig.fromEnvironment(),
                 new GraphFiles(LiveLeftovers.client()))) {
             SharePointRest.Web web = service.siteWebs(service.sessions().session()).web(siteId);
@@ -257,7 +257,7 @@ class MicrosoftCopilotAccessIT {
             SiteChanges.read(web, log.toBuilder().setChangeToken(token).build(),
                     change -> logged.add(change.getType() + " of item " + change.getItemId()));
             List<String> delta = StreamSupport.stream(graph.get(link).path("value").spliterator(), false)
-                    .map(item -> item.path("name").asText()).toList();
+                    .map(item -> item.path("name").asString()).toList();
             report("a move of folder " + listItem(driveId, itemId).getListItem().getItemId(),
                     "the change log has " + logged + ", the delta " + delta);
         }
@@ -326,7 +326,7 @@ class MicrosoftCopilotAccessIT {
         JsonNode ids = graph.get("/drives/" + driveId + "/items/" + fileId + "?$select=sharepointIds")
                 .path("sharepointIds");
         return SiteSecurable.newBuilder().setListItem(ListItemRef.newBuilder().setSiteId(siteId)
-                .setListId(ids.path("listId").asText()).setItemId(ids.path("listItemId").asText())).build();
+                .setListId(ids.path("listId").asString()).setItemId(ids.path("listItemId").asString())).build();
     }
 
     /** The id of the Read level, which the site gives its visitors. */

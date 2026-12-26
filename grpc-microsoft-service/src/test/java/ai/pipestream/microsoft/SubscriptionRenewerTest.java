@@ -6,8 +6,8 @@ import ai.pipestream.microsoft.v1.LifecycleEvent;
 import ai.pipestream.microsoft.v1.RenewalAction;
 import ai.pipestream.microsoft.v1.Subscription;
 import ai.pipestream.microsoft.v1.SubscriptionRenewal;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -105,7 +105,7 @@ class SubscriptionRenewerTest {
                 ObjectNode body = template.deepCopy();
                 body.put("id", request.uri().getPath().substring(
                         request.uri().getPath().lastIndexOf('/') + 1));
-                body.put("expirationDateTime", sent.path("expirationDateTime").asText());
+                body.put("expirationDateTime", sent.path("expirationDateTime").asString());
                 return answer(request, 200, body, handler);
             }
             if (request.method().equals("POST")) {
@@ -113,12 +113,12 @@ class SubscriptionRenewerTest {
                 gone = false;
                 ObjectNode body = template.deepCopy();
                 body.put("id", "created-" + ++created);
-                body.put("resource", sent.path("resource").asText());
-                body.put("changeType", sent.path("changeType").asText());
-                body.put("notificationUrl", sent.path("notificationUrl").asText());
-                body.put("lifecycleNotificationUrl", sent.path("lifecycleNotificationUrl").asText());
-                body.put("expirationDateTime", sent.path("expirationDateTime").asText());
-                body.put("clientState", sent.path("clientState").asText());
+                body.put("resource", sent.path("resource").asString());
+                body.put("changeType", sent.path("changeType").asString());
+                body.put("notificationUrl", sent.path("notificationUrl").asString());
+                body.put("lifecycleNotificationUrl", sent.path("lifecycleNotificationUrl").asString());
+                body.put("expirationDateTime", sent.path("expirationDateTime").asString());
+                body.put("clientState", sent.path("clientState").asString());
                 return answer(request, 201, body, handler);
             }
             throw new IOException("unexpected request " + route);

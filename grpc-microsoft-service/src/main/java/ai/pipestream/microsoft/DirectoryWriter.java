@@ -2,9 +2,9 @@ package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.GraphGroup;
 import ai.pipestream.microsoft.v1.UpdateGroupRequest;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 
 /** Creates, changes and deletes Entra groups and their direct members through Graph. */

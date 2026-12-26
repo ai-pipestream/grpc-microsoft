@@ -4,8 +4,8 @@ import ai.pipestream.microsoft.v1.ColumnDefinition;
 import ai.pipestream.microsoft.v1.ColumnSpec;
 import ai.pipestream.microsoft.v1.ColumnType;
 import ai.pipestream.microsoft.v1.DateTimeColumnFormat;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
 import java.util.List;

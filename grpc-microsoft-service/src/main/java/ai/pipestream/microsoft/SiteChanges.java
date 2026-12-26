@@ -8,8 +8,8 @@ import ai.pipestream.microsoft.v1.SiteChangeObject;
 import ai.pipestream.microsoft.v1.SiteChangeScope;
 import ai.pipestream.microsoft.v1.SiteChangeType;
 import ai.pipestream.microsoft.v1.SiteSecurable;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.google.protobuf.Timestamp;
 import java.io.IOException;
 import java.util.EnumMap;
@@ -140,17 +140,17 @@ final class SiteChanges {
      * @return the change
      */
     static SiteChange toChange(JsonNode node, String host, String siteId) {
-        String odataType = node.path("odata.type").asText("");
+        String odataType = node.path("odata.type").asString("");
         SiteChangeObject object = object(odataType);
         SiteChangeType type = SiteChangeType.forNumber(node.path("ChangeType").asInt(0));
         String collection = guid(node, "SiteId");
         String web = guid(node, "WebId");
         String list = guid(node, "ListId");
-        String item = node.path("ItemId").isNumber() ? node.path("ItemId").asText() : "";
+        String item = node.path("ItemId").isNumber() ? node.path("ItemId").asString() : "";
         SiteChange.Builder change = SiteChange.newBuilder()
                 .setObject(object)
                 .setType(type == null ? SiteChangeType.SITE_CHANGE_TYPE_UNSPECIFIED : type)
-                .setChangeToken(node.path("ChangeToken").path("StringValue").asText(""))
+                .setChangeToken(node.path("ChangeToken").path("StringValue").asString(""))
                 .setSiteCollectionId(collection)
                 .setWebId(web)
                 .setListId(list)
@@ -159,10 +159,10 @@ final class SiteChanges {
                 .setGroupId(node.path("GroupId").asInt(0))
                 .setUserId(node.path("UserId").asInt(0))
                 .setFieldId(guid(node, "FieldId"))
-                .setContentTypeId(node.path("ContentTypeId").path("StringValue").asText(""))
+                .setContentTypeId(node.path("ContentTypeId").path("StringValue").asString(""))
                 .setViewId(guid(node, "ViewId"))
                 .setAlertId(guid(node, "AlertId"));
-        Timestamp time = MicrosoftMapper.timestamp(node.path("Time").asText(""));
+        Timestamp time = MicrosoftMapper.timestamp(node.path("Time").asString(""));
         if (time != null) {
             change.setTime(time);
         }
@@ -170,7 +170,7 @@ final class SiteChanges {
             change.putMetadata("odata.type", odataType);
         }
         if (type == null) {
-            change.putMetadata("ChangeType", node.path("ChangeType").asText(""));
+            change.putMetadata("ChangeType", node.path("ChangeType").asString(""));
         }
         if (!collection.isEmpty() && !web.isEmpty()) {
             String site = host + "," + collection + "," + web;
@@ -195,7 +195,7 @@ final class SiteChanges {
     private static String currentToken(SharePointRest.Web web, String scope)
             throws IOException, InterruptedException {
         return web.get(scope + "?$select=CurrentChangeToken").path("CurrentChangeToken")
-                .path("StringValue").asText("");
+                .path("StringValue").asString("");
     }
 
     private static SiteChangeObject object(String odataType) {
@@ -219,7 +219,7 @@ final class SiteChanges {
 
     /** A GUID property in lower case; empty for a missing or all-zero one. */
     private static String guid(JsonNode node, String name) {
-        String value = node.path(name).asText("").toLowerCase(java.util.Locale.ROOT);
+        String value = node.path(name).asString("").toLowerCase(java.util.Locale.ROOT);
         return value.equals("00000000-0000-0000-0000-000000000000") ? "" : value;
     }
 

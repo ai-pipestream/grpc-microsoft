@@ -10,7 +10,7 @@ import ai.pipestream.microsoft.v1.SiteGroupMembers;
 import ai.pipestream.microsoft.v1.SiteRoleAssignment;
 import ai.pipestream.microsoft.v1.SiteSecurable;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -174,12 +174,12 @@ final class SiteSecurityReader {
             Map<String, String> folderOf = new HashMap<>();
             List<String> rescopedPaths = new ArrayList<>();
             web.forEach(listPath + ITEMS, node -> {
-                String id = node.path("Id").asText("");
+                String id = node.path("Id").asString("");
                 listed.set(node.path("Id").asInt());
-                folderOf.put(id, node.path("FileDirRef").asText(""));
+                folderOf.put(id, node.path("FileDirRef").asString(""));
                 if (rescoped.contains(id)) {
                     moved.add(id);
-                    rescopedPaths.add(node.path("FileRef").asText(""));
+                    rescopedPaths.add(node.path("FileRef").asString(""));
                 }
                 if (node.path("HasUniqueRoleAssignments").asBoolean(false)) {
                     SiteSecurable item = SiteSecurable.newBuilder().setListItem(ListItemRef.newBuilder()
@@ -189,7 +189,7 @@ final class SiteSecurityReader {
                     }
                     String owner = MicrosoftEntityIds.siteAcl(item);
                     itemOwners.put(id, owner);
-                    ownerByPath.put(node.path("FileRef").asText(""), owner);
+                    ownerByPath.put(node.path("FileRef").asString(""), owner);
                 }
                 return true;
             });
@@ -234,7 +234,7 @@ final class SiteSecurityReader {
         try {
             JsonNode found = web.get(SharePointRest.path(item) + ITEM);
             return found.path("HasUniqueRoleAssignments").asBoolean(false) ? MicrosoftEntityIds.siteAcl(item)
-                    : ListSecurity.nearest(ownerByPath, found.path("FileDirRef").asText(""));
+                    : ListSecurity.nearest(ownerByPath, found.path("FileDirRef").asString(""));
         } catch (GraphClient.GraphApiException e) {
             if (e.status() == 404) {
                 return null;

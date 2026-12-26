@@ -5,8 +5,8 @@ import ai.pipestream.microsoft.v1.FieldValue;
 import ai.pipestream.microsoft.v1.FieldWriteState;
 import ai.pipestream.microsoft.v1.PersonValue;
 import ai.pipestream.microsoft.v1.TermValue;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.google.protobuf.Timestamp;
 
 import java.io.IOException;

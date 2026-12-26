@@ -2,7 +2,7 @@ package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.AuthMode;
 import ai.pipestream.microsoft.v1.MicrosoftChangeServiceGrpc;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
@@ -78,15 +78,15 @@ class MicrosoftChangeReplayTest {
             return tests;
         }
         JsonNode run = Recordings.JSON.readTree(runFile.toFile());
-        String suffix = run.path("suffix").asText();
-        ChangeScenarios.Backend backend = new ChangeScenarios.Backend(run.path("driveId").asText(),
-                suffix, Instant.parse(run.path("startedAt").asText()),
-                run.path("notificationUrl").asText(), run.path("lifecycleUrl").asText(),
-                run.path("siteId").asText(""));
+        String suffix = run.path("suffix").asString();
+        ChangeScenarios.Backend backend = new ChangeScenarios.Backend(run.path("driveId").asString(),
+                suffix, Instant.parse(run.path("startedAt").asString()),
+                run.path("notificationUrl").asString(), run.path("lifecycleUrl").asString(),
+                run.path("siteId").asString(""));
         Map<String, byte[]> blobs = new ConcurrentHashMap<>();
         blobs.put(Recordings.sha256(ChangeRecordings.content(suffix)), ChangeRecordings.content(suffix));
         ReplayTransport transport = new ReplayTransport(blobs);
-        String graphBaseUrl = run.path("graphBaseUrl").asText();
+        String graphBaseUrl = run.path("graphBaseUrl").asString();
         GraphClient client = new GraphClient(graphBaseUrl, () -> "replay-token",
                 AuthMode.AUTH_MODE_APPLICATION, transport, ReplayTransport.LIMITS);
         MicrosoftConnectorConfig config = MicrosoftConnectorConfig.builder()

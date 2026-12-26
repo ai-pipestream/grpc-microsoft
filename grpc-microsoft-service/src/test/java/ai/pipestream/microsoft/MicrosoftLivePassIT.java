@@ -13,7 +13,7 @@ import ai.pipestream.microsoft.v1.ConnectorSecrets;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.ExtractOptions;
 import ai.pipestream.microsoft.v1.RemoveGroupMemberRequest;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.google.protobuf.Any;
 import com.google.protobuf.Message;
 import io.grpc.Status;
@@ -108,19 +108,19 @@ class MicrosoftLivePassIT {
 
     @Test
     void passesOverTheSiteAreRecordedWithoutAConflictAndFollowWhatChanges() throws Exception {
-        String driveId = graph.get("/sites/" + GraphPaths.site(siteId) + "/drive?$select=id").path("id").asText();
+        String driveId = graph.get("/sites/" + GraphPaths.site(siteId) + "/drive?$select=id").path("id").asString();
         GraphFiles files = new GraphFiles(graph);
         JsonNode kept = upload(files, driveId, "kept.txt");
-        String folderId = kept.path("parentReference").path("id").asText();
+        String folderId = kept.path("parentReference").path("id").asString();
         folder = "/drives/" + driveId + "/items/" + folderId;
-        String keptKey = "drive_item:" + driveId + "/" + kept.path("id").asText();
+        String keptKey = "drive_item:" + driveId + "/" + kept.path("id").asString();
         pass(site(false));
         Map<String, Asset> first = core.assets();
         assertThat(first).containsKeys("site:" + siteId, "drive:" + driveId, keptKey);
         report("a full pass", first.size() + " rows, no error");
 
         JsonNode added = upload(files, driveId, "added.txt");
-        String addedKey = "drive_item:" + driveId + "/" + added.path("id").asText();
+        String addedKey = "drive_item:" + driveId + "/" + added.path("id").asString();
         pass(site(false));
         Map<String, Asset> second = core.assets();
         assertThat(second).containsKey(addedKey);
@@ -136,7 +136,7 @@ class MicrosoftLivePassIT {
         report("a second full pass, one file added", same + " of " + first.size()
                 + " rows at the same revision and fingerprint, no error");
 
-        graph.patch("/drives/" + driveId + "/items/" + added.path("id").asText(),
+        graph.patch("/drives/" + driveId + "/items/" + added.path("id").asString(),
                 Recordings.JSON.createObjectNode().put("name", "renamed.txt"));
         int renamed = passUntil(site(true), addedKey, row -> row.getTitle().equals("renamed.txt"));
         String folderKey = "drive_item:" + driveId + "/" + folderId;
@@ -167,7 +167,7 @@ class MicrosoftLivePassIT {
         report("a full directory pass", kinds(core.assets()) + ", no error");
         groupId = graph.post("/groups", Recordings.JSON.createObjectNode().put("displayName", name)
                 .put("mailNickname", name).put("description", name + LiveLeftovers.NOTE)
-                .put("mailEnabled", false).put("securityEnabled", true)).path("id").asText();
+                .put("mailEnabled", false).put("securityEnabled", true)).path("id").asString();
         groupLeft = true;
         String groupKey = "group:" + groupId;
         int seen = passUntil(changes, groupKey, row -> row.getTitle().equals(name));

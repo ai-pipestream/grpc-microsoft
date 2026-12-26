@@ -1,7 +1,7 @@
 package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.AuthMode;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -37,11 +37,11 @@ final class LiveLeftovers {
     static List<String> folders(String siteId, String prefix) throws IOException, InterruptedException {
         List<String> deleted = new ArrayList<>();
         try (GraphClient graph = client()) {
-            String driveId = graph.get("/sites/" + GraphPaths.site(siteId) + "/drive?$select=id").path("id").asText();
+            String driveId = graph.get("/sites/" + GraphPaths.site(siteId) + "/drive?$select=id").path("id").asString();
             for (JsonNode item : new GraphFiles(graph).childrenAll(driveId, "/")) {
-                String name = item.path("name").asText();
+                String name = item.path("name").asString();
                 if (item.has("folder") && name.startsWith(prefix)) {
-                    graph.delete("/drives/" + driveId + "/items/" + item.path("id").asText());
+                    graph.delete("/drives/" + driveId + "/items/" + item.path("id").asString());
                     deleted.add(name);
                 }
             }
@@ -60,8 +60,8 @@ final class LiveLeftovers {
         List<String> deleted = new ArrayList<>();
         for (JsonNode group : graph.get("/groups?$filter=startswith(displayName,'" + prefix
                 + "')&$select=id,displayName,description&$top=999").path("value")) {
-            if (group.path("description").asText("").endsWith(NOTE) && deleted(graph, group.path("id").asText())) {
-                deleted.add(group.path("displayName").asText());
+            if (group.path("description").asString("").endsWith(NOTE) && deleted(graph, group.path("id").asString())) {
+                deleted.add(group.path("displayName").asString());
             }
         }
         return deleted;

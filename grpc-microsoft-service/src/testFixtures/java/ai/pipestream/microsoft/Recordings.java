@@ -1,8 +1,9 @@
 package ai.pipestream.microsoft;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.net.http.HttpClient;
@@ -174,16 +175,16 @@ final class Recordings {
             return JSON.writeValueAsBytes(body.get("json"));
         }
         if (body.has("text")) {
-            return body.get("text").asText().getBytes(StandardCharsets.UTF_8);
+            return body.get("text").asString().getBytes(StandardCharsets.UTF_8);
         }
         if (body.has("base64")) {
-            return Base64.getDecoder().decode(body.get("base64").asText());
+            return Base64.getDecoder().decode(body.get("base64").asString());
         }
         if (body.has("blob")) {
-            byte[] blob = blobs.get(body.get("blob").asText());
+            byte[] blob = blobs.get(body.get("blob").asString());
             if (blob == null) {
                 throw new IOException("the scenario produced no content with sha256 "
-                        + body.get("blob").asText());
+                        + body.get("blob").asString());
             }
             return blob;
         }
@@ -270,7 +271,7 @@ final class Recordings {
     static HttpHeaders headers(JsonNode recorded) {
         Map<String, List<String>> map = new LinkedHashMap<>();
         for (Map.Entry<String, JsonNode> entry : recorded.properties()) {
-            map.put(entry.getKey(), List.of(entry.getValue().asText()));
+            map.put(entry.getKey(), List.of(entry.getValue().asString()));
         }
         return HttpHeaders.of(map, (name, value) -> true);
     }
@@ -316,7 +317,7 @@ final class Recordings {
     private static JsonNode parse(byte[] body) {
         try {
             return JSON.readTree(body);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             return null;
         }
     }

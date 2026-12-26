@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import ai.pipestream.microsoft.v1.ListItemRef;
 import ai.pipestream.microsoft.v1.SetSiteRoleInheritanceRequest;
 import ai.pipestream.microsoft.v1.SiteSecurable;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import org.junit.jupiter.api.AfterEach;
@@ -59,20 +59,20 @@ class MicrosoftLiveWatchIT {
     @Test
     void theRoleAssignmentsOfADeletedFileGoWithTheNextFullSweep() throws Exception {
         String siteId = System.getenv(MicrosoftConnectorConfig.ENV_SITE_ID).trim();
-        String driveId = graph.get("/sites/" + GraphPaths.site(siteId) + "/drive?$select=id").path("id").asText();
+        String driveId = graph.get("/sites/" + GraphPaths.site(siteId) + "/drive?$select=id").path("id").asString();
         JsonNode file = new GraphFiles(graph).upload(driveId, "/" + name, "watched.txt",
                 ("watched by " + name).getBytes(StandardCharsets.UTF_8), "text/plain");
-        folder = "/drives/" + driveId + "/items/" + file.path("parentReference").path("id").asText();
-        JsonNode ids = graph.get("/drives/" + driveId + "/items/" + file.path("id").asText()
+        folder = "/drives/" + driveId + "/items/" + file.path("parentReference").path("id").asString();
+        JsonNode ids = graph.get("/drives/" + driveId + "/items/" + file.path("id").asString()
                 + "?$select=sharepointIds").path("sharepointIds");
-        String listId = ids.path("listId").asText();
-        String listItemId = ids.path("listItemId").asText();
+        String listId = ids.path("listId").asString();
+        String listItemId = ids.path("listItemId").asString();
         stack.core().invoke("set_site_role_inheritance", SetSiteRoleInheritanceRequest.newBuilder()
                 .setSecurable(SiteSecurable.newBuilder().setListItem(ListItemRef.newBuilder().setSiteId(siteId)
                         .setListId(listId).setItemId(listItemId))).build());
 
         new FullSweepWatch(stack.core(), POLL, INTERVAL, MicrosoftLiveWatchIT::report).run(
-                new FullSweepWatch.SharedFile("drive_item:" + driveId + "/" + file.path("id").asText(), listId,
+                new FullSweepWatch.SharedFile("drive_item:" + driveId + "/" + file.path("id").asString(), listId,
                         listItemId),
                 () -> {
                     graph.delete(folder);

@@ -177,7 +177,7 @@ class SharedHttpClientTest {
     @Test
     void closingTheServiceShutsDownTheSharedHttpClient() throws Exception {
         MicrosoftSessions.Session session = service.sessions().session();
-        assertThat(session.graph().get("/sites/root").path("id").asText()).isEqualTo("site-1");
+        assertThat(session.graph().get("/sites/root").path("id").asString()).isEqualTo("site-1");
         assertThat(shared.shutdowns()).isZero();
 
         service.close();
@@ -217,13 +217,13 @@ class SharedHttpClientTest {
     @Test
     void aGraphClientOnAGivenTransportShutsNothingDown() throws Exception {
         GraphClient client = new GraphClient(base, () -> "token", AuthMode.AUTH_MODE_APPLICATION, shared::send);
-        assertThat(client.get("/sites/root").path("id").asText()).isEqualTo("site-1");
+        assertThat(client.get("/sites/root").path("id").asString()).isEqualTo("site-1");
 
         client.sibling(base + "/sites/Team/_api", () -> "token").close();
         client.close();
 
         assertThat(shared.shutdowns()).isZero();
-        assertThat(client.get("/sites/root").path("id").asText()).isEqualTo("site-1");
+        assertThat(client.get("/sites/root").path("id").asString()).isEqualTo("site-1");
         assertThat(shared.sends()).isEqualTo(received.get()).isEqualTo(2);
     }
 
@@ -231,10 +231,10 @@ class SharedHttpClientTest {
     void aGraphClientShutsDownTheHttpClientItMade() throws Exception {
         GraphClient client = new GraphClient(base, () -> "token");
         GraphClient sibling = client.sibling(base + "/sites/Team/_api", () -> "token");
-        assertThat(client.get("/sites/root").path("id").asText()).isEqualTo("site-1");
+        assertThat(client.get("/sites/root").path("id").asString()).isEqualTo("site-1");
 
         sibling.close();
-        assertThat(client.get("/sites/root").path("id").asText()).isEqualTo("site-1");
+        assertThat(client.get("/sites/root").path("id").asString()).isEqualTo("site-1");
 
         client.close();
         assertThatThrownBy(() -> client.get("/sites/root")).isInstanceOf(IOException.class);

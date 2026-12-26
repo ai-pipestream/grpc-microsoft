@@ -2,8 +2,9 @@ package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.ChangeNotification;
 import ai.pipestream.microsoft.v1.LifecycleEvent;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.google.protobuf.Timestamp;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -136,13 +137,14 @@ final class NotificationReceiver implements AutoCloseable {
                 exchange.sendResponseHeaders(413, -1);
                 return;
             }
-            int accepted;
+            JsonNode envelope;
             try {
-                accepted = accept(JSON.readTree(raw));
-            } catch (IOException e) {
+                envelope = JSON.readTree(raw);
+            } catch (JacksonException e) {
                 exchange.sendResponseHeaders(400, -1);
                 return;
             }
+            int accepted = accept(envelope);
             LOG.log(System.Logger.Level.DEBUG, "accepted {0} notifications", accepted);
             exchange.sendResponseHeaders(202, -1);
         }
@@ -153,7 +155,7 @@ final class NotificationReceiver implements AutoCloseable {
         tap.accept(envelope);
         int accepted = 0;
         for (JsonNode item : envelope.path("value")) {
-            byte[] state = item.path("clientState").asText("").getBytes(StandardCharsets.UTF_8);
+            byte[] state = item.path("clientState").asString("").getBytes(StandardCharsets.UTF_8);
             if (!MessageDigest.isEqual(state, clientState)) {
                 LOG.log(System.Logger.Level.WARNING, "dropped a notification with a wrong clientState");
                 continue;
@@ -166,16 +168,16 @@ final class NotificationReceiver implements AutoCloseable {
 
     static ChangeNotification notification(JsonNode item, Instant receivedAt) {
         ChangeNotification.Builder out = ChangeNotification.newBuilder()
-                .setSubscriptionId(item.path("subscriptionId").asText(""))
-                .setChangeType(GraphSubscriptions.changeType(item.path("changeType").asText("")))
-                .setResource(item.path("resource").asText(""))
-                .setTenantId(item.path("tenantId").asText(""))
-                .setLifecycleEvent(lifecycle(item.path("lifecycleEvent").asText("")))
-                .setResourceId(item.path("resourceData").path("id").asText(""))
+                .setSubscriptionId(item.path("subscriptionId").asString(""))
+                .setChangeType(GraphSubscriptions.changeType(item.path("changeType").asString("")))
+                .setResource(item.path("resource").asString(""))
+                .setTenantId(item.path("tenantId").asString(""))
+                .setLifecycleEvent(lifecycle(item.path("lifecycleEvent").asString("")))
+                .setResourceId(item.path("resourceData").path("id").asString(""))
                 .setReceivedAt(Timestamp.newBuilder().setSeconds(receivedAt.getEpochSecond())
                         .setNanos(receivedAt.getNano()));
         Timestamp expires = GraphSubscriptions.timestamp(
-                item.path("subscriptionExpirationDateTime").asText(""));
+                item.path("subscriptionExpirationDateTime").asString(""));
         if (expires != null) {
             out.setSubscriptionExpirationDateTime(expires);
         }

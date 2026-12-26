@@ -1,6 +1,6 @@
 package ai.pipestream.microsoft;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -65,20 +65,20 @@ class RecordingScrubberTest {
                  "size":12,"value":[{"id":"%s"}]}
                 """.formatted(ITEM, GUID_A, ITEM)));
 
-        assertThat(scrubbed.path("@odata.context").asText())
+        assertThat(scrubbed.path("@odata.context").asString())
                 .isEqualTo("https://graph.microsoft.com/v1.0/$metadata#drives");
         assertThat(scrubbed.has("fields@odata.context")).isTrue();
-        assertThat(scrubbed.path("id").asText()).isEqualTo("item-0001");
-        assertThat(scrubbed.path("value").path(0).path("id").asText()).isEqualTo("item-0001");
-        assertThat(scrubbed.path("displayName").asText()).isEqualTo("pipestream-live-write-1");
-        assertThat(scrubbed.path("webUrl").asText()).startsWith(RecordingScrubber.URL_PREFIX);
+        assertThat(scrubbed.path("id").asString()).isEqualTo("item-0001");
+        assertThat(scrubbed.path("value").path(0).path("id").asString()).isEqualTo("item-0001");
+        assertThat(scrubbed.path("displayName").asString()).isEqualTo("pipestream-live-write-1");
+        assertThat(scrubbed.path("webUrl").asString()).startsWith(RecordingScrubber.URL_PREFIX);
         JsonNode user = scrubbed.path("createdBy").path("user");
-        assertThat(user.path("displayName").asText()).isEqualTo("Identity 1");
-        assertThat(user.path("email").asText()).isEqualTo("email-1@example.invalid");
-        assertThat(user.path("id").asText()).startsWith(RecordingScrubber.GUID_PREFIX);
-        assertThat(scrubbed.path("createdBy").path("application").path("displayName").asText())
+        assertThat(user.path("displayName").asString()).isEqualTo("Identity 1");
+        assertThat(user.path("email").asString()).isEqualTo("email-1@example.invalid");
+        assertThat(user.path("id").asString()).startsWith(RecordingScrubber.GUID_PREFIX);
+        assertThat(scrubbed.path("createdBy").path("application").path("displayName").asString())
                 .isEqualTo("Identity 2");
-        assertThat(scrubbed.path("lastModifiedBy").path("user").path("displayName").asText())
+        assertThat(scrubbed.path("lastModifiedBy").path("user").path("displayName").asString())
                 .isEqualTo("Identity 1");
         assertThat(scrubbed.path("size").asInt()).isEqualTo(12);
         assertThat(RecordingScrubber.violations(scrubbed.toString())).isEmpty();
@@ -100,8 +100,8 @@ class RecordingScrubberTest {
         JsonNode scrubbed = scrubber.json(Recordings.JSON.readTree("""
                 {"value":[{"id":"aTowIy5mfG1lbWJlcnNoaXB8c29tZW9uZQ","roles":["write"]},
                           {"id":"7","name":"kept"}]}"""));
-        assertThat(scrubbed.path("value").path(0).path("id").asText()).isEqualTo("permission-0001");
-        assertThat(scrubbed.path("value").path(1).path("id").asText()).isEqualTo("7");
+        assertThat(scrubbed.path("value").path(0).path("id").asString()).isEqualTo("permission-0001");
+        assertThat(scrubbed.path("value").path(1).path("id").asString()).isEqualTo("7");
     }
 
     @Test
@@ -112,9 +112,9 @@ class RecordingScrubberTest {
                 {"value":[{"id":"%s","roles":["read"],"shareId":"%s","link":{"scope":"existingAccess"}}]}"""
                 .formatted(GUID_A, GUID_A)));
 
-        String name = item.path("sharepointIds").path("listItemUniqueId").asText();
-        assertThat(links.path("value").path(0).path("id").asText()).isEqualTo(name);
-        assertThat(links.path("value").path(0).path("shareId").asText()).isEqualTo(name);
+        String name = item.path("sharepointIds").path("listItemUniqueId").asString();
+        assertThat(links.path("value").path(0).path("id").asString()).isEqualTo(name);
+        assertThat(links.path("value").path(0).path("shareId").asString()).isEqualTo(name);
         assertThat(scrubber.json(Recordings.JSON.readTree("""
                 {"sharepointIds":{"listItemUniqueId":"%s"}}""".formatted(GUID_A)))).isEqualTo(item);
     }
@@ -127,11 +127,11 @@ class RecordingScrubberTest {
                           {"id":"aTowIy5mfG1lbWJlcnNoaXB8c29tZW9uZQ","roles":["write"],
                            "shareId":"aTowIy5mfG1lbWJlcnNoaXB8c29tZW9uZQ"}]}""".formatted(GUID_A, share)));
 
-        assertThat(scrubbed.path("value").path(0).path("shareId").asText()).isEqualTo("share-0001");
+        assertThat(scrubbed.path("value").path(0).path("shareId").asString()).isEqualTo("share-0001");
         assertThat(scrubber.text(GRAPH + "/shares/" + share + "/permission/grant"))
                 .isEqualTo(GRAPH + "/shares/share-0001/permission/grant");
-        assertThat(scrubbed.path("value").path(1).path("shareId").asText())
-                .isEqualTo(scrubbed.path("value").path(1).path("id").asText());
+        assertThat(scrubbed.path("value").path(1).path("shareId").asString())
+                .isEqualTo(scrubbed.path("value").path(1).path("id").asString());
         assertThat(RecordingScrubber.violations("\"shareId\":\"" + share + "\""))
                 .containsExactly("encoded sharing URL");
         assertThat(RecordingScrubber.violations(scrubbed.toString())).isEmpty();
@@ -148,16 +148,16 @@ class RecordingScrubberTest {
                  {"Id":22,"LoginName":"SharingLinks and more","Title":"SharingLinks and more"}],
                  "UniqueId":"%1$s"}""".formatted(GUID_A, GUID_B)));
 
-        String item = scrubbed.path("UniqueId").asText();
+        String item = scrubbed.path("UniqueId").asString();
         JsonNode link = scrubbed.path("value").path(0);
         assertThat(item).startsWith(RecordingScrubber.GUID_PREFIX);
-        assertThat(link.path("LoginName").asText()).startsWith("SharingLinks." + item + ".OrganizationView.")
+        assertThat(link.path("LoginName").asString()).startsWith("SharingLinks." + item + ".OrganizationView.")
                 .doesNotContain(GUID_B);
-        assertThat(link.path("Title").asText()).isEqualTo(link.path("LoginName").asText());
-        assertThat(link.path("Description").asText()).isEqualTo("Principal 1");
-        assertThat(scrubbed.path("value").path(1).path("LoginName").asText())
+        assertThat(link.path("Title").asString()).isEqualTo(link.path("LoginName").asString());
+        assertThat(link.path("Description").asString()).isEqualTo("Principal 1");
+        assertThat(scrubbed.path("value").path(1).path("LoginName").asString())
                 .isEqualTo("Limited Access System Group For List " + item);
-        assertThat(scrubbed.path("value").path(2).path("LoginName").asText()).isEqualTo("Principal 2");
+        assertThat(scrubbed.path("value").path(2).path("LoginName").asString()).isEqualTo("Principal 2");
         assertThat(RecordingScrubber.violations(scrubbed.toString())).isEmpty();
     }
 
@@ -197,47 +197,47 @@ class RecordingScrubberTest {
                 {"id":"u1","displayName":"Ada Lovelace","userPrincipalName":"ada@contoso.com",
                  "jobTitle":"Engineer","businessPhones":["+1 555 0100"],"userType":"Member",
                  "createdDateTime":"2024-01-02T03:04:05Z","mail":null}"""));
-        assertThat(user.path("displayName").asText()).isEqualTo("Directory value 1");
-        assertThat(user.path("userPrincipalName").asText()).isEqualTo("email-1@example.invalid");
-        assertThat(user.path("jobTitle").asText()).isEqualTo("Directory value 2");
-        assertThat(user.path("businessPhones").path(0).asText()).isEqualTo("Directory value 3");
-        assertThat(user.path("userType").asText()).isEqualTo("Member");
-        assertThat(user.path("createdDateTime").asText()).isEqualTo("2024-01-02T03:04:05Z");
+        assertThat(user.path("displayName").asString()).isEqualTo("Directory value 1");
+        assertThat(user.path("userPrincipalName").asString()).isEqualTo("email-1@example.invalid");
+        assertThat(user.path("jobTitle").asString()).isEqualTo("Directory value 2");
+        assertThat(user.path("businessPhones").path(0).asString()).isEqualTo("Directory value 3");
+        assertThat(user.path("userType").asString()).isEqualTo("Member");
+        assertThat(user.path("createdDateTime").asString()).isEqualTo("2024-01-02T03:04:05Z");
         assertThat(user.path("mail").isNull()).isTrue();
 
         JsonNode group = scrubber.json(Recordings.JSON.readTree("""
                 {"Id":5,"LoginName":"Team Owners","Title":"Team Owners","OwnerTitle":"Team Owners",
                  "Description":"Owners of Team","PrincipalType":8}"""));
-        assertThat(group.path("Title").asText()).isEqualTo("Principal 1");
-        assertThat(group.path("LoginName").asText()).isEqualTo("Principal 1");
-        assertThat(group.path("OwnerTitle").asText()).isEqualTo("Principal 1");
-        assertThat(group.path("Description").asText()).isEqualTo("Principal 2");
+        assertThat(group.path("Title").asString()).isEqualTo("Principal 1");
+        assertThat(group.path("LoginName").asString()).isEqualTo("Principal 1");
+        assertThat(group.path("OwnerTitle").asString()).isEqualTo("Principal 1");
+        assertThat(group.path("Description").asString()).isEqualTo("Principal 2");
         JsonNode own = scrubber.json(Recordings.JSON.readTree("""
                 {"Id":31,"LoginName":"pipestream-live-write-1-group","Title":"pipestream-live-write-1-group",
                  "OwnerTitle":"Team Owners","PrincipalType":8}"""));
-        assertThat(own.path("Title").asText()).isEqualTo("pipestream-live-write-1-group");
-        assertThat(own.path("LoginName").asText()).isEqualTo("pipestream-live-write-1-group");
-        assertThat(own.path("OwnerTitle").asText()).isEqualTo("Principal 1");
+        assertThat(own.path("Title").asString()).isEqualTo("pipestream-live-write-1-group");
+        assertThat(own.path("LoginName").asString()).isEqualTo("pipestream-live-write-1-group");
+        assertThat(own.path("OwnerTitle").asString()).isEqualTo("Principal 1");
         JsonNode made = scrubber.json(Recordings.JSON.readTree("""
                 {"id":"g1","displayName":"pipestream-live-write-1-entra",
                  "mailNickname":"pipestream-live-write-1-entra","securityEnabled":true,
                  "description":"pipestream-live-write-1-entra created by a live test run",
                  "securityIdentifier":"S-1-12-1-1"}"""));
-        assertThat(made.path("displayName").asText()).isEqualTo("pipestream-live-write-1-entra");
-        assertThat(made.path("mailNickname").asText()).isEqualTo("pipestream-live-write-1-entra");
-        assertThat(made.path("description").asText())
+        assertThat(made.path("displayName").asString()).isEqualTo("pipestream-live-write-1-entra");
+        assertThat(made.path("mailNickname").asString()).isEqualTo("pipestream-live-write-1-entra");
+        assertThat(made.path("description").asString())
                 .isEqualTo("pipestream-live-write-1-entra created by a live test run");
-        assertThat(made.path("securityIdentifier").asText()).isEqualTo("Directory value 4");
+        assertThat(made.path("securityIdentifier").asString()).isEqualTo("Directory value 4");
         JsonNode member = scrubber.json(Recordings.JSON.readTree("""
                 {"Id":9,"LoginName":"i:0#.f|membership|ada@contoso.com","Title":"Ada Lovelace",
                  "UserId":{"NameId":"100320012345abcd","NameIdIssuer":"urn:federation:microsoftonline"}}"""));
-        assertThat(member.path("LoginName").asText())
+        assertThat(member.path("LoginName").asString())
                 .isEqualTo("i:0#.f|membership|email-1@example.invalid");
-        assertThat(member.path("Title").asText()).isEqualTo("Principal 3");
-        assertThat(member.path("UserId").path("NameId").asText()).isEqualTo("nameid-0001");
+        assertThat(member.path("Title").asString()).isEqualTo("Principal 3");
+        assertThat(member.path("UserId").path("NameId").asString()).isEqualTo("nameid-0001");
         String objectId = "1b4e28ba-2fa1-41d2-883f-0016d3cca427";
         assertThat(scrubber.json(Recordings.JSON.readTree("{\"AadObjectId\":{\"NameId\":\"" + objectId + "\"}}"))
-                .path("AadObjectId").path("NameId").asText()).isEqualTo(scrubber.text(objectId)).isNotEqualTo(objectId);
+                .path("AadObjectId").path("NameId").asString()).isEqualTo(scrubber.text(objectId)).isNotEqualTo(objectId);
     }
 
     @Test
@@ -246,19 +246,19 @@ class RecordingScrubberTest {
                 {"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#users(id,displayName)",
                  "value":[{"id":"u1","displayName":"Ada Lovelace"},
                           {"id":"u2","@removed":{"reason":"changed"}}]}"""));
-        assertThat(users.path("value").path(0).path("displayName").asText())
+        assertThat(users.path("value").path(0).path("displayName").asString())
                 .isEqualTo("Directory value 1");
-        assertThat(users.path("value").path(1).path("@removed").path("reason").asText())
+        assertThat(users.path("value").path(1).path("@removed").path("reason").asString())
                 .isEqualTo("changed");
         JsonNode groups = scrubber.json(Recordings.JSON.readTree("""
                 {"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#groups",
                  "value":[{"id":"g1","description":"Payroll team"}]}"""));
-        assertThat(groups.path("value").path(0).path("description").asText())
+        assertThat(groups.path("value").path(0).path("description").asString())
                 .isEqualTo("Directory value 2");
         JsonNode drives = scrubber.json(Recordings.JSON.readTree("""
                 {"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#drives",
                  "value":[{"id":"d1","name":"Documents"}]}"""));
-        assertThat(drives.path("value").path(0).path("name").asText()).isEqualTo("Documents");
+        assertThat(drives.path("value").path(0).path("name").asString()).isEqualTo("Documents");
     }
 
     @Test
@@ -286,7 +286,7 @@ class RecordingScrubberTest {
                   {"id":"0f8fad5b-d9cb-469f-a165-70867728950e","displayName":"Contoso Connector"}}]}]}"""
                 .formatted(id)));
 
-        assertThat(listed.path("value").path(0).path("id").asText()).isEqualTo("permission-0001");
+        assertThat(listed.path("value").path(0).path("id").asString()).isEqualTo("permission-0001");
         assertThat(scrubber.text("https://graph.microsoft.com/v1.0/sites/s/permissions/" + id))
                 .isEqualTo("https://graph.microsoft.com/v1.0/sites/s/permissions/permission-0001");
         assertThat(RecordingScrubber.violations("\"id\" : \"" + id + "\""))
@@ -301,10 +301,10 @@ class RecordingScrubberTest {
                 {"Title":"kept","PsPerson":"Ada Lovelace","PsPersonLookupId":"6",
                  "PsPeople":[{"LookupId":6,"LookupValue":"Ada Lovelace","Email":"ada@contoso.com"}]}"""));
 
-        assertThat(fields.path("Title").asText()).isEqualTo("kept");
-        assertThat(fields.path("PsPersonLookupId").asText()).isEqualTo("6");
-        assertThat(fields.path("PsPerson").asText()).isEqualTo("Lookup value 1");
-        assertThat(fields.path("PsPeople").path(0).path("LookupValue").asText())
+        assertThat(fields.path("Title").asString()).isEqualTo("kept");
+        assertThat(fields.path("PsPersonLookupId").asString()).isEqualTo("6");
+        assertThat(fields.path("PsPerson").asString()).isEqualTo("Lookup value 1");
+        assertThat(fields.path("PsPeople").path(0).path("LookupValue").asString())
                 .isEqualTo("Lookup value 1");
         assertThat(fields.toString()).doesNotContain("Ada").doesNotContain("contoso");
     }
@@ -357,15 +357,15 @@ class RecordingScrubberTest {
                   "SharedWithUsers":[{"Name":"Grace Hopper","Email":"grace@contoso.com"}]}]}"""));
 
         JsonNode change = scrubbed.path("value").get(0);
-        String list = change.path("ListId").asText();
-        assertThat(change.path("odata.type").asText()).isEqualTo("SP.ChangeItem");
-        assertThat(change.path("Time").asText()).isEqualTo("2026-11-24T17:00:00Z");
+        String list = change.path("ListId").asString();
+        assertThat(change.path("odata.type").asString()).isEqualTo("SP.ChangeItem");
+        assertThat(change.path("Time").asString()).isEqualTo("2026-11-24T17:00:00Z");
         assertThat(change.path("ChangeType").asInt()).isEqualTo(17);
         assertThat(change.path("ItemId").asInt()).isEqualTo(4);
         assertThat(list).startsWith(RecordingScrubber.GUID_PREFIX);
-        assertThat(change.path("ChangeToken").path("StringValue").asText())
+        assertThat(change.path("ChangeToken").path("StringValue").asString())
                 .isEqualTo("1;3;" + list + ";638000000000000000;42");
-        assertThat(change.path("EditorEmailHint").asText()).isEqualTo("email-1@example.invalid");
+        assertThat(change.path("EditorEmailHint").asString()).isEqualTo("email-1@example.invalid");
         assertThat(scrubbed.toString()).doesNotContain("Ada", "Board", "Papers", "Grace", "contoso", "0x0100AB");
         assertThat(RecordingScrubber.violations(scrubbed.toString())).isEmpty();
     }

@@ -1,10 +1,10 @@
 package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.AuthMode;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
-import java.io.IOException;
 import java.util.Base64;
 
 /**
@@ -39,13 +39,13 @@ final class GraphTokens {
         JsonNode claims;
         try {
             claims = JSON.readTree(Base64.getUrlDecoder().decode(token.substring(first + 1, second)));
-        } catch (IOException | IllegalArgumentException e) {
+        } catch (JacksonException | IllegalArgumentException e) {
             return AuthMode.AUTH_MODE_UNSPECIFIED;
         }
         if (claims == null || !claims.isObject()) {
             return AuthMode.AUTH_MODE_UNSPECIFIED;
         }
-        if ("app".equalsIgnoreCase(claims.path("idtyp").asText(""))) {
+        if ("app".equalsIgnoreCase(claims.path("idtyp").asString(""))) {
             return AuthMode.AUTH_MODE_APPLICATION;
         }
         if (claims.hasNonNull("scp")) {

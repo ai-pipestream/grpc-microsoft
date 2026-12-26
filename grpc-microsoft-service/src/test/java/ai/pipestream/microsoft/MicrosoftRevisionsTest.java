@@ -9,7 +9,7 @@ import ai.pipestream.microsoft.v1.ListItem;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
 import ai.pipestream.microsoft.v1.PublicationFacet;
 import ai.pipestream.microsoft.v1.SharePointList;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.google.protobuf.Timestamp;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -153,17 +153,17 @@ class MicrosoftRevisionsTest {
         for (Path scenario : scenarios) {
             for (Path file : Recordings.exchanges(scenario)) {
                 JsonNode exchange = Recordings.JSON.readTree(file.toFile());
-                String url = exchange.path("request").path("url").asText();
+                String url = exchange.path("request").path("url").asString();
                 JsonNode body = exchange.path("response").path("body").path("json");
                 boolean entityRead = url.contains("/drives/") && (url.contains("/delta?")
                         || url.contains("$select=" + GraphPaths.driveItemSelect(false)));
-                if (!exchange.path("request").path("method").asText().equals("GET") || !entityRead) {
+                if (!exchange.path("request").path("method").asString().equals("GET") || !entityRead) {
                     continue;
                 }
                 Iterable<JsonNode> answered = body.path("value").isArray() ? body.path("value") : List.of(body);
                 for (JsonNode node : answered) {
-                    String driveId = node.path("parentReference").path("driveId").asText();
-                    if (node.path("eTag").asText().isEmpty() || driveId.isEmpty()) {
+                    String driveId = node.path("parentReference").path("driveId").asString();
+                    if (node.path("eTag").asString().isEmpty() || driveId.isEmpty()) {
                         continue;
                     }
                     routes.add(url.contains("/delta") ? "delta" : url.contains("/children") ? "children" : "item");

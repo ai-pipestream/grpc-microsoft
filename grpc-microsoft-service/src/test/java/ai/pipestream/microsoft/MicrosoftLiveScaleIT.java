@@ -12,7 +12,7 @@ import ai.pipestream.integration.v1.SinkBinding;
 import ai.pipestream.integration.v1.SinkDelivery;
 import ai.pipestream.integration.v1.StartExtractRequest;
 import ai.pipestream.microsoft.v1.ExtractOptions;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.google.protobuf.Any;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -77,7 +77,7 @@ class MicrosoftLiveScaleIT {
             security = open.security();
             GraphFiles files = new GraphFiles(graph);
             String driveId = graph.get("/sites/" + GraphPaths.site(MicrosoftConnectorConfig.fromEnvironment()
-                    .siteId()) + "/drive?$select=id").path("id").asText();
+                    .siteId()) + "/drive?$select=id").path("id").asString();
             report("Scale proof with " + FILES + " numbered files" + (security ? ", with security" : ""));
             seed(files, driveId);
             bind();
@@ -249,7 +249,7 @@ class MicrosoftLiveScaleIT {
     /** Times Graph alone: a few seeded files downloaded one after another, without connector, core or sink. */
     private static void downloads(GraphFiles files, String driveId) throws IOException, InterruptedException {
         List<String> ids = files.childrenAll(driveId, "/" + ScaleFiles.ROOT + "/" + ScaleFiles.section(0)).stream()
-                .limit(DOWNLOADS).map(item -> item.path("id").asText()).toList();
+                .limit(DOWNLOADS).map(item -> item.path("id").asString()).toList();
         long started = System.nanoTime();
         for (String id : ids) {
             files.download(driveId, id);
@@ -260,8 +260,8 @@ class MicrosoftLiveScaleIT {
     /** The names of the top-level fields whose values differ between two answers. */
     private static Set<String> differing(JsonNode before, JsonNode after) {
         Set<String> names = new TreeSet<>();
-        before.fieldNames().forEachRemaining(names::add);
-        after.fieldNames().forEachRemaining(names::add);
+        names.addAll(before.propertyNames());
+        names.addAll(after.propertyNames());
         names.removeIf(name -> before.path(name).equals(after.path(name)));
         return names;
     }

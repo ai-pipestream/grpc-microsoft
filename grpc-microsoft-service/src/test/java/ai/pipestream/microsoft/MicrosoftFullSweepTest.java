@@ -1,7 +1,7 @@
 package ai.pipestream.microsoft;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
@@ -19,14 +19,14 @@ class MicrosoftFullSweepTest {
         JsonNode ids = file.path("sharepointIds");
         try (CorePasses core = CorePasses.over(graph)) {
             new FullSweepWatch(core, Duration.ofMillis(100), Duration.ofSeconds(4), (step, result) -> { }).run(
-                    new FullSweepWatch.SharedFile("drive_item:" + graph.driveId() + "/" + file.path("id").asText(),
-                            ids.path("listId").asText(), ids.path("listItemId").asText()),
+                    new FullSweepWatch.SharedFile("drive_item:" + graph.driveId() + "/" + file.path("id").asString(),
+                            ids.path("listId").asString(), ids.path("listItemId").asString()),
                     () -> {
                         graph.settle();
                         graph.delete(file);
                         graph.edit("/items?$select=Id,HasUniqueRoleAssignments", body -> ((ArrayNode) body
-                                .path("value")).removeIf(item -> item.path("Id").asText()
-                                        .equals(ids.path("listItemId").asText())));
+                                .path("value")).removeIf(item -> item.path("Id").asString()
+                                        .equals(ids.path("listItemId").asString())));
                     });
         }
     }

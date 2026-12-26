@@ -244,7 +244,7 @@ final class MicrosoftWrite implements WriteTarget {
         } else {
             ContentUpload.Stored stored = upload.send(route, patch.getName(), conflict, "",
                     header.getContent().getMediaType(), header.getContent().getSizeBytes(), content);
-            itemId = stored.item().path("id").asText("");
+            itemId = stored.item().path("id").asString("");
             receipt.setContentBytes(stored.bytes());
         }
         if (fields != null) {

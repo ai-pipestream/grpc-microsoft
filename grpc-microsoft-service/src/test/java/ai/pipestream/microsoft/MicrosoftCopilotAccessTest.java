@@ -2,9 +2,9 @@ package ai.pipestream.microsoft;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -43,10 +43,10 @@ class MicrosoftCopilotAccessTest {
     void start() throws Exception {
         graph = new RecordedGraph("security-pass", "security-pass-resumed");
         JsonNode file = graph.driveItem("shared.txt");
-        shared = graph.driveId() + "/" + file.path("id").asText();
-        sharedAssignments = "/items(" + file.path("sharepointIds").path("listItemId").asText() + ")/roleassignments";
+        shared = graph.driveId() + "/" + file.path("id").asString();
+        sharedAssignments = "/items(" + file.path("sharepointIds").path("listItemId").asString() + ")/roleassignments";
         graph.edit("/_api/web/siteusers?", body ->
-                admin = body.path("value").path(0).path("AadObjectId").path("NameId").asText());
+                admin = body.path("value").path(0).path("AadObjectId").path("NameId").asString());
         core = CorePasses.over(graph);
         agent = new CopilotAgent(TestTransport.PLAINTEXT, core.target(), CorePasses.CONNECTION);
     }
@@ -114,7 +114,7 @@ class MicrosoftCopilotAccessTest {
     void aGrantAndItsRemovalReachTheNextCrawls() {
         CrawlCheckpoint checkpoint = settled();
         graph.edit(sharedAssignments, body -> {
-            ObjectNode granted = StreamSupport.stream(body.path("value").spliterator(), false)
+            ObjectNode granted = (ObjectNode) StreamSupport.stream(body.path("value").spliterator(), false)
                     .filter(node -> node.path("PrincipalId").asInt() == VISITORS).findFirst().orElseThrow()
                     .deepCopy();
             granted.put("PrincipalId", 77);

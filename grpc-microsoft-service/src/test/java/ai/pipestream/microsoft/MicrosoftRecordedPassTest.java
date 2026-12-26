@@ -10,7 +10,7 @@ import ai.pipestream.integration.v1.ScopeCursor;
 import ai.pipestream.microsoft.v1.CrawlCursor;
 import ai.pipestream.microsoft.v1.DriveItemInclude;
 import ai.pipestream.microsoft.v1.ExtractOptions;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import java.io.IOException;
@@ -43,8 +43,8 @@ class MicrosoftRecordedPassTest {
         graph = recorded();
         coverageList = graph.listId(MicrosoftLiveFixtureIT.LIST_NAME);
         writeList = graph.listId(WriteScenarios.NAME_PREFIX);
-        driveItems = (int) graph.driveItems().stream().map(item -> item.path("id").asText()).distinct().count();
-        sampleFile = graph.driveItem(MicrosoftLiveFixtureIT.FILE_NAME).path("id").asText();
+        driveItems = (int) graph.driveItems().stream().map(item -> item.path("id").asString()).distinct().count();
+        sampleFile = graph.driveItem(MicrosoftLiveFixtureIT.FILE_NAME).path("id").asString();
     }
 
     private static RecordedGraph recorded() throws IOException {
@@ -182,8 +182,8 @@ class MicrosoftRecordedPassTest {
     void anItemWhosePermissionsMovedAndCannotBeReadHoldsItsDriveBack() throws Exception {
         RecordedGraph.Pass first = graph.extract(secured().build(), PLAIN);
         JsonNode shared = graph.driveItem("shared.txt");
-        String listItemId = shared.path("sharepointIds").path("listItemId").asText();
-        graph.leaveOut(shared.path("id").asText());
+        String listItemId = shared.path("sharepointIds").path("listItemId").asString();
+        graph.leaveOut(shared.path("id").asString());
         graph.fault("/items/" + listItemId + "/driveItem", RecordedGraph.FORBIDDEN, ALWAYS);
 
         RecordedGraph.Pass second = graph.extract(after(first), PLAIN);

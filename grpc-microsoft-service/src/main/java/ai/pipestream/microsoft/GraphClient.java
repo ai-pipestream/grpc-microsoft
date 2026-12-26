@@ -1,11 +1,12 @@
 package ai.pipestream.microsoft;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import ai.pipestream.microsoft.v1.AuthMode;
 import ai.pipestream.server.TextScan;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -806,11 +807,7 @@ public final class GraphClient implements AutoCloseable {
         if (response.statusCode() >= 400) {
             throw error(response, response.body());
         }
-        String body = response.body();
-        if (body == null || body.isBlank()) {
-            return JSON.createObjectNode();
-        }
-        return JSON.readTree(body);
+        return parse(response.body());
     }
 
     /**
@@ -947,7 +944,7 @@ public final class GraphClient implements AutoCloseable {
         for (JsonNode response : answer.path("responses")) {
             int index;
             try {
-                index = Integer.parseInt(response.path("id").asText(""));
+                index = Integer.parseInt(response.path("id").asString(""));
             } catch (NumberFormatException e) {
                 continue;
             }
@@ -979,7 +976,7 @@ public final class GraphClient implements AutoCloseable {
     private static String header(JsonNode headers, String name) {
         for (Map.Entry<String, JsonNode> entry : headers.properties()) {
             if (entry.getKey().equalsIgnoreCase(name)) {
-                return entry.getValue().asText("");
+                return entry.getValue().asString("");
             }
         }
         return "";
@@ -1040,13 +1037,13 @@ public final class GraphClient implements AutoCloseable {
         long deadline = System.nanoTime() + timeout.toNanos();
         while (true) {
             JsonNode operation = get(operationUrl);
-            String status = operation.path("status").asText("");
+            String status = operation.path("status").asString("");
             if (status.equalsIgnoreCase("completed")) {
                 return operation;
             }
             if (status.equalsIgnoreCase("failed")) {
                 throw new GraphApiException(GraphApiException.NO_HTTP_STATUS, "operationFailed",
-                        operation.path("error").path("message").asText("operation failed"),
+                        operation.path("error").path("message").asString("operation failed"),
                         operation.toString());
             }
             if (System.nanoTime() >= deadline) {
@@ -1299,11 +1296,20 @@ public final class GraphClient implements AutoCloseable {
         return parse(body);
     }
 
+    /**
+     * Parses an answer's body; an empty object when it has none. An answer that is not
+     * JSON is a failure of the call, like a dropped connection, so the parser's unchecked
+     * {@link JacksonException} is rethrown as an {@link IOException}.
+     */
     private static JsonNode parse(String body) throws IOException {
         if (body == null || body.isBlank()) {
             return JSON.createObjectNode();
         }
-        return JSON.readTree(body);
+        try {
+            return JSON.readTree(body);
+        } catch (JacksonException e) {
+            throw new IOException("the answer is not JSON: " + e.getMessage(), e);
+        }
     }
 
     /** {@code Retry-After} in seconds from now; -1 when absent or neither seconds nor an HTTP date. */
@@ -1355,11 +1361,11 @@ public final class GraphClient implements AutoCloseable {
             JsonNode node = JSON.readTree(body);
             JsonNode sharePoint = node.path("odata.error");
             if (sharePoint.isObject()) {
-                code = sharePoint.path("code").asText("");
-                message = sharePoint.path("message").path("value").asText(message);
+                code = sharePoint.path("code").asString("");
+                message = sharePoint.path("message").path("value").asString(message);
             } else {
-                code = node.path("error").path("code").asText("");
-                message = node.path("error").path("message").asText(message);
+                code = node.path("error").path("code").asString("");
+                message = node.path("error").path("message").asString(message);
             }
         } catch (Exception ignored) {
             // not JSON; keep the raw body as the message

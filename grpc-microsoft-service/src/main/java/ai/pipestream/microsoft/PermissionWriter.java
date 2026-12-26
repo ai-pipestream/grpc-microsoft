@@ -8,9 +8,9 @@ import ai.pipestream.microsoft.v1.PermissionTarget;
 import ai.pipestream.microsoft.v1.RevokeLinkAccessRequest;
 import ai.pipestream.microsoft.v1.SharingRecipient;
 import ai.pipestream.microsoft.v1.UpdatePermissionRequest;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.google.protobuf.Timestamp;
 import io.grpc.Status;
 import java.io.IOException;
@@ -186,7 +186,7 @@ final class PermissionWriter {
      * @return the share id
      */
     static String shareId(JsonNode permission) {
-        String shareId = permission.path("shareId").asText("");
+        String shareId = permission.path("shareId").asString("");
         if (!shareId.isEmpty()) {
             return shareId;
         }

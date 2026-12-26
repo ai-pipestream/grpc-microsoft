@@ -2,7 +2,7 @@ package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.DeltaResync;
 import ai.pipestream.microsoft.v1.DeltaResyncReason;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -194,7 +194,7 @@ public final class GraphPager {
                     return;
                 }
             }
-            String next = page.path("@odata.nextLink").asText("");
+            String next = page.path("@odata.nextLink").asString("");
             if (next.isBlank()) {
                 return;
             }
@@ -243,13 +243,13 @@ public final class GraphPager {
             List<JsonNode> items = new ArrayList<>();
             page.path("value").forEach(items::add);
             visitor.page(items);
-            String nextLink = page.path("@odata.nextLink").asText("");
+            String nextLink = page.path("@odata.nextLink").asString("");
             if (!nextLink.isBlank()) {
                 next = admit(seen, nextLink);
                 visitor.more(next);
                 continue;
             }
-            String deltaLink = page.path("@odata.deltaLink").asText("");
+            String deltaLink = page.path("@odata.deltaLink").asString("");
             if (deltaLink.isBlank()) {
                 throw new IOException("Graph delta page carried neither @odata.nextLink nor "
                         + "@odata.deltaLink");

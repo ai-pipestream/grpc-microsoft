@@ -2,7 +2,7 @@ package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.ListItem;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;

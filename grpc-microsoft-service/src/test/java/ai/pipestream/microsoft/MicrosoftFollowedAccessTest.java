@@ -14,9 +14,9 @@ import ai.pipestream.microsoft.v1.ExtractOptions;
 import ai.pipestream.microsoft.v1.SiteAcl;
 import ai.pipestream.microsoft.v1.SitePrincipal;
 import ai.pipestream.microsoft.v1.SiteRoleAssignment;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import java.util.List;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,8 +43,8 @@ class MicrosoftFollowedAccessTest {
     void settle() throws Exception {
         graph = new RecordedGraph("security-pass", "security-pass-resumed");
         JsonNode file = graph.driveItem("shared.txt");
-        shared = graph.driveId() + "/" + file.path("id").asText();
-        sharedAssignments = "/items(" + file.path("sharepointIds").path("listItemId").asText() + ")/roleassignments";
+        shared = graph.driveId() + "/" + file.path("id").asString();
+        sharedAssignments = "/items(" + file.path("sharepointIds").path("listItemId").asString() + ")/roleassignments";
         cursors = List.of();
         RecordedGraph.Pass first = follow();
         assertThat(first.completed().getFull()).isTrue();
@@ -111,10 +111,10 @@ class MicrosoftFollowedAccessTest {
 
     @Test
     void limitedAccessToTheLibraryBringsNothingBack() throws Exception {
-        graph.edit("/_api/web/lists(guid'" + graph.driveItem("shared.txt").path("sharepointIds").path("listId").asText()
+        graph.edit("/_api/web/lists(guid'" + graph.driveItem("shared.txt").path("sharepointIds").path("listId").asString()
                 + "')/roleassignments", body -> {
                     ObjectNode limited = assignment(body, 6).deepCopy().put("PrincipalId", 77);
-                    assertThat(limited.path("RoleDefinitionBindings").path(0).path("Name").asText())
+                    assertThat(limited.path("RoleDefinitionBindings").path(0).path("Name").asString())
                             .isEqualTo("Limited Access");
                     ((ObjectNode) limited.path("Member")).put("Id", 77)
                             .put("LoginName", "i:0#.f|membership|new@example.invalid");
@@ -154,7 +154,7 @@ class MicrosoftFollowedAccessTest {
         assertThat(pass.changes()).filteredOn(change ->
                         change.getOperation() == ChangeOperation.CHANGE_OPERATION_DELETE)
                 .extracting(change -> change.getEntity().getRef().getNativeId())
-                .containsExactly(graph.driveId() + "/" + gone.path("id").asText());
+                .containsExactly(graph.driveId() + "/" + gone.path("id").asString());
         assertThat(pass.changed("drive_item")).contains(shared);
     }
 

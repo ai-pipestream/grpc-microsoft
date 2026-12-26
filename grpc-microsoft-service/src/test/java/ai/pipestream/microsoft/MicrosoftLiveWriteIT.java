@@ -2,9 +2,9 @@ package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.AuthMode;
 import ai.pipestream.microsoft.v1.MicrosoftServiceGrpc;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import io.grpc.ManagedChannel;
 import io.grpc.MethodDescriptor;
 import io.grpc.Server;
@@ -151,9 +151,9 @@ class MicrosoftLiveWriteIT {
         // Not recorded: these answers name the site and its libraries.
         GraphClient direct = new GraphClient(graphBaseUrl, bearer, AuthMode.AUTH_MODE_APPLICATION);
         String site = "/sites/" + GraphPaths.site(config.siteId());
-        String siteId = direct.get(site + "?$select=id").path("id").asText("");
+        String siteId = direct.get(site + "?$select=id").path("id").asString("");
         String driveId = config.driveIds().isEmpty()
-                ? direct.get(site + "/drive?$select=id").path("id").asText("")
+                ? direct.get(site + "/drive?$select=id").path("id").asString("")
                 : config.driveIds().get(0);
         if (siteId.isBlank() || driveId.isBlank()) {
             throw new IllegalStateException("the site or its default document library was not found");
@@ -276,8 +276,8 @@ class MicrosoftLiveWriteIT {
             JsonNode children = direct.get("/drives/" + driveId
                     + "/root/children?$select=id,name,folder&$top=200");
             for (JsonNode child : children.path("value")) {
-                if (child.has("folder") && stale(child.path("name").asText(""), now)) {
-                    direct.delete("/drives/" + driveId + "/items/" + child.path("id").asText());
+                if (child.has("folder") && stale(child.path("name").asString(""), now)) {
+                    direct.delete("/drives/" + driveId + "/items/" + child.path("id").asString());
                     removed++;
                 }
             }
@@ -312,14 +312,14 @@ class MicrosoftLiveWriteIT {
     private static String summary(String accessToken) {
         try {
             String[] parts = StringUtil.split(accessToken, '.', -1);
-            com.fasterxml.jackson.databind.JsonNode claims = new com.fasterxml.jackson.databind.ObjectMapper()
+            tools.jackson.databind.JsonNode claims = new tools.jackson.databind.ObjectMapper()
                     .readTree(java.util.Base64.getUrlDecoder().decode(parts[1]));
             List<String> roles = new ArrayList<>();
-            claims.path("roles").forEach(role -> roles.add(role.asText()));
-            String app = claims.path("appid").asText(claims.path("azp").asText(""));
+            claims.path("roles").forEach(role -> roles.add(role.asString()));
+            String app = claims.path("appid").asString(claims.path("azp").asString(""));
             String tail = app.length() > 4 ? app.substring(app.length() - 4) : "????";
             return "roles " + roles + ", app id ends " + tail;
-        } catch (RuntimeException | IOException e) {
+        } catch (RuntimeException e) {
             return "claims not readable";
         }
     }

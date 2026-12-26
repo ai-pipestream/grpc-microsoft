@@ -3,7 +3,7 @@ package ai.pipestream.microsoft;
 import ai.pipestream.microsoft.v1.ChangeSource;
 import ai.pipestream.microsoft.v1.DeltaResync;
 import ai.pipestream.microsoft.v1.MicrosoftEntity;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -297,7 +297,7 @@ final class ItemSweep {
     }
 
     private static String id(JsonNode record) {
-        return record.path("id").asText("");
+        return record.path("id").asString("");
     }
 
     private void deliver(List<PageReads.Outcome<JsonNode, Found>> page) {

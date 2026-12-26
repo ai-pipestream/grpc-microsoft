@@ -3,8 +3,8 @@ package ai.pipestream.microsoft;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -65,15 +65,15 @@ class ClientCertificateTest {
 
         verify(jwt, certificate);
         JsonNode header = part(jwt, 0);
-        assertThat(header.path("alg").asText()).isEqualTo("RS256");
-        assertThat(header.path("typ").asText()).isEqualTo("JWT");
-        assertThat(header.path("x5t").asText()).isEqualTo(Base64.getUrlEncoder().withoutPadding()
+        assertThat(header.path("alg").asString()).isEqualTo("RS256");
+        assertThat(header.path("typ").asString()).isEqualTo("JWT");
+        assertThat(header.path("x5t").asString()).isEqualTo(Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(MessageDigest.getInstance("SHA-1").digest(certificate.getEncoded())));
         JsonNode claims = part(jwt, 1);
-        assertThat(claims.path("aud").asText()).isEqualTo("https://login.example/t/token");
-        assertThat(claims.path("iss").asText()).isEqualTo("client-1");
-        assertThat(claims.path("sub").asText()).isEqualTo("client-1");
-        assertThat(claims.path("jti").asText()).isNotEmpty();
+        assertThat(claims.path("aud").asString()).isEqualTo("https://login.example/t/token");
+        assertThat(claims.path("iss").asString()).isEqualTo("client-1");
+        assertThat(claims.path("sub").asString()).isEqualTo("client-1");
+        assertThat(claims.path("jti").asString()).isNotEmpty();
         assertThat(claims.path("nbf").asLong()).isEqualTo(1_800_000_000L);
         assertThat(claims.path("exp").asLong()).isEqualTo(1_800_000_600L);
     }
@@ -143,7 +143,7 @@ class ClientCertificateTest {
                     .doesNotContainKey("client_secret");
             String jwt = form.get("client_assertion");
             verify(jwt, certificate(pem));
-            assertThat(part(jwt, 1).path("aud").asText())
+            assertThat(part(jwt, 1).path("aud").asString())
                     .isEqualTo(authority + "/tenant/oauth2/v2.0/token");
             assertThat(config.toString()).doesNotContain("BEGIN").contains("clientCertificatePem=***");
         } finally {

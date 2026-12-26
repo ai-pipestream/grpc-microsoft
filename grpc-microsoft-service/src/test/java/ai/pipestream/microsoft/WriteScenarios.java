@@ -1322,7 +1322,7 @@ final class WriteScenarios {
                     + " answered " + outcome.getState() + " " + outcome.getError().getMessage());
         }
         String libraryDrive = client.get(GraphPaths.list(siteId, libraryId) + "/drive?$select=id")
-                .path("id").asText("");
+                .path("id").asString("");
         check(!libraryDrive.isEmpty(), "the library has no drive");
         byte[] content = remember(("with fields " + folderName + "\n")
                 .getBytes(StandardCharsets.UTF_8));
@@ -2971,7 +2971,7 @@ final class WriteScenarios {
             String id = listId;
             if (id == null) {
                 id = client.get(lists + GraphPaths.segment(listName, "list") + "?$select=id")
-                        .path("id").asText("");
+                        .path("id").asString("");
             }
             client.delete(lists + GraphPaths.segment(id, "list_id"));
             lines.add("list " + listName + " deleted");
@@ -2994,7 +2994,7 @@ final class WriteScenarios {
             String id = libraryId;
             if (id == null) {
                 id = client.get(lists + GraphPaths.segment(libraryName, "list") + "?$select=id")
-                        .path("id").asText("");
+                        .path("id").asString("");
             }
             client.delete(lists + GraphPaths.segment(id, "list_id"));
             lines.add("library " + libraryName + " deleted");

@@ -5,7 +5,7 @@ import ai.pipestream.microsoft.v1.DriveItem;
 import ai.pipestream.microsoft.v1.GraphUser;
 import ai.pipestream.microsoft.v1.ListColumn;
 import ai.pipestream.microsoft.v1.Site;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -89,6 +89,17 @@ class MicrosoftMapperTest {
         assertThat(file.getFile().getHashes().getSha256()).isEqualTo("bbb");
         assertThat(file.getFile().getHashes().getQuickXor()).isEqualTo("ccc");
         assertThat(file.getFile().getHashes().getCrc32()).isEqualTo("ddd");
+    }
+
+    @Test
+    void aFractionOfAWholeNumberFieldIsDroppedAndTheItemKept() throws Exception {
+        DriveItem photo = mapper.toDriveItem(JSON.readTree("""
+                {"id": "p1", "name": "p.jpg", "size": 5.5, "photo": {"iso": 100.5, "orientation": 1.0}}
+                """), "drive-1");
+
+        assertThat(photo.getSize()).isEqualTo(5L);
+        assertThat(photo.getPhoto().getIso()).isEqualTo(100);
+        assertThat(photo.getPhoto().getOrientation()).isEqualTo(1);
     }
 
     @Test

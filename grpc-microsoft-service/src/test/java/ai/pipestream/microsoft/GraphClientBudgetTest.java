@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.pipestream.microsoft.v1.AuthMode;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -242,7 +242,7 @@ class GraphClientBudgetTest {
                 assertThat(content.body().read()).isEqualTo('f');
                 // The body is still being sent; with its slot held the next call would wait for ever.
                 assertThat(bounded.idleSlots()).isEqualTo(1);
-                assertThat(bounded.get("/me").path("id").asText()).isEqualTo("user-1");
+                assertThat(bounded.get("/me").path("id").asString()).isEqualTo("user-1");
                 finish.countDown();
                 assertThat(new String(content.body().readAllBytes(), StandardCharsets.UTF_8))
                         .isEqualTo("irst last");

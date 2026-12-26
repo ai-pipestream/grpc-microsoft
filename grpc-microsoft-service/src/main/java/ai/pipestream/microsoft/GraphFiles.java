@@ -1,8 +1,8 @@
 package ai.pipestream.microsoft;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.net.URLEncoder;
@@ -158,7 +158,7 @@ public final class GraphFiles {
         java.util.Set<String> seen = new java.util.HashSet<>();
         while (true) {
             page.path("value").forEach(items::add);
-            String next = page.path("@odata.nextLink").asText("");
+            String next = page.path("@odata.nextLink").asString("");
             if (next.isBlank()) {
                 return items;
             }
@@ -319,7 +319,7 @@ public final class GraphFiles {
                 itemRoute + "/createUploadSession",
                 ifMatch == null || ifMatch.isBlank() ? Map.of() : Map.of("if-match", ifMatch),
                 body)).body();
-        String uploadUrl = session.path("uploadUrl").asText("");
+        String uploadUrl = session.path("uploadUrl").asString("");
         if (uploadUrl.isBlank()) {
             throw new IOException("createUploadSession returned no uploadUrl for " + name);
         }
@@ -377,7 +377,7 @@ public final class GraphFiles {
      * @return the next expected offset
      */
     public static long nextExpectedOffset(JsonNode status, long fallback) {
-        String range = status.path("nextExpectedRanges").path(0).asText("");
+        String range = status.path("nextExpectedRanges").path(0).asString("");
         int dash = range.indexOf('-');
         String start = dash < 0 ? range : range.substring(0, dash);
         try {

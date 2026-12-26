@@ -2,7 +2,7 @@ package ai.pipestream.microsoft;
 
 import ai.pipestream.microsoft.v1.ListItemRef;
 import ai.pipestream.microsoft.v1.SiteSecurable;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import io.grpc.Status;
 import java.io.IOException;
 import java.net.URI;
@@ -92,7 +92,7 @@ final class SharePointRest {
                         return;
                     }
                 }
-                String link = page.path("odata.nextLink").asText("");
+                String link = page.path("odata.nextLink").asString("");
                 next = link.isEmpty() ? null : link.startsWith("http") ? link : "/" + link;
             }
         }
@@ -110,7 +110,7 @@ final class SharePointRest {
             throw new IllegalArgumentException("site_id is required");
         }
         String webUrl = session.graph().get("/sites/" + GraphPaths.site(siteId) + "?$select=id,webUrl")
-                .path("webUrl").asText("");
+                .path("webUrl").asString("");
         if (webUrl.isEmpty()) {
             throw Status.NOT_FOUND.withDescription("site " + siteId + " has no web URL").asRuntimeException();
         }

@@ -1,6 +1,6 @@
 package ai.pipestream.microsoft;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,7 +32,7 @@ class GraphFilesListItemTest {
         fake.stub("/drives/drive-1/items/file-1/listItem?$expand=fields",
                 MicrosoftFixtures.listItemFieldsJson());
         ObjectNode fields = files.listItemFieldsOrEmpty("drive-1", "file-1");
-        assertThat(fields.path("Title").asText()).isEqualTo("Notes");
+        assertThat(fields.path("Title").asString()).isEqualTo("Notes");
         assertThat(fields.path("Count").asInt()).isEqualTo(3);
         assertThat(fields.has("@odata.etag")).isTrue();
     }

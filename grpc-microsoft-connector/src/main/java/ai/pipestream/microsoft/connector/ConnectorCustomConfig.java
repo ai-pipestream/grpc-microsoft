@@ -1,9 +1,9 @@
 package ai.pipestream.microsoft.connector;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
-import java.io.IOException;
 import java.util.Set;
 
 /**
@@ -78,13 +78,13 @@ public record ConnectorCustomConfig(
         JsonNode node;
         try {
             node = JSON.readTree(configuration);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new IllegalArgumentException("custom configuration is not JSON: " + e.getMessage(), e);
         }
         if (!node.isObject()) {
             throw new IllegalArgumentException("custom configuration must be a JSON object");
         }
-        node.fieldNames().forEachRemaining(field -> {
+        node.propertyNames().forEach(field -> {
             if (!FIELDS.contains(field)) {
                 throw new IllegalArgumentException("custom configuration has no field \"" + field + "\"");
             }
@@ -94,10 +94,10 @@ public record ConnectorCustomConfig(
 
     private static String text(JsonNode node, String field) {
         JsonNode value = node.path(field);
-        if (!value.isMissingNode() && !value.isTextual()) {
+        if (!value.isMissingNode() && !value.isString()) {
             throw new IllegalArgumentException(field + " must be a string");
         }
-        return value.asText();
+        return value.asString();
     }
 
     private static boolean includeContent(JsonNode node) {

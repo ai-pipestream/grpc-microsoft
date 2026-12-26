@@ -18,8 +18,8 @@ import ai.pipestream.microsoft.v1.SubscriptionResource;
 import ai.pipestream.microsoft.v1.UpdateSubscriptionRequest;
 import ai.pipestream.microsoft.v1.WatchNotificationsRequest;
 import ai.pipestream.microsoft.v1.WatchNotificationsResponse;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.google.protobuf.Timestamp;
 import io.grpc.Context;
 import io.grpc.Status;
@@ -348,7 +348,7 @@ final class ChangeScenarios {
         byte[] content = ChangeRecordings.content(backend.suffix());
         JsonNode item = graph.putBytes("/drives/" + backend.driveId() + "/root:/"
                 + backend.fileName() + ":/content", content, "text/plain");
-        fileId = item.path("id").asText("");
+        fileId = item.path("id").asString("");
         check(!fileId.isBlank(), "the upload answered no item id");
         return "uploaded " + content.length + " bytes";
     }
@@ -383,7 +383,7 @@ final class ChangeScenarios {
         ObjectNode body = Recordings.JSON.createObjectNode().put("type", "view")
                 .put("scope", "organization");
         linkId = graph.post("/drives/" + backend.driveId() + "/items/" + id + "/createLink", body)
-                .path("id").asText("");
+                .path("id").asString("");
         check(!linkId.isBlank(), "the sharing link has no permission id");
         notifications.arrive("10-permission-notification");
         ChangeNotification next = awaitNotification(NOTIFICATION_WAIT);
@@ -534,7 +534,7 @@ final class ChangeScenarios {
     }
 
     private String directoryNotification() throws Exception {
-        String userId = graph.get("/users?$top=1&$select=id").path("value").path(0).path("id").asText("");
+        String userId = graph.get("/users?$top=1&$select=id").path("value").path(0).path("id").asString("");
         check(!userId.isBlank(), "the tenant lists no user");
         String name = backend.groupName();
         try {
@@ -655,7 +655,7 @@ final class ChangeScenarios {
     }
 
     private String subscribeToAUser() throws Exception {
-        String id = graph.get("/users?$top=1&$select=id").path("value").path(0).path("id").asText("");
+        String id = graph.get("/users?$top=1&$select=id").path("value").path(0).path("id").asString("");
         check(!id.isBlank(), "the tenant lists no user");
         return subscribeTo(SubscriptionResource.newBuilder().setUser(id).build(), true);
     }
@@ -670,7 +670,7 @@ final class ChangeScenarios {
     }
 
     private String firstGroup() throws Exception {
-        String id = graph.get("/groups?$top=1&$select=id").path("value").path(0).path("id").asText("");
+        String id = graph.get("/groups?$top=1&$select=id").path("value").path(0).path("id").asString("");
         if (id.isBlank()) {
             throw new Skip("the tenant lists no group");
         }

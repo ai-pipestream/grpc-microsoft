@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.pipestream.microsoft.v1.AuthMode;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -122,7 +122,7 @@ class GraphClientThrottleTest {
 
             other.get(30, TimeUnit.SECONDS);
             sibling.get(30, TimeUnit.SECONDS);
-            assertThat(first.get(30, TimeUnit.SECONDS).path("id").asText()).isEqualTo("x1");
+            assertThat(first.get(30, TimeUnit.SECONDS).path("id").asString()).isEqualTo("x1");
             assertThat(usage.requests()).isEqualTo(4);
             assertThat(usage.waited()).isGreaterThanOrEqualTo(seconds(1));
         }
@@ -143,7 +143,7 @@ class GraphClientThrottleTest {
             GraphClient graph = client(transport, clock, seconds(300));
 
             try (GraphClient.Usage usage = graph.measure()) {
-                assertThat(graph.get("/drives/d1/items/x1").path("id").asText()).isEqualTo("x1");
+                assertThat(graph.get("/drives/d1/items/x1").path("id").asString()).isEqualTo("x1");
 
                 assertThat(transport.sentAt).as("status %d", status)
                         .containsExactly(Duration.ZERO, seconds(120));
@@ -190,7 +190,7 @@ class GraphClientThrottleTest {
         Scripted transport = new Scripted(clock).then(Answer.throttled(429, date));
 
         assertThat(date).isEqualTo("Mon, 30 Nov 2026 10:01:30 GMT");
-        assertThat(client(transport, clock, seconds(300)).get("/drives/d1/items/x1").path("id").asText())
+        assertThat(client(transport, clock, seconds(300)).get("/drives/d1/items/x1").path("id").asString())
                 .isEqualTo("x1");
 
         assertThat(transport.sentAt).containsExactly(Duration.ZERO, seconds(90));
@@ -243,7 +243,7 @@ class GraphClientThrottleTest {
                 .then(Answer.throttled(429, past))
                 .then(Answer.throttled(429, "soon"));
 
-        assertThat(client(transport, clock, seconds(300)).get("/drives/d1/items/x1").path("id").asText())
+        assertThat(client(transport, clock, seconds(300)).get("/drives/d1/items/x1").path("id").asString())
                 .isEqualTo("x1");
 
         assertThat(clock.sleeps()).containsExactly(seconds(2), seconds(4), seconds(8), seconds(16));
@@ -289,7 +289,7 @@ class GraphClientThrottleTest {
         assertThatThrownBy(() -> graph.get("/drives/d1/items/x1"))
                 .isInstanceOfSatisfying(GraphClient.GraphApiException.class,
                         e -> assertThat(e.status()).isEqualTo(429));
-        assertThat(graph.get("/drives/d1/items/x1").path("id").asText()).isEqualTo("x1");
+        assertThat(graph.get("/drives/d1/items/x1").path("id").asString()).isEqualTo("x1");
 
         assertThat(clock.sleeps()).isEmpty();
         assertThat(transport.sentAt).hasSize(2);
@@ -304,7 +304,7 @@ class GraphClientThrottleTest {
 
         // The pause is as long as the maximum, not as the 600 seconds asked for, so a
         // request that comes after it is sent at once.
-        assertThat(graph.get("/drives/d1/items/x1").path("id").asText()).isEqualTo("x1");
+        assertThat(graph.get("/drives/d1/items/x1").path("id").asString()).isEqualTo("x1");
         assertThat(transport.sentAt).containsExactly(Duration.ZERO, seconds(100));
         sharePoint.get("/web");
 

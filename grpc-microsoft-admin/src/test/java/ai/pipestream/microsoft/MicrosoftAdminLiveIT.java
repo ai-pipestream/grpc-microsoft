@@ -66,7 +66,7 @@ class MicrosoftAdminLiveIT {
         // Not recorded: this answer names the site.
         String siteId = new GraphClient(graphBaseUrl, bearer, AuthMode.AUTH_MODE_APPLICATION)
                 .get("/sites/" + GraphPaths.site(System.getenv("MICROSOFT_SITE_ID").trim()) + "?$select=id")
-                .path("id").asText("");
+                .path("id").asString("");
         assertThat(siteId).as("the id of the test site").isNotBlank();
 
         AdminGrantScenarios.Backend backend = new AdminGrantScenarios.Backend(siteId,

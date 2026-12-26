@@ -12,9 +12,9 @@ import ai.pipestream.microsoft.v1.AuthMode;
 import ai.pipestream.microsoft.v1.ConnectorSettings;
 import ai.pipestream.microsoft.v1.CrawlCursor;
 import ai.pipestream.microsoft.v1.ExtractOptions;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -138,7 +138,7 @@ final class RecordedGraph implements GraphTransport {
                         .add(exchange.path("response"));
             }
         }
-        String base = run.path("graphBaseUrl").asText();
+        String base = run.path("graphBaseUrl").asString();
         MicrosoftConnectorConfig config = MicrosoftConnectorConfig.builder()
                 .tenantId("replay-tenant").clientId("replay-client").clientSecret("replay-secret")
                 .graphBaseUrl(base).authority(base).build();
@@ -150,12 +150,12 @@ final class RecordedGraph implements GraphTransport {
 
     /** The recorded site. */
     String siteId() {
-        return run.path("siteId").asText();
+        return run.path("siteId").asString();
     }
 
     /** The recorded drive. */
     String driveId() {
-        return run.path("driveId").asText();
+        return run.path("driveId").asString();
     }
 
     /**
@@ -204,7 +204,7 @@ final class RecordedGraph implements GraphTransport {
 
     /** The item of a name the recorded deltas of the drive return. */
     JsonNode driveItem(String name) {
-        return driveItems().stream().filter(item -> item.path("name").asText().equals(name)).findFirst().orElseThrow();
+        return driveItems().stream().filter(item -> item.path("name").asString().equals(name)).findFirst().orElseThrow();
     }
 
     /** The id of the list whose recorded display name starts as given. */
@@ -212,8 +212,8 @@ final class RecordedGraph implements GraphTransport {
         return answers.entrySet().stream().filter(entry -> entry.getKey().contains(siteId() + "/lists?"))
                 .flatMap(entry -> entry.getValue().stream())
                 .flatMap(answer -> answer.path("body").path("json").path("value").valueStream())
-                .filter(list -> list.path("displayName").asText().startsWith(displayName))
-                .findFirst().orElseThrow().path("id").asText();
+                .filter(list -> list.path("displayName").asString().startsWith(displayName))
+                .findFirst().orElseThrow().path("id").asString();
     }
 
     /** Leaves an item out of every delta of the drive from now on. */
@@ -221,7 +221,7 @@ final class RecordedGraph implements GraphTransport {
         answers.forEach((request, recorded) -> {
             if (request.contains(DRIVE_DELTA)) {
                 recorded.forEach(answer -> ((ArrayNode) answer.path("body").path("json").path("value"))
-                        .removeIf(item -> item.path("id").asText().equals(itemId)));
+                        .removeIf(item -> item.path("id").asString().equals(itemId)));
             }
         });
     }
@@ -244,7 +244,7 @@ final class RecordedGraph implements GraphTransport {
             throw new IllegalArgumentException("no recorded request names " + url);
         }
         for (String request : edited) {
-            ObjectNode last = answers.get(request).getLast().deepCopy();
+            ObjectNode last = (ObjectNode) answers.get(request).getLast().deepCopy();
             change.accept((ObjectNode) last.path("body").path("json"));
             answers.put(request, new ArrayList<>(List.of(last)));
         }
@@ -252,7 +252,7 @@ final class RecordedGraph implements GraphTransport {
 
     /** Leaves an item out of every recorded delta of the drive, and reports it deleted in the next other one. */
     synchronized void delete(JsonNode item) {
-        String id = item.path("id").asText();
+        String id = item.path("id").asString();
         leaveOut(id);
         ObjectNode gone = Recordings.JSON.createObjectNode().put("id", id);
         gone.putObject("deleted").put("state", "deleted");
@@ -262,10 +262,10 @@ final class RecordedGraph implements GraphTransport {
     /** Answers the own routes of a drive item with the item as a delta returned it. */
     synchronized void serveItem(JsonNode item) {
         String select = "?$select=" + GraphPaths.driveItemSelect(false);
-        serve(GraphPaths.item(driveId(), item.path("id").asText()) + select, item);
+        serve(GraphPaths.item(driveId(), item.path("id").asString()) + select, item);
         JsonNode ids = item.path("sharepointIds");
         if (ids.has("listItemId")) {
-            serve(GraphPaths.listItem(siteId(), ids.path("listId").asText(), ids.path("listItemId").asText())
+            serve(GraphPaths.listItem(siteId(), ids.path("listId").asString(), ids.path("listItemId").asString())
                     + "/driveItem" + select, item);
         }
     }
@@ -274,7 +274,7 @@ final class RecordedGraph implements GraphTransport {
         ObjectNode response = Recordings.JSON.createObjectNode().put("status", 200);
         response.putObject("headers").put("content-type", "application/json");
         response.putObject("body").set("json", item);
-        answers.put("GET " + run.path("graphBaseUrl").asText() + path + " ", new ArrayList<>(List.of(response)));
+        answers.put("GET " + run.path("graphBaseUrl").asString() + path + " ", new ArrayList<>(List.of(response)));
     }
 
     /**
@@ -286,10 +286,10 @@ final class RecordedGraph implements GraphTransport {
      * @return the body of that answer
      */
     synchronized JsonNode serve(String path, String scenario, String recorded) throws IOException {
-        String base = run.path("graphBaseUrl").asText();
+        String base = run.path("graphBaseUrl").asString();
         JsonNode last = null;
         for (JsonNode exchange : exchanges(scenario)) {
-            if (exchange.path("request").path("url").asText().equals(base + recorded)) {
+            if (exchange.path("request").path("url").asString().equals(base + recorded)) {
                 last = exchange.path("response");
             }
         }
@@ -302,7 +302,7 @@ final class RecordedGraph implements GraphTransport {
 
     /** The URLs a scenario asked for when it was recorded, in order. */
     List<String> recorded(String scenario) throws IOException {
-        return exchanges(scenario).stream().map(exchange -> exchange.path("request").path("url").asText()).toList();
+        return exchanges(scenario).stream().map(exchange -> exchange.path("request").path("url").asString()).toList();
     }
 
     /** The URLs asked for, in order. */
@@ -359,7 +359,7 @@ final class RecordedGraph implements GraphTransport {
     private JsonNode unchanged(HttpRequest request) {
         String url = request.uri().toString();
         String route = request.method() + " " + (url.contains("?") ? url.substring(0, url.indexOf('?')) : url);
-        ObjectNode answer = answers.entrySet().stream().filter(entry -> entry.getKey().startsWith(route))
+        ObjectNode answer = (ObjectNode) answers.entrySet().stream().filter(entry -> entry.getKey().startsWith(route))
                 .map(entry -> entry.getValue().getLast()).findFirst().orElseThrow().deepCopy();
         ObjectNode body = (ObjectNode) answer.path("body").path("json");
         ArrayNode changes = body.putArray("value");
@@ -374,6 +374,6 @@ final class RecordedGraph implements GraphTransport {
     }
 
     private static String key(JsonNode request) {
-        return request.path("method").asText() + " " + request.path("url").asText() + " " + request.path("body");
+        return request.path("method").asString() + " " + request.path("url").asString() + " " + request.path("body");
     }
 }

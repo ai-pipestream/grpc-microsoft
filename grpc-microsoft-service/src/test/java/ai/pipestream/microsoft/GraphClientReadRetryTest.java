@@ -4,7 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.pipestream.microsoft.v1.AuthMode;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
@@ -58,7 +59,7 @@ class GraphClientReadRetryTest {
     void aReadIsSentAgainAfterWaitsThatDouble() throws Exception {
         script.addAll(List.of(failed(500), new IOException("connection reset"), failed(504)));
 
-        assertThat(client.get("/me").path("id").asText()).isEqualTo("x1");
+        assertThat(client.get("/me").path("id").asString()).isEqualTo("x1");
 
         assertThat(sent).isEqualTo(4);
         assertThat(clock.sleeps()).hasSize(3);
@@ -82,6 +83,20 @@ class GraphClientReadRetryTest {
         }
         assertThatThrownBy(() -> client.get("/me")).isInstanceOf(IOException.class).hasMessage("connection reset 3");
         assertThat(sent).isEqualTo(4);
+    }
+
+    @Test
+    void anAnswerThatIsNotJsonIsAnIoFailureOfTheCall() {
+        for (String body : List.of("<html>Bad gateway</html>", "{\"id\":\"x1\"", "{\"id\":\"x1\"}{")) {
+            sent = 0;
+            script.add(new Answer(200, null, body));
+
+            assertThatThrownBy(() -> client.get("/me")).as(body).isInstanceOf(IOException.class)
+                    .hasMessageStartingWith("the answer is not JSON: ")
+                    .hasCauseInstanceOf(JacksonException.class);
+
+            assertThat(sent).as(body).isEqualTo(1);
+        }
     }
 
     @Test
