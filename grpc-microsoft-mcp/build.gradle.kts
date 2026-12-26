@@ -23,3 +23,20 @@ dependencies {
 application {
     mainClass = "ai.pipestream.mcp.McpServerMain"
 }
+
+// The core's MCP image puts its own libraries before this module's jars, so
+// the tools run on the core's protobuf-java, grpc and MCP SDK. Generated
+// classes refuse to load on a protobuf-java older than their protoc.
+val imageLibraries = configurations.create("imageLibraries") {
+    isCanBeConsumed = false
+}
+dependencies {
+    imageLibraries(libs.integration.mcp)
+}
+val imageTest = tasks.register<Test>("imageTest") {
+    description = "Runs the tests with the core's MCP libraries first on the classpath, as in its image."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = imageLibraries + sourceSets.test.get().runtimeClasspath
+}
+tasks.check { dependsOn(imageTest) }
