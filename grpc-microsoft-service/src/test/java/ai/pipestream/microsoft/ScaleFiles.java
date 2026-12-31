@@ -33,6 +33,7 @@ final class ScaleFiles {
     static final String ROOT = "pipestream-scale";
     static final int FILES_PER_SECTION = 100;
     private static final int WORKERS = 8;
+    private static final String[] EXTENSIONS = {".txt", ".csv", ".md", ".bin"};
     private static final String[] WORDS = ("index pipeline document search vector shard replica segment token "
             + "embedding chunk metadata lineage connector source sink ledger cursor revision batch stream schema "
             + "mapping projection access group member site drive item list column version status queue worker "
@@ -126,6 +127,91 @@ final class ScaleFiles {
                 Duration.ofNanos(System.nanoTime() - writing), new TreeMap<>(failures));
     }
 
+    /**
+     * What the library holds in the seed's folder.
+     *
+     * @param rootId the folder's item id, empty when there is no such folder
+     * @param sections the item id of each section by its name
+     * @param files how many of the seed's files the sections hold
+     * @param bytes the size of those files together
+     * @param others the path of everything the seed did not put there
+     */
+    record Held(String rootId, Map<String, String> sections, int files, long bytes, List<String> others) {
+
+        /** True when the library has no folder of the seed. */
+        boolean isEmpty() {
+            return rootId.isEmpty();
+        }
+    }
+
+    /** Lists the seed's folder. */
+    Held held() throws IOException, InterruptedException {
+        String rootId = "";
+        for (JsonNode item : graph.childrenAll(driveId, "/")) {
+            if (ROOT.equals(item.path("name").asString()) && item.has("folder")) {
+                rootId = item.path("id").asString();
+            }
+        }
+        Map<String, String> sections = new TreeMap<>();
+        List<String> others = new ArrayList<>();
+        int files = 0;
+        long bytes = 0;
+        if (!rootId.isEmpty()) {
+            for (JsonNode item : graph.childrenAll(driveId, "/" + ROOT)) {
+                String name = item.path("name").asString();
+                if (item.has("folder") && isSection(name)) {
+                    sections.put(name, item.path("id").asString());
+                } else {
+                    others.add(ROOT + "/" + name);
+                }
+            }
+        }
+        for (String section : sections.keySet()) {
+            for (JsonNode item : graph.childrenAll(driveId, "/" + ROOT + "/" + section)) {
+                String name = item.path("name").asString();
+                int number = number(name);
+                if (number >= 0 && item.has("file") && name.equals(name(number))
+                        && section.equals(section(number / FILES_PER_SECTION))) {
+                    files++;
+                    bytes += item.path("size").asLong();
+                } else {
+                    others.add(ROOT + "/" + section + "/" + name);
+                }
+            }
+        }
+        return new Held(rootId, sections, files, bytes, others);
+    }
+
+    /**
+     * Deletes the seed for good, section by section and then its folder. Refuses, before it deletes anything, when
+     * the folder holds something else.
+     *
+     * @param held what {@link #held()} answered
+     */
+    void delete(Held held) throws IOException, InterruptedException {
+        if (!held.others().isEmpty()) {
+            throw new IllegalStateException("the folder " + ROOT + " holds what the seed did not write: "
+                    + held.others());
+        }
+        for (String section : held.sections().values()) {
+            deleteForGood(section);
+        }
+        if (!held.isEmpty()) {
+            deleteForGood(held.rootId());
+        }
+    }
+
+    private void deleteForGood(String itemId) throws IOException, InterruptedException {
+        graph.client().execute(new GraphClient.Call("POST", GraphPaths.item(driveId, itemId) + "/permanentDelete",
+                Map.of(), GraphClient.object()));
+    }
+
+    private static boolean isSection(String name) {
+        String start = "section-";
+        return name.startsWith(start) && name.length() >= start.length() + 3
+                && name.chars().skip(start.length()).allMatch(digit -> digit >= '0' && digit <= '9');
+    }
+
     private static void settle(Future<?> future) throws InterruptedException {
         try {
             future.get();
@@ -153,19 +239,23 @@ final class ScaleFiles {
         int roll = random.nextInt(100);
         int size = roll < 75 ? random.nextInt(1024, 32 * 1024)
                 : roll < 97 ? random.nextInt(32 * 1024, 512 * 1024) : random.nextInt(1024 * 1024, 6 * 1024 * 1024);
-        String stem = String.format("%s-%05d", ROOT, number);
+        String name = name(number);
         return switch (number % 4) {
-            case 0 -> new Scaled(stem + ".txt", "text/plain", text(random, size, ' '));
-            case 1 -> new Scaled(stem + ".csv", "text/csv", text(random, size, ','));
-            case 2 -> new Scaled(stem + ".md", "text/markdown", text(random, size, ' '));
+            case 0 -> new Scaled(name, "text/plain", text(random, size, ' '));
+            case 1 -> new Scaled(name, "text/csv", text(random, size, ','));
+            case 2 -> new Scaled(name, "text/markdown", text(random, size, ' '));
             default -> {
                 byte[] bytes = new byte[size];
                 for (int i = 0; i < size; i++) {
                     bytes[i] = (byte) random.nextInt(256);
                 }
-                yield new Scaled(stem + ".bin", "application/octet-stream", bytes);
+                yield new Scaled(name, "application/octet-stream", bytes);
             }
         };
+    }
+
+    private static String name(int number) {
+        return String.format("%s-%05d", ROOT, number) + EXTENSIONS[number % EXTENSIONS.length];
     }
 
     /**
