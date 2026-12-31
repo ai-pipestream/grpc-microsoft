@@ -173,12 +173,13 @@ class MicrosoftLiveStackIT {
         }
     }
 
-    /** The entries of an access list for a site's administrators. */
+    /** The entries of an access list for a site's administrators, who go by their Entra object ids. */
     private List<String> admins(EntityRef site) {
         try {
             return core.fetch(site).getPayload().unpack(SiteAdmins.class).getAdminsList().stream()
-                    .map(SitePrincipal::getUserPrincipalName).filter(user -> !user.isEmpty())
-                    .map(user -> "Grant User " + user).toList();
+                    .filter(admin -> !admin.getUserPrincipalName().isEmpty())
+                    .map(SitePrincipal::getDirectoryObjectId)
+                    .map(id -> "Grant User " + id).toList();
         } catch (InvalidProtocolBufferException e) {
             throw new AssertionError(e);
         }
