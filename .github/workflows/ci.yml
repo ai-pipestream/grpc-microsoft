@@ -145,7 +145,9 @@ jobs:
         with:
           distribution: corretto
           java-version: "25"
-          cache: gradle
+      - uses: ./grpc-integration/.github/actions/gradle-downloads
+        with:
+          save: 'true'
       - run: ./gradlew --no-daemon build -PintegrationDir=../grpc-integration
         working-directory: grpc-microsoft
 
@@ -261,7 +263,7 @@ jobs:
         with:
           distribution: corretto
           java-version: "25"
-          cache: gradle
+      - uses: ./grpc-integration/.github/actions/gradle-downloads
       - name: Live Microsoft Graph smoke
         working-directory: grpc-microsoft
         env:
@@ -319,7 +321,7 @@ jobs:
         with:
           distribution: corretto
           java-version: "25"
-          cache: gradle
+      - uses: ./grpc-integration/.github/actions/gradle-downloads
       - name: Live Microsoft Graph coverage run
         working-directory: grpc-microsoft
         env:
@@ -371,7 +373,7 @@ jobs:
         with:
           distribution: corretto
           java-version: "25"
-          cache: gradle
+      - uses: ./grpc-integration/.github/actions/gradle-downloads
       - name: Live Microsoft Graph fixture
         working-directory: grpc-microsoft
         env:
@@ -423,7 +425,7 @@ jobs:
         with:
           distribution: corretto
           java-version: "25"
-          cache: gradle
+      - uses: ./grpc-integration/.github/actions/gradle-downloads
       - name: Live Microsoft Graph grant probe
         working-directory: grpc-microsoft
         env:
@@ -475,7 +477,7 @@ jobs:
         with:
           distribution: corretto
           java-version: "25"
-          cache: gradle
+      - uses: ./grpc-integration/.github/actions/gradle-downloads
       - name: Live admin service read and dry run
         working-directory: grpc-microsoft
         env:
@@ -533,7 +535,7 @@ jobs:
         with:
           distribution: corretto
           java-version: "25"
-          cache: gradle
+      - uses: ./grpc-integration/.github/actions/gradle-downloads
       - name: Set the test app's role back
         working-directory: grpc-microsoft
         env:
@@ -582,7 +584,7 @@ jobs:
         with:
           distribution: corretto
           java-version: "25"
-          cache: gradle
+      - uses: ./grpc-integration/.github/actions/gradle-downloads
       - name: Live Microsoft Graph write test
         working-directory: grpc-microsoft
         env:
@@ -656,13 +658,16 @@ jobs:
         with:
           distribution: corretto
           java-version: "25"
-          cache: gradle
+      - uses: ./grpc-integration/.github/actions/gradle-downloads
+        with:
+          image-context: 'true'
       - uses: docker/setup-buildx-action@v3
       - name: Build the three images
         run: |
           init="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/forgejo-maven.gradle"
-          policy=()
-          if [ -f "$init" ]; then policy=(--secret "id=gradle-init,src=$init"); fi
+          if [ ! -f "$init" ]; then init=grpc-integration/gradle/central-mirror.init.gradle; fi
+          policy=(--secret "id=gradle-init,src=$init")
+          policy+=(--build-context "gradle-downloads=$GRADLE_DOWNLOADS")
           docker buildx build --load "${policy[@]}" -f grpc-integration/Dockerfile.integration \
             -t local/live-stack-core:ci grpc-integration
           docker buildx build --load "${policy[@]}" -f grpc-integration/Dockerfile.sinks \
@@ -726,13 +731,16 @@ jobs:
         with:
           distribution: corretto
           java-version: "25"
-          cache: gradle
+      - uses: ./grpc-integration/.github/actions/gradle-downloads
+        with:
+          image-context: 'true'
       - uses: docker/setup-buildx-action@v3
       - name: Build the three images
         run: |
           init="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/forgejo-maven.gradle"
-          policy=()
-          if [ -f "$init" ]; then policy=(--secret "id=gradle-init,src=$init"); fi
+          if [ ! -f "$init" ]; then init=grpc-integration/gradle/central-mirror.init.gradle; fi
+          policy=(--secret "id=gradle-init,src=$init")
+          policy+=(--build-context "gradle-downloads=$GRADLE_DOWNLOADS")
           docker buildx build --load "${policy[@]}" -f grpc-integration/Dockerfile.integration \
             -t local/live-stack-core:ci grpc-integration
           docker buildx build --load "${policy[@]}" -f grpc-integration/Dockerfile.sinks \
@@ -791,13 +799,16 @@ jobs:
         with:
           distribution: corretto
           java-version: "25"
-          cache: gradle
+      - uses: ./grpc-integration/.github/actions/gradle-downloads
+        with:
+          image-context: 'true'
       - uses: docker/setup-buildx-action@v3
       - name: Build the three images
         run: |
           init="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/forgejo-maven.gradle"
-          policy=()
-          if [ -f "$init" ]; then policy=(--secret "id=gradle-init,src=$init"); fi
+          if [ ! -f "$init" ]; then init=grpc-integration/gradle/central-mirror.init.gradle; fi
+          policy=(--secret "id=gradle-init,src=$init")
+          policy+=(--build-context "gradle-downloads=$GRADLE_DOWNLOADS")
           docker buildx build --load "${policy[@]}" -f grpc-integration/Dockerfile.integration \
             -t local/live-stack-core:ci grpc-integration
           docker buildx build --load "${policy[@]}" -f grpc-integration/Dockerfile.sinks \
@@ -917,7 +928,7 @@ jobs:
         with:
           distribution: corretto
           java-version: "25"
-          cache: gradle
+      - uses: ./grpc-integration/.github/actions/gradle-downloads
       - name: Start a temporary tunnel to the receiver port
         id: tunnel
         run: |
@@ -1047,7 +1058,7 @@ jobs:
         with:
           distribution: corretto
           java-version: "25"
-          cache: gradle
+      - uses: ./grpc-integration/.github/actions/gradle-downloads
       - name: Hygiene test on the imported recordings
         working-directory: grpc-microsoft
         run: |
@@ -1130,7 +1141,7 @@ jobs:
         with:
           distribution: corretto
           java-version: "25"
-          cache: gradle
+      - uses: ./grpc-integration/.github/actions/gradle-downloads
       - name: Replay and hygiene tests on the imported recordings
         working-directory: grpc-microsoft
         run: |
