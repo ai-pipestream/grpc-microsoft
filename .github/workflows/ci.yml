@@ -95,6 +95,11 @@ on:
         description: With run_live_link_groups, also delete the groups it lists
         type: boolean
         default: false
+      live_scale_cleanup:
+        description: Count the files the scale runs left in the test site's library, or also delete them for good
+        type: choice
+        options: [none, count, delete]
+        default: none
 
 # The shared core (ai-pipestream/grpc-integration) is checked out next to
 # this repo and included as a Gradle composite build (-PintegrationDir), so
@@ -896,6 +901,63 @@ jobs:
         run: |
           if [ -f grpc-microsoft-service/build/live-link-groups.md ]; then
             cat grpc-microsoft-service/build/live-link-groups.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # Files the scale runs left in the test site's library. Counts them; deletes
+  # them only with live_scale_cleanup=delete.
+  live-microsoft-scale-cleanup:
+    if: github.event_name == 'workflow_dispatch' && (inputs.live_scale_cleanup == 'count' || inputs.live_scale_cleanup == 'delete')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: grpc-microsoft
+      - id: core
+        name: Pick the grpc-integration ref (same branch if it exists, else main)
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          SERVER: ${{ github.server_url }}
+          TOKEN: ${{ secrets.CICD_TOKEN || github.token }}
+          FALLBACK: ${{ env.INTEGRATION_REF }}
+        run: grpc-microsoft/scripts/core_ref.sh
+      - uses: actions/checkout@v7
+        with:
+          repository: ai-pipestream/grpc-integration
+          ref: ${{ steps.core.outputs.ref }}
+          path: grpc-integration
+          token: ${{ secrets.CICD_TOKEN || github.token }}
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: corretto
+          java-version: "25"
+      - uses: ./grpc-integration/.github/actions/gradle-downloads
+      - name: Files of the scale runs in the test site
+        working-directory: grpc-microsoft
+        env:
+          MICROSOFT_TENANT_ID: ${{ secrets.MICROSOFT_TENANT_ID }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+          MICROSOFT_CLIENT_SECRET: ${{ secrets.MICROSOFT_CLIENT_SECRET }}
+          MICROSOFT_SITE_ID: ${{ env.LIVE_SITE_ID }}
+          MICROSOFT_LIVE_SCALE_CLEANUP: ${{ inputs.live_scale_cleanup }}
+        run: |
+          for name in MICROSOFT_TENANT_ID MICROSOFT_CLIENT_ID MICROSOFT_CLIENT_SECRET; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set; the scale cleanup needs it"
+              exit 1
+            fi
+          done
+          ./gradlew --no-daemon -PintegrationDir=../grpc-integration :grpc-microsoft-service:liveScaleCleanup --rerun-tasks
+          if [ ! -f grpc-microsoft-service/build/live-scale-cleanup.md ]; then
+            echo "::error::the scale cleanup wrote no report: it was skipped"
+            exit 1
+          fi
+      - name: Publish the report
+        if: always()
+        working-directory: grpc-microsoft
+        run: |
+          if [ -f grpc-microsoft-service/build/live-scale-cleanup.md ]; then
+            cat grpc-microsoft-service/build/live-scale-cleanup.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
   # Every MicrosoftChangeService rpc against the test site. Graph must reach the

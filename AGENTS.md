@@ -67,6 +67,7 @@ build. Do not change how tests are run.
 | A watch run with `full_pass_interval` through the same stack (`MicrosoftLiveWatchIT`, certificate: every scope dated by the first pass, passes within the interval that reconcile nothing, and the `site_acl` row of a new file, deleted after the first pass, gone with the next full sweep; the file's folder deleted) | `scripts/live-stack.sh` with `MICROSOFT_LIVE_WRITE=1` | `MicrosoftFullSweepTest` (the same steps, `FullSweepWatch`, on the recorded security passes) | none |
 | Scale through the same stack (`MicrosoftLiveScaleIT`: the library seeded with `SCALE_FILES` files under `pipestream-scale/` (default 2000; `ScaleFiles`, left on the site), then a full pass, a pass from the cursors and a pass after 10 files change (given their seeded bytes again after), timed, with the containers' CPU and memory and the stores' sizes) | `scripts/live-stack.sh --scale`, which runs `liveStackScaleTest`; writes | none | none |
 | smoke | `liveSmokeTest` | none | none |
+| the files the scale runs left (`ScaleFiles`) | `liveScaleCleanup` (`MICROSOFT_LIVE_SCALE_CLEANUP=count`, or `delete`) | `ScaleFilesTest` | report only |
 | stale sharing link groups (`StaleLinkGroups`) | `liveLinkGroupCleanup` (`MICROSOFT_LIVE_LINK_GROUPS=list`, or `delete`) | `StaleLinkGroupsTest` (the rule only) | report only |
 
 Recording and scrubbing rules:
@@ -89,7 +90,10 @@ Live runs go through `.github/workflows/ci.yml` `workflow_dispatch` inputs
 (`run_live_write`, `run_live_stack`, `run_live_stack_scale` with `live_stack_scale_files`, `run_live_coverage`, `run_live_admin`,
 `import_recordings_run_id`, `import_admin_recordings_run_id`,
 `run_live_changes`, `run_live_fixture`, `run_live_grant_probe`,
-`run_live_link_groups`). Some inputs change tenant grants, and
+`run_live_link_groups`, `live_scale_cleanup`). Seeded files make every full
+pass of the test site slower, so set `live_scale_cleanup` to `count`, then
+`delete`, when the scale work is done; `run_live_stack_sweep` needs more than
+400 of them, which `run_live_stack_scale` uploads. Some inputs change tenant grants, and
 `live_link_groups_delete` deletes site groups.
 `run_live_fixture` leaves `pipestream-coverage-sample.txt` and one item in
 the list `pipestream-coverage` on the test site; the read-only coverage run

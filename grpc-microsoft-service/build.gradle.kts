@@ -44,6 +44,7 @@ tasks.named<Test>("test") {
     exclude("**/MicrosoftLiveFixtureIT.class")
     exclude("**/MicrosoftLiveGrantProbeIT.class")
     exclude("**/MicrosoftLiveLinkGroupCleanupIT.class")
+    exclude("**/MicrosoftLiveScaleCleanupIT.class")
     exclude("**/MicrosoftConnectorWriteIT.class")
     exclude("**/MicrosoftLivePassIT.class")
     exclude("**/MicrosoftCopilotAccessIT.class")
@@ -133,6 +134,21 @@ tasks.register<Test>("liveLinkGroupCleanup") {
         includeTestsMatching("ai.pipestream.microsoft.MicrosoftLiveLinkGroupCleanupIT")
     }
     systemProperty("liveLinkGroups.report", layout.buildDirectory.file("live-link-groups.md").get().asFile.path)
+    outputs.upToDateWhen { false }
+    testLogging {
+        showStandardStreams = true
+    }
+}
+
+tasks.register<Test>("liveScaleCleanup") {
+    description = "Counts the files the scale runs left in the test site's library, and deletes them for good with MICROSOFT_LIVE_SCALE_CLEANUP=delete (count changes nothing); writes build/live-scale-cleanup.md; needs MICROSOFT_TENANT_ID + MICROSOFT_CLIENT_ID + MICROSOFT_CLIENT_SECRET + MICROSOFT_SITE_ID, skips otherwise"
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    filter {
+        includeTestsMatching("ai.pipestream.microsoft.MicrosoftLiveScaleCleanupIT")
+    }
+    systemProperty("liveScaleCleanup.report", layout.buildDirectory.file("live-scale-cleanup.md").get().asFile.path)
     outputs.upToDateWhen { false }
     testLogging {
         showStandardStreams = true
