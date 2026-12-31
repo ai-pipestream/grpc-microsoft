@@ -1,4 +1,5 @@
 """Offline tests for core_ref.sh with a stand-in git that exits as told, and with local repositories."""
+import json
 import os
 import pathlib
 import subprocess
@@ -71,6 +72,27 @@ class CoreRefTest(unittest.TestCase):
     def test_branch_already_in_the_fallback_is_not_picked(self):
         self.assertEqual(self.pick(), "ref=main\n")
         self.assertEqual(self.pick("main"), "ref=main\n")
+
+    def test_lookup_starts_no_maintenance_behind_it(self):
+        """git fetch starts `git maintenance run --auto`, which git 2.47 and later run in the background,
+        so it can still write in the lookup's temporary repository while the exit trap deletes it."""
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp)
+            core = work / "ai-pipestream" / "grpc-integration"
+            core.mkdir(parents=True)
+            for args in (["init", "--initial-branch=main"], ["commit", "--allow-empty", "-m", "first"],
+                         ["branch", "chore/x"]):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-C", str(core),
+                                *args], check=True, capture_output=True)
+            trace = work / "trace.json"
+            env = {"PATH": os.environ["PATH"], "BRANCH": "chore/x", "SERVER": str(work), "TOKEN": TOKEN,
+                   "FALLBACK": "main", "GITHUB_OUTPUT": str(work / "output"), "GIT_TRACE2_EVENT": str(trace)}
+            done = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            events = [json.loads(line) for line in trace.read_text().splitlines()]
+            started = [event["argv"] for event in events if event["event"] in ("start", "child_start")]
+            self.assertTrue([argv for argv in started if "fetch" in argv], started)
+            self.assertEqual([argv for argv in started if "maintenance" in argv or "gc" in argv], [])
 
     def test_absent_branch_falls_back(self):
         done, output, _, _ = self.run_with(2)
