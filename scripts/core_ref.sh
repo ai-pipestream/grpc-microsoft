@@ -22,7 +22,10 @@ case $rc in
     history=$(mktemp -d)
     trap 'rm -rf "$history"' EXIT
     git init --quiet --bare "$history"
-    git -C "$history" fetch --quiet --filter=tree:0 "$core" "refs/heads/$BRANCH:refs/heads/branch" \
+    # No auto maintenance: git fetch starts `git maintenance run --auto`, which
+    # git 2.47 and later detach, and it would still write in "$history" while
+    # the trap above deletes it (rm: Directory not empty).
+    git -C "$history" fetch --quiet --no-auto-maintenance --filter=tree:0 "$core" "refs/heads/$BRANCH:refs/heads/branch" \
       "$FALLBACK:refs/heads/fallback"
     if git -C "$history" merge-base --is-ancestor branch fallback; then
       echo "grpc-integration branch $BRANCH is already in $FALLBACK"
